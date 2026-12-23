@@ -45,3 +45,20 @@ from work.
 It cannot read what belongs to signing in: passkeys, sessions, invites and
 personal tokens. Drill answers and unsubmitted drafts never leave the device, so
 no agent sees them.
+
+### A Card holds text and simple formatting
+
+A Card's heading and paragraphs may use `<code>`, `<em>` and `<strong>`,
+without attributes. No other markup is allowed: no script, link, image or style.
+A link belongs in the lesson's `sources`.
+
+- The resolver refuses anything else with a diagnostic that names the tag and
+  the fix, such as writing `&lt;T&gt;` for a literal `<T>`. It never cleans a
+  document silently, so the agent knows what was stored.
+- The rule is part of `lesson/v1`, so it holds for a token as well as the label.
+- The browser shows only those three tags whatever the database holds, because
+  older revisions were stored before the rule.
+
+This comes first when the API is built. Today a Card is shown as raw HTML, so a
+script in one would run in the learner's signed-in browser. Check the lessons
+already in production against the rule before the resolver enforces it.
