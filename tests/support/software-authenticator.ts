@@ -65,14 +65,13 @@ export function cbor(
   if (value instanceof Uint8Array) {
     return concat(header(2, value.byteLength), value);
   }
-  const entries = value instanceof Map
-    ? Array.from(value.entries())
-    : Object.entries(value);
+  const entries =
+    value instanceof Map ? Array.from(value.entries()) : Object.entries(value);
   const encoded = entries.map(([key, item]) =>
     concat(
       cbor(key as number | string),
       cbor(item as Parameters<typeof cbor>[0]),
-    )
+    ),
   );
   return concat(header(5, entries.length), ...encoded);
 }
@@ -121,8 +120,9 @@ function clientData(
 }
 
 function flags(ceremony: Ceremony, attested: boolean): number {
-  return 0x01 | (ceremony.userVerified === false ? 0 : 0x04) |
-    (attested ? 0x40 : 0);
+  return (
+    0x01 | (ceremony.userVerified === false ? 0 : 0x04) | (attested ? 0x40 : 0)
+  );
 }
 
 export class SoftwareAuthenticator {
@@ -142,10 +142,13 @@ export class SoftwareAuthenticator {
     );
     const jwk = await crypto.subtle.exportKey("jwk", keyPair.publicKey);
     const coseKey = cbor(
-      new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [
-        -2,
-        fromBase64Url(jwk.x!)!,
-      ], [-3, fromBase64Url(jwk.y!)!]]),
+      new Map<number, unknown>([
+        [1, 2],
+        [3, -7],
+        [-1, 1],
+        [-2, fromBase64Url(jwk.x!)!],
+        [-3, fromBase64Url(jwk.y!)!],
+      ]),
     );
     return new SoftwareAuthenticator(
       keyPair,

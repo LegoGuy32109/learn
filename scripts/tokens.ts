@@ -1,5 +1,5 @@
 // Personal-token lifecycle for agent harnesses: mint, list, revoke, rotate.
-// Usage: deno task token:<command> [options]   or   deno run ... scripts/tokens.ts <command> [options]
+// Usage: bun run token:<command> [options]
 // The full token is printed once by mint and rotate. It is never stored or shown again.
 
 import { createDb } from "../src/server/db.ts";
@@ -12,7 +12,7 @@ import {
 import { redactBearerTokens } from "../src/server/identity/redaction.ts";
 
 const COMMANDS = ["mint", "list", "revoke", "rotate"] as const;
-type Command = typeof COMMANDS[number];
+type Command = (typeof COMMANDS)[number];
 
 const HELP: Record<Command | "general", string> = {
   general: `Usage: scripts/tokens.ts <command> [options]
@@ -25,21 +25,20 @@ Commands:
 
 Run a command with --help for its options. Every command accepts --account <id>
 when the database holds more than one account, and --json for machine-readable output.`,
-  mint:
-    `Usage: deno task token:mint --name <name> --scopes <scope,...> [--expires-in <duration> | --expires-at <iso>] [--account <id>] [--json]
+  mint: `Usage: bun run token:mint --name <name> --scopes <scope,...> [--expires-in <duration> | --expires-at <iso>] [--account <id>] [--json]
 
 Options:
   --name <name>          Required. Unique among the account's active tokens (max 64 characters).
-  --scopes <scope,...>   Required. Comma-separated. Known scopes: ${
-      KNOWN_SCOPES.join(", ")
-    }.
+  --scopes <scope,...>   Required. Comma-separated. Known scopes: ${KNOWN_SCOPES.join(
+    ", ",
+  )}.
   --expires-in <dur>     Optional. Relative expiry such as 30m, 12h, 90d.
   --expires-at <iso>     Optional. Absolute expiry as an ISO-8601 timestamp.
   --account <id>         Optional when exactly one account exists.
   --json                 Print { token, metadata } as JSON instead of text.
 
 The full token is printed once. Copy it now; it cannot be shown again.`,
-  list: `Usage: deno task token:list [--all] [--account <id>] [--json]
+  list: `Usage: bun run token:list [--all] [--account <id>] [--json]
 
 Options:
   --all            Include revoked tokens. By default only unrevoked tokens are listed.
@@ -47,8 +46,7 @@ Options:
   --json           Print the metadata array as JSON.
 
 Shows name, prefix, scopes, created, last used, expiry and revoked time. Hashes and secrets are never stored in a readable form and never shown.`,
-  revoke:
-    `Usage: deno task token:revoke (--prefix <prefix> | --name <name>) [--account <id>] [--json]
+  revoke: `Usage: bun run token:revoke (--prefix <prefix> | --name <name>) [--account <id>] [--json]
 
 Options:
   --prefix <prefix>   The token prefix shown by token:list.
@@ -57,8 +55,7 @@ Options:
   --json              Print the revoked token's metadata as JSON.
 
 Revocation is immediate. The next request with that token gets 401.`,
-  rotate:
-    `Usage: deno task token:rotate (--prefix <prefix> | --name <name>) [--account <id>] [--json]
+  rotate: `Usage: bun run token:rotate (--prefix <prefix> | --name <name>) [--account <id>] [--json]
 
 Options:
   --prefix <prefix>   The token prefix shown by token:list.
@@ -115,8 +112,9 @@ export function parseDuration(text: string): number {
       `Invalid duration "${text}". Use a number followed by m, h or d, such as 90d.`,
     );
   }
-  const unit =
-    { m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2] as "m" | "h" | "d"];
+  const unit = { m: 60_000, h: 3_600_000, d: 86_400_000 }[
+    match[2] as "m" | "h" | "d"
+  ];
   return Number(match[1]) * unit;
 }
 
@@ -153,9 +151,7 @@ export function formatList(tokens: TokenMetadata[]): string {
     "expires",
     "revoked",
   ];
-  const rows = tokens.map((
-    token,
-  ) => [
+  const rows = tokens.map((token) => [
     token.name,
     token.prefix,
     token.scopes.join(","),
@@ -165,10 +161,13 @@ export function formatList(tokens: TokenMetadata[]): string {
     time(token.revokedAt),
   ]);
   const widths = header.map((column, index) =>
-    Math.max(column.length, ...rows.map((row) => row[index].length))
+    Math.max(column.length, ...rows.map((row) => row[index].length)),
   );
   const line = (row: string[]) =>
-    row.map((cell, index) => cell.padEnd(widths[index])).join("  ").trimEnd();
+    row
+      .map((cell, index) => cell.padEnd(widths[index]))
+      .join("  ")
+      .trimEnd();
   return [line(header), ...rows.map(line)].join("\n");
 }
 
@@ -232,9 +231,9 @@ export async function run(
       `Minted token "${minted.metadata.name}" (prefix ${minted.metadata.prefix}) for ${account.displayName}.`,
     );
     out(
-      `Scopes: ${minted.metadata.scopes.join(", ")}. Expires: ${
-        time(minted.metadata.expiresAt)
-      }.`,
+      `Scopes: ${minted.metadata.scopes.join(", ")}. Expires: ${time(
+        minted.metadata.expiresAt,
+      )}.`,
     );
     out("This is the only time the full token is shown:");
     out("");
@@ -245,8 +244,8 @@ export async function run(
   }
 
   if (command === "list") {
-    const tokens = (await admin.list(account.id)).filter((token) =>
-      options.flags.has("all") || token.revokedAt == null
+    const tokens = (await admin.list(account.id)).filter(
+      (token) => options.flags.has("all") || token.revokedAt == null,
     );
     if (json) {
       out(JSON.stringify(tokens));
@@ -256,8 +255,8 @@ export async function run(
       tokens.length
         ? formatList(tokens)
         : `No ${
-          options.flags.has("all") ? "" : "active "
-        }tokens for ${account.displayName}.`,
+            options.flags.has("all") ? "" : "active "
+          }tokens for ${account.displayName}.`,
     );
     return;
   }
@@ -270,9 +269,9 @@ export async function run(
     out(
       json
         ? JSON.stringify(revoked)
-        : `Revoked token "${revoked.name}" (prefix ${revoked.prefix}) at ${
-          time(revoked.revokedAt)
-        }.`,
+        : `Revoked token "${revoked.name}" (prefix ${revoked.prefix}) at ${time(
+            revoked.revokedAt,
+          )}.`,
     );
     return;
   }
@@ -290,9 +289,9 @@ export async function run(
       `Rotated token "${rotated.metadata.name}": prefix ${rotated.replacedPrefix} is revoked, prefix ${rotated.metadata.prefix} replaces it.`,
     );
     out(
-      `Scopes: ${rotated.metadata.scopes.join(", ")}. Expires: ${
-        time(rotated.metadata.expiresAt)
-      }.`,
+      `Scopes: ${rotated.metadata.scopes.join(", ")}. Expires: ${time(
+        rotated.metadata.expiresAt,
+      )}.`,
     );
     out("This is the only time the new token is shown:");
     out("");
@@ -303,21 +302,27 @@ export async function run(
 }
 
 if (import.meta.main) {
-  const wantsHelp = Deno.args.includes("--help") || Deno.args.length === 0;
+  const wantsHelp =
+    process.argv.slice(2).includes("--help") ||
+    process.argv.slice(2).length === 0;
   try {
     if (wantsHelp) {
-      await run(Deno.args, null as unknown as TokenAdmin, console.log);
+      await run(
+        process.argv.slice(2),
+        null as unknown as TokenAdmin,
+        console.log,
+      );
     } else {
-      await run(Deno.args, new TokenAdmin(createDb()), console.log);
+      await run(process.argv.slice(2), new TokenAdmin(createDb()), console.log);
     }
   } catch (error) {
     const message =
       error instanceof UsageError || error instanceof TokenAdminError
         ? error.message
         : redactBearerTokens(
-          error instanceof Error ? error.message : String(error),
-        );
+            error instanceof Error ? error.message : String(error),
+          );
     console.error(redactBearerTokens(message));
-    Deno.exit(error instanceof UsageError ? 2 : 1);
+    process.exit(error instanceof UsageError ? 2 : 1);
   }
 }

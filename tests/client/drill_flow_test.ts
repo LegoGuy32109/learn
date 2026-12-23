@@ -1,4 +1,5 @@
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { DEMO_LESSON as lesson } from "../support/demo-lesson.ts";
 import type { Question } from "../../src/shared/lessons/types.d.ts";
 import {
@@ -18,8 +19,8 @@ import { drillQueue } from "../../src/shared/learning/drill.js";
 const run = { seed: 7, runId: "run-1" };
 
 function conceptOf(question: Question) {
-  const concept = lesson.concepts.find((candidate) =>
-    candidate.id === question.conceptId
+  const concept = lesson.concepts.find(
+    (candidate) => candidate.id === question.conceptId,
   );
   if (!concept) throw new Error(`No Concept owns Question ${question.id}`);
   return concept;
@@ -27,8 +28,8 @@ function conceptOf(question: Question) {
 
 function wrongAnswer(question: Question): string {
   if (question.type === "mcq") {
-    const distractor = conceptOf(question).options.find((option) =>
-      option.id !== question.key
+    const distractor = conceptOf(question).options.find(
+      (option) => option.id !== question.key,
     );
     if (!distractor) throw new Error(`No distractor for ${question.id}`);
     return distractor.id;
@@ -36,19 +37,19 @@ function wrongAnswer(question: Question): string {
   return "definitely wrong";
 }
 
-Deno.test("a drill run starts on the first Question of the seeded order over every Question", () => {
+test("a drill run starts on the first Question of the seeded order over every Question", () => {
   const flow = startDrill(lesson, run);
-  assertEquals(flow.screen, "question");
-  assertEquals(flow.flowKind, "drill");
-  assertEquals(flow.runId, "run-1");
-  assertEquals(flow.queue, drillQueue(lesson, 7));
-  assertEquals(flow.total, lesson.questions.length);
-  assertEquals(drillPosition(flow), 1);
-  assertEquals(current(lesson, flow)?.id, flow.queue[0]);
-  assertEquals(startDrill(lesson, run).queue, flow.queue);
+  expect(flow.screen).toStrictEqual("question");
+  expect(flow.flowKind).toStrictEqual("drill");
+  expect(flow.runId).toStrictEqual("run-1");
+  expect(flow.queue).toStrictEqual(drillQueue(lesson, 7));
+  expect(flow.total).toStrictEqual(lesson.questions.length);
+  expect(drillPosition(flow)).toStrictEqual(1);
+  expect(current(lesson, flow)?.id).toStrictEqual(flow.queue[0]);
+  expect(startDrill(lesson, run).queue).toStrictEqual(flow.queue);
 });
 
-Deno.test("drill asks each Question once, wrong or not, and ends on the summary", () => {
+test("drill asks each Question once, wrong or not, and ends on the summary", () => {
   let flow = startDrill(lesson, run);
   const asked: string[] = [];
   for (let steps = 0; steps < 50 && flow.screen !== "summary"; steps++) {
@@ -60,43 +61,48 @@ Deno.test("drill asks each Question once, wrong or not, and ends on the summary"
       steps % 2 ? wrongAnswer(question) : null,
       steps % 2 === 0,
     );
-    assertEquals(submitted.correct, false);
+    expect(submitted.correct).toStrictEqual(false);
     assert(submitted.flow.feedback);
-    assertEquals(
-      submitted.flow.queue,
+    expect(submitted.flow.queue, "feedback never auto-advances").toStrictEqual(
       flow.queue,
-      "feedback never auto-advances",
     );
     flow = advanceDrill(submitted.flow);
-    assertEquals(flow.feedback, null);
+    expect(flow.feedback).toStrictEqual(null);
   }
-  assertEquals(flow.screen, "summary");
-  assertEquals(flow.queue, []);
-  assertEquals(asked.length, lesson.questions.length);
-  assertEquals(new Set(asked).size, lesson.questions.length);
+  expect(flow.screen).toStrictEqual("summary");
+  expect(flow.queue).toStrictEqual([]);
+  expect(asked.length).toStrictEqual(lesson.questions.length);
+  expect(new Set(asked).size).toStrictEqual(lesson.questions.length);
 });
 
-Deno.test("a wrong drill answer carries the belief and the correcting Card, and the detour returns to the same Question", () => {
+test("a wrong drill answer carries the belief and the correcting Card, and the detour returns to the same Question", () => {
   let flow = startDrill(lesson, run);
-  const index = flow.queue.findIndex((id) =>
-    lesson.questions.find((question) => question.id === id)?.type === "mcq"
+  const index = flow.queue.findIndex(
+    (id) =>
+      lesson.questions.find((question) => question.id === id)?.type === "mcq",
   );
   flow = { ...flow, queue: flow.queue.slice(index) };
   const question = currentQuestion(lesson, flow);
   assert(question.type === "mcq");
   const distractor = wrongAnswer(question);
   const submitted = submitAnswer(lesson, flow, distractor, false);
-  const misconception = conceptOf(question).misconceptions.find((candidate) =>
-    candidate.id === question.map[distractor]
+  const misconception = conceptOf(question).misconceptions.find(
+    (candidate) => candidate.id === question.map[distractor],
   );
   assert(misconception, `${question.id} maps ${distractor} to a misconception`);
-  assertEquals(submitted.flow.feedback?.belief, misconception.statement);
-  assertEquals(submitted.flow.feedback?.cardId, misconception.correctingCardId);
+  expect(submitted.flow.feedback?.belief).toStrictEqual(
+    misconception.statement,
+  );
+  expect(submitted.flow.feedback?.cardId).toStrictEqual(
+    misconception.correctingCardId,
+  );
   const detour = enterCorrective(lesson, submitted.flow);
-  assertEquals(detour.screen, "corrective");
-  assertEquals(current(lesson, detour)?.id, misconception.correctingCardId);
+  expect(detour.screen).toStrictEqual("corrective");
+  expect(current(lesson, detour)?.id).toStrictEqual(
+    misconception.correctingCardId,
+  );
   const back = leaveCorrective(detour);
-  assertEquals(back.screen, "question");
-  assertEquals(back.queue, submitted.flow.queue);
-  assertEquals(back.feedback, submitted.flow.feedback);
+  expect(back.screen).toStrictEqual("question");
+  expect(back.queue).toStrictEqual(submitted.flow.queue);
+  expect(back.feedback).toStrictEqual(submitted.flow.feedback);
 });

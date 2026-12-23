@@ -12,15 +12,17 @@ export function pageRoutes(dependencies: Dependencies): Route[] {
    * shows a visitor who is not signed in nothing but a passkey sign-in.
    */
   const shell = async (request: Request) => {
-    const lessonId = new URL(request.url).pathname.match(/^\/learn\/([^/]+)/)
-      ?.[1];
+    const lessonId = new URL(request.url).pathname.match(
+      /^\/learn\/([^/]+)/,
+    )?.[1];
     const session = await dependencies.sessions.read(request);
     if (!session && dependencies.guests === "closed") {
       return html(closedPage());
     }
-    const owned = session && lessonId
-      ? await dependencies.lessons.latestRevision(session.accountId, lessonId)
-      : null;
+    const owned =
+      session && lessonId
+        ? await dependencies.lessons.latestRevision(session.accountId, lessonId)
+        : null;
     const lesson = owned
       ? owned.content
       : await dependencies.lessons.featured();

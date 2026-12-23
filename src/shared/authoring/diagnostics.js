@@ -25,8 +25,7 @@ export const DIAGNOSTICS = [
     path: "",
     schema: true,
     meaning: "The request body is not a JSON object.",
-    fix:
-      "Send one lesson document as a JSON object, not an array, string, number, null or boolean.",
+    fix: "Send one lesson document as a JSON object, not an array, string, number, null or boolean.",
   },
   {
     code: "document.nesting",
@@ -34,8 +33,7 @@ export const DIAGNOSTICS = [
     path: "",
     schema: false,
     meaning: "The document nests deeper than 32 levels.",
-    fix:
-      "A lesson needs at most six levels. Remove the deeply nested value; it is not part of the contract.",
+    fix: "A lesson needs at most six levels. Remove the deeply nested value; it is not part of the contract.",
   },
   {
     code: "document.size",
@@ -43,8 +41,7 @@ export const DIAGNOSTICS = [
     path: "",
     schema: false,
     meaning: "The serialized document is over 1,000,000 bytes.",
-    fix:
-      "Shorten capturedText excerpts or split the material into more than one lesson.",
+    fix: "Shorten capturedText excerpts or split the material into more than one lesson.",
   },
 
   // Top level.
@@ -162,8 +159,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The longest option is more than 1.35 times the length of the shortest, so length signals the key.",
-    fix:
-      "Lengthen the short options or shorten the long one until the ratio is at most 1.35.",
+    fix: "Lengthen the short options or shorten the long one until the ratio is at most 1.35.",
   },
   {
     code: "concept.cards.minimum",
@@ -216,8 +212,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The Card has one paragraph, so the clamped corrective view has nothing to expand.",
-    fix:
-      "Split the Card into at least two paragraphs. The first is shown after a wrong answer.",
+    fix: "Split the Card into at least two paragraphs. The first is shown after a wrong answer.",
   },
 
   // Misconception.
@@ -228,8 +223,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The misconception ID repeats another misconception's ID in the Concept.",
-    fix:
-      "Use a short unique slug that names the belief, such as fresh_means_newest.",
+    fix: "Use a short unique slug that names the belief, such as fresh_means_newest.",
   },
   {
     code: "misconception.id.invalid",
@@ -238,8 +232,7 @@ export const DIAGNOSTICS = [
     schema: true,
     meaning:
       "The misconception ID is missing, does not match ^[A-Za-z0-9_-]{1,64}$, or is a reserved name.",
-    fix:
-      "Use a short unique slug that names the belief, such as fresh_means_newest.",
+    fix: "Use a short unique slug that names the belief, such as fresh_means_newest.",
   },
   {
     code: "misconception.statement",
@@ -315,8 +308,7 @@ export const DIAGNOSTICS = [
     schema: true,
     meaning:
       'The stem contains an unbound reference such as "the above", "the second" or "this approach", so it does not stand alone once the Cards are gone.',
-    fix:
-      "Name the thing directly. The stem must make sense with the Cards removed.",
+    fix: "Name the thing directly. The stem must make sense with the Cards removed.",
   },
   {
     code: "question.reserved",
@@ -333,8 +325,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "correctingCardId is not the ID of a Card in the Question's Concept.",
-    fix:
-      "Name the Card of this Concept shown after I don't know or a wrong numeric or short answer.",
+    fix: "Name the Card of this Concept shown after I don't know or a wrong numeric or short answer.",
   },
   {
     code: "question.feedback",
@@ -361,8 +352,7 @@ export const DIAGNOSTICS = [
     schema: true,
     meaning:
       "map is missing or is not an object of exactly two entries whose keys and values are local IDs.",
-    fix:
-      "Give map one entry per distractor: its option ID mapped to a misconception ID.",
+    fix: "Give map one entry per distractor: its option ID mapped to a misconception ID.",
   },
   {
     code: "mcq.feedback.shape",
@@ -371,8 +361,7 @@ export const DIAGNOSTICS = [
     schema: true,
     meaning:
       "feedback is missing or is not an object of exactly three entries with local-ID keys and non-empty text.",
-    fix:
-      "Give feedback one entry per option ID, including the key, each a sentence or two.",
+    fix: "Give feedback one entry per option ID, including the key, each a sentence or two.",
   },
   {
     code: "mcq.feedback.missing",
@@ -381,8 +370,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "An option of the Concept, possibly the key, has no feedback entry.",
-    fix:
-      "Add feedback for every option ID in the Concept's set, including the key.",
+    fix: "Add feedback for every option ID in the Concept's set, including the key.",
   },
   {
     code: "mcq.feedback.extra",
@@ -407,8 +395,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The map entry names a misconception ID that is not in the Concept.",
-    fix:
-      "Use an id from the Concept's misconceptions, or add the misconception there.",
+    fix: "Use an id from the Concept's misconceptions, or add the misconception there.",
   },
   {
     code: "mcq.map.extra",
@@ -427,8 +414,7 @@ export const DIAGNOSTICS = [
     path: "/questions/<i>/reserved",
     schema: true,
     meaning: "A numeric Question is marked reserved.",
-    fix:
-      "Reserve an MCQ or short Question for the Wrap-up instead; numeric Questions are never reserved.",
+    fix: "Reserve an MCQ or short Question for the Wrap-up instead; numeric Questions are never reserved.",
   },
   {
     code: "numeric.answer",
@@ -445,8 +431,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The answer, written as a number, appears in no Card of the Question's Concept.",
-    fix:
-      "Teach the number in a Card of the Concept, or ask about a number the Cards contain.",
+    fix: "Teach the number in a Card of the Concept, or ask about a number the Cards contain.",
   },
   {
     code: "numeric.tolerance.missing",
@@ -454,8 +439,7 @@ export const DIAGNOSTICS = [
     path: "/questions/<i>/tolerance",
     schema: true,
     meaning: "tolerance is missing or zero.",
-    fix:
-      "Set a positive tolerance from the claim being tested, not from the decimal places.",
+    fix: "Set a positive tolerance from the claim being tested, not from the decimal places.",
   },
   {
     code: "numeric.tolerance",
@@ -481,8 +465,7 @@ export const DIAGNOSTICS = [
     path: "/questions/<i>/answer",
     schema: true,
     meaning: "A short Question has no canonical answer string.",
-    fix:
-      "Set answer to the accepted text. Matching ignores case and surrounding whitespace.",
+    fix: "Set answer to the accepted text. Matching ignores case and surrounding whitespace.",
   },
   {
     code: "short.aliases",
@@ -501,8 +484,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The key is the longest option in more than one third of the lesson's MCQs, so length signals the answer.",
-    fix:
-      "Rewrite options so the key is the longest in at most one third of MCQs, counted across the whole lesson.",
+    fix: "Rewrite options so the key is the longest in at most one third of MCQs, counted across the whole lesson.",
   },
   {
     code: "pool.reserved.missing",
@@ -519,8 +501,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The Pool has fewer than three drawable (non-reserved) Questions, so the Check cannot ask once and re-ask twice.",
-    fix:
-      "Add drawable Questions to the Pool until it has at least three, plus one reserved.",
+    fix: "Add drawable Questions to the Pool until it has at least three, plus one reserved.",
   },
 
   // Sources.
@@ -530,8 +511,7 @@ export const DIAGNOSTICS = [
     path: "/sources/<i>/type",
     schema: true,
     meaning: "The source type is missing or blank.",
-    fix:
-      "Name the kind of source, such as specification, documentation, repository, commit or conversation.",
+    fix: "Name the kind of source, such as specification, documentation, repository, commit or conversation.",
   },
   {
     code: "source.title",
@@ -566,8 +546,7 @@ export const DIAGNOSTICS = [
     schema: true,
     meaning:
       "provenance is missing, or its status is neither provided nor declined.",
-    fix:
-      'Send { "status": "provided", ...five fields } or { "status": "declined" }. Omission is invalid.',
+    fix: 'Send { "status": "provided", ...five fields } or { "status": "declined" }. Omission is invalid.',
   },
   {
     code: "provenance.client",

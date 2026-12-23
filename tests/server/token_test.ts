@@ -1,9 +1,5 @@
-import {
-  assert,
-  assertEquals,
-  assertMatch,
-  assertStringIncludes,
-} from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { DEMO_LESSON as lesson } from "../support/demo-lesson.ts";
 import { createApp, fixtureDependencies } from "../../src/app.ts";
 import type { Authenticator } from "../../src/server/auth.ts";
@@ -46,24 +42,22 @@ async function capturingConsoleError<T>(
   }
 }
 
-Deno.test("personal tokens carry at least 256 bits of random material behind the prefix", () => {
+test("personal tokens carry at least 256 bits of random material behind the prefix", () => {
   const secret = token.slice(`learn_pat_${prefix}_`.length);
-  assertMatch(secret, /^[A-Za-z0-9_-]{43}$/);
-  assertEquals(token.startsWith(`learn_pat_${prefix}_`), true);
+  expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(token.startsWith(`learn_pat_${prefix}_`)).toStrictEqual(true);
 });
 
-Deno.test("redaction keeps the prefix and removes the secret from any text", () => {
+test("redaction keeps the prefix and removes the secret from any text", () => {
   const redacted = redactBearerTokens(
     `request failed with Authorization: Bearer ${token} and again ${token}`,
   );
   assert(!redacted.includes(token));
-  assertStringIncludes(redacted, `learn_pat_${prefix}_[redacted]`);
-  assertEquals(
-    redactBearerTokens("Bearer opaque.credential-value"),
+  expect(redacted).toContain(`learn_pat_${prefix}_[redacted]`);
+  expect(redactBearerTokens("Bearer opaque.credential-value")).toStrictEqual(
     "Bearer [redacted]",
   );
-  assertEquals(
-    redactBearerTokens("nothing secret here"),
+  expect(redactBearerTokens("nothing secret here")).toStrictEqual(
     "nothing secret here",
   );
   assert(
@@ -71,7 +65,7 @@ Deno.test("redaction keeps the prefix and removes the secret from any text", () 
   );
 });
 
-Deno.test("a missing or invalid token gets 401 and a valid token without the scope gets 403", async () => {
+test("a missing or invalid token gets 401 and a valid token without the scope gets 403", async () => {
   const forbidding = appWith({
     authenticate() {
       return Promise.resolve({ ok: false, reason: "forbidden" });
@@ -84,13 +78,12 @@ Deno.test("a missing or invalid token gets 401 and a valid token without the sco
       body: JSON.stringify(lesson),
     }),
   );
-  assertEquals(forbidden.status, 403);
-  assertEquals(
-    forbidden.headers.get("content-type"),
+  expect(forbidden.status).toStrictEqual(403);
+  expect(forbidden.headers.get("content-type")).toStrictEqual(
     "application/problem+json; charset=utf-8",
   );
   const forbiddenBody = await forbidden.text();
-  assertStringIncludes(forbiddenBody, "lessons:write");
+  expect(forbiddenBody).toContain("lessons:write");
   assert(!forbiddenBody.includes(token));
 
   const rejecting = appWith({
@@ -103,17 +96,15 @@ Deno.test("a missing or invalid token gets 401 and a valid token without the sco
       headers: { authorization: `Bearer ${token}` },
     }),
   );
-  assertEquals(unauthenticated.status, 401);
+  expect(unauthenticated.status).toStrictEqual(401);
   assert(!(await unauthenticated.text()).includes(token));
 });
 
-Deno.test("a bearer token passed into an error path never reaches the error message or the log", async () => {
+test("a bearer token passed into an error path never reaches the error message or the log", async () => {
   const failing = appWith({
     authenticate(request) {
       return Promise.reject(
-        new Error(
-          `lookup failed for ${request.headers.get("authorization")}`,
-        ),
+        new Error(`lookup failed for ${request.headers.get("authorization")}`),
       );
     },
   });
@@ -122,21 +113,20 @@ Deno.test("a bearer token passed into an error path never reaches the error mess
       new Request("http://local/api/v1/lessons", {
         headers: { authorization: `Bearer ${token}` },
       }),
-    )
+    ),
   );
-  assertEquals(result.status, 500);
+  expect(result.status).toStrictEqual(500);
   const body = await result.text();
   assert(!body.includes(token), "response body leaked the token");
   assert(!body.includes(prefix), "response body leaked the prefix");
   assert(!logged.includes(token), "log output leaked the token");
-  assertStringIncludes(logged, "[redacted]");
+  expect(logged).toContain("[redacted]");
 });
 
-Deno.test("scope validation rejects unknown and empty scope lists", () => {
-  assertEquals(
+test("scope validation rejects unknown and empty scope lists", () => {
+  expect(
     validateScopes(["lessons:read", " lessons:read", "lessons:write"]),
-    ["lessons:read", "lessons:write"],
-  );
+  ).toStrictEqual(["lessons:read", "lessons:write"]);
   let failure: unknown;
   try {
     validateScopes(["lessons:publish"]);
@@ -152,20 +142,22 @@ Deno.test("scope validation rejects unknown and empty scope lists", () => {
   assert(failure instanceof TokenAdminError);
 });
 
-Deno.test("token script helpers parse durations and list only metadata columns", () => {
-  assertEquals(parseDuration("30m"), 1_800_000);
-  assertEquals(parseDuration("12h"), 43_200_000);
-  assertEquals(parseDuration("90d"), 7_776_000_000);
-  const listing = formatList([{
-    name: "codex",
-    prefix,
-    scopes: ["lessons:read"],
-    createdAt: 0,
-    lastUsedAt: null,
-    expiresAt: 86_400_000,
-    revokedAt: null,
-  }]);
-  assertEquals(listing.split("\n")[0].split(/\s{2,}/), [
+test("token script helpers parse durations and list only metadata columns", () => {
+  expect(parseDuration("30m")).toStrictEqual(1_800_000);
+  expect(parseDuration("12h")).toStrictEqual(43_200_000);
+  expect(parseDuration("90d")).toStrictEqual(7_776_000_000);
+  const listing = formatList([
+    {
+      name: "codex",
+      prefix,
+      scopes: ["lessons:read"],
+      createdAt: 0,
+      lastUsedAt: null,
+      expiresAt: 86_400_000,
+      revokedAt: null,
+    },
+  ]);
+  expect(listing.split("\n")[0].split(/\s{2,}/)).toStrictEqual([
     "name",
     "prefix",
     "scopes",
@@ -174,6 +166,6 @@ Deno.test("token script helpers parse durations and list only metadata columns",
     "expires",
     "revoked",
   ]);
-  assertStringIncludes(listing, prefix);
+  expect(listing).toContain(prefix);
   assert(!listing.includes(token));
 });

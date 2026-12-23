@@ -1,9 +1,5 @@
-import {
-  assert,
-  assertEquals,
-  assertNotEquals,
-  assertStringIncludes,
-} from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { parseJson, readJson } from "../support/json.ts";
 import type { Lesson } from "../../src/shared/lessons/types.d.ts";
 
@@ -27,7 +23,7 @@ import {
 import { renderWorker } from "../../src/server/routes/pwa.ts";
 
 const app = createApp({
-  ...await fixtureDependencies(),
+  ...(await fixtureDependencies()),
   lessons: new FixtureLessonRepository(lesson),
   auth: {
     authenticate() {
@@ -45,52 +41,47 @@ function pngSize(bytes: Uint8Array): [number, number] {
   return [view.getUint32(16), view.getUint32(20)];
 }
 
-Deno.test("the manifest is installable: name, 192 and 512 icons, start URL, standalone, theme color", async () => {
+test("the manifest is installable: name, 192 and 512 icons, start URL, standalone, theme color", async () => {
   const response = await app(new Request("http://local/manifest.webmanifest"));
-  assertEquals(response.status, 200);
-  assertStringIncludes(
-    response.headers.get("content-type") ?? "",
+  expect(response.status).toStrictEqual(200);
+  expect(response.headers.get("content-type") ?? "").toContain(
     "application/manifest+json",
   );
   const manifest = await readJson<WebManifest>(response);
-  assertEquals(manifest.name, "learn");
-  assertEquals(manifest.start_url, "/");
-  assertEquals(manifest.display, "standalone");
-  assertEquals(manifest.theme_color, "#eae2d3");
+  expect(manifest.name).toStrictEqual("learn");
+  expect(manifest.start_url).toStrictEqual("/");
+  expect(manifest.display).toStrictEqual("standalone");
+  expect(manifest.theme_color).toStrictEqual("#eae2d3");
   const sizes = manifest.icons.map((icon) => icon.sizes);
   assert(sizes.includes("192x192"));
   assert(sizes.includes("512x512"));
   for (const icon of manifest.icons) {
     const png = await app(new Request(`http://local${icon.src}`));
-    assertEquals(png.status, 200, icon.src);
-    assertEquals(png.headers.get("content-type"), "image/png");
+    expect(png.status, icon.src).toStrictEqual(200);
+    expect(png.headers.get("content-type")).toStrictEqual("image/png");
     const [width, height] = pngSize(new Uint8Array(await png.arrayBuffer()));
-    assertEquals(`${width}x${height}`, icon.sizes, icon.src);
+    expect(`${width}x${height}`, icon.src).toStrictEqual(icon.sizes);
   }
 });
 
-Deno.test("the page shell links the manifest and both theme colors; the offline shell inlines no lesson", async () => {
+test("the page shell links the manifest and both theme colors; the offline shell inlines no lesson", async () => {
   const home = await (await app(new Request("http://local/"))).text();
-  assertStringIncludes(
-    home,
-    '<link rel="manifest" href="/manifest.webmanifest">',
-  );
-  assertStringIncludes(home, 'name="theme-color" content="#eae2d3"');
-  assertStringIncludes(home, 'name="theme-color" content="#1c1812"');
-  assertStringIncludes(home, "window.__LESSON__=");
+  expect(home).toContain('<link rel="manifest" href="/manifest.webmanifest">');
+  expect(home).toContain('name="theme-color" content="#eae2d3"');
+  expect(home).toContain('name="theme-color" content="#1c1812"');
+  expect(home).toContain("window.__LESSON__=");
   const shell = await app(new Request(`http://local${SHELL_PATH}`));
-  assertEquals(shell.status, 200);
+  expect(shell.status).toStrictEqual(200);
   const text = await shell.text();
-  assertStringIncludes(text, '<script type="module" src="/js/app.js">');
-  assertEquals(text.includes("__LESSON__"), false);
+  expect(text).toContain('<script type="module" src="/js/app.js">');
+  expect(text.includes("__LESSON__")).toStrictEqual(false);
 });
 
-Deno.test("the served worker carries the build hash and precache list and is never HTTP-cached", async () => {
+test("the served worker carries the build hash and precache list and is never HTTP-cached", async () => {
   const response = await app(new Request("http://local/sw.js"));
-  assertEquals(response.status, 200);
-  assertEquals(response.headers.get("cache-control"), "no-cache");
-  assertStringIncludes(
-    response.headers.get("content-type") ?? "",
+  expect(response.status).toStrictEqual(200);
+  expect(response.headers.get("cache-control")).toStrictEqual("no-cache");
+  expect(response.headers.get("content-type") ?? "").toContain(
     "text/javascript",
   );
   const text = await response.text();
@@ -106,46 +97,50 @@ Deno.test("the served worker carries the build hash and precache list and is nev
   assert(precache.includes("/src/shared/learning/progress.js"));
   assert(precache.includes("/icons/icon-192.png"));
   assert(precache.includes("/manifest.webmanifest"));
-  assertEquals(precache.some((path) => path.startsWith("/api/")), false);
-  assertEquals(precache.some((path) => path.startsWith("/src/server/")), false);
-  assertEquals(precache.some((path) => path.endsWith("sw.js")), false);
-  assertEquals(precache.some((path) => path.endsWith(".d.ts")), false);
+  expect(precache.some((path) => path.startsWith("/api/"))).toStrictEqual(
+    false,
+  );
+  expect(
+    precache.some((path) => path.startsWith("/src/server/")),
+  ).toStrictEqual(false);
+  expect(precache.some((path) => path.endsWith("sw.js"))).toStrictEqual(false);
+  expect(precache.some((path) => path.endsWith(".d.ts"))).toStrictEqual(false);
   for (const path of precache) {
     const asset = await app(new Request(`http://local${path}`));
-    assertEquals(asset.status, 200, path);
+    expect(asset.status, path).toStrictEqual(200);
     await asset.body?.cancel();
   }
   const routing = await app(new Request("http://local/sw-routing.js"));
-  assertEquals(routing.status, 200);
-  assertStringIncludes(await routing.text(), "export function classifyRequest");
+  expect(routing.status).toStrictEqual(200);
+  expect(await routing.text()).toContain("export function classifyRequest");
 });
 
-Deno.test("a changed asset byte changes the build hash, so the cache name changes", async () => {
+test("a changed asset byte changes the build hash, so the cache name changes", async () => {
   const files = await readShellFiles();
   const before = await computeBuild(files, "<html>");
   const changed = files.map((file) =>
     file.path === "/css/app.css"
       ? { ...file, bytes: new Uint8Array([...file.bytes, 0x20]) }
-      : file
+      : file,
   );
   const after = await computeBuild(changed, "<html>");
-  assertNotEquals(before.hash, after.hash);
-  assertEquals(before.precache, after.precache);
+  expect(before.hash).not.toStrictEqual(after.hash);
+  expect(before.precache).toStrictEqual(after.precache);
   const shellChanged = await computeBuild(files, "<html><!-- new -->");
-  assertNotEquals(before.hash, shellChanged.hash);
+  expect(before.hash).not.toStrictEqual(shellChanged.hash);
   const same = await computeBuild([...files].reverse(), "<html>");
-  assertEquals(before.hash, same.hash);
+  expect(before.hash).toStrictEqual(same.hash);
 });
 
-Deno.test("renderWorker substitutes both placeholders and refuses a source without them", () => {
+test("renderWorker substitutes both placeholders and refuses a source without them", () => {
   const source =
     'const BUILD_HASH = "__BUILD_HASH__";\nconst PRECACHE = ["__PRECACHE__"];\n';
   const rendered = renderWorker(source, {
     hash: "abcdef012345",
     precache: ["/shell", "/css/app.css"],
   });
-  assertStringIncludes(rendered, 'const BUILD_HASH = "abcdef012345";');
-  assertStringIncludes(rendered, 'const PRECACHE = ["/shell","/css/app.css"];');
+  expect(rendered).toContain('const BUILD_HASH = "abcdef012345";');
+  expect(rendered).toContain('const PRECACHE = ["/shell","/css/app.css"];');
   let threw = false;
   try {
     renderWorker("nothing here", { hash: "x", precache: [] });
@@ -155,15 +150,14 @@ Deno.test("renderWorker substitutes both placeholders and refuses a source witho
   assert(threw);
 });
 
-Deno.test("the inlined lesson keeps ordinary spaces and escapes only the line separators", async () => {
+test("the inlined lesson keeps ordinary spaces and escapes only the line separators", async () => {
   const home = await (await app(new Request("http://local/"))).text();
   const inlined =
     home.match(/window\.__LESSON__=(.*?);window\.__SESSION__=/)?.[1] ?? "";
-  assertStringIncludes(inlined, '"How browser HTTP caching works"');
-  assertEquals(inlined.includes(" "), false);
-  assertEquals(inlined.includes(" "), false);
-  assertEquals(
+  expect(inlined).toContain('"How browser HTTP caching works"');
+  expect(inlined.includes(" ")).toStrictEqual(false);
+  expect(inlined.includes(" ")).toStrictEqual(false);
+  expect(
     parseJson<Lesson>(inlined.replaceAll("\\u2028", " ")).title,
-    lesson.title,
-  );
+  ).toStrictEqual(lesson.title);
 });

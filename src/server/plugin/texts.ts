@@ -2,7 +2,7 @@
 // the manifests. They are the quiz plugin's texts (docs/reference/quiz-plugin-0.2.0) adapted
 // for lesson/v1 and rendered from the shared sources, so the plugin cannot disagree with the
 // server: every number comes from the resolver's constants, every field from the JSON Schema
-// and every diagnostic from the catalog. `deno task plugin:generate` writes them.
+// and every diagnostic from the catalog. `bun run plugin:generate` writes them.
 import {
   CARD_WORDS_MAX,
   CARD_WORDS_MIN,
@@ -35,9 +35,10 @@ export {
   SKILL_NAME,
 } from "./links.ts";
 
-const ONE_THIRD = KEY_LONGEST_MAX === 1 / 3
-  ? "one third"
-  : `${Math.round(KEY_LONGEST_MAX * 100)}%`;
+const ONE_THIRD =
+  KEY_LONGEST_MAX === 1 / 3
+    ? "one third"
+    : `${Math.round(KEY_LONGEST_MAX * 100)}%`;
 
 export function pluginManifest() {
   return {
@@ -100,7 +101,7 @@ owns cannot be forgotten, because there is no code path in which to forget them.
 
 Paths below are relative to this skill's directory, the folder holding this
 \`SKILL.md\`. Inside the installed plugin that is
-\`\${CLAUDE_PLUGIN_ROOT}/skills/${SKILL_NAME}\`. The scripts run under Node 20+ or Deno.
+\`\${CLAUDE_PLUGIN_ROOT}/skills/${SKILL_NAME}\`. The scripts run under Node 20+ or Bun.
 
 ## Steps
 
@@ -186,7 +187,7 @@ pass that found nothing is a pass you did not really run.
 node scripts/validate.mjs lesson.json
 \`\`\`
 
-Or, without Node: \`deno run --allow-read scripts/validate.mjs lesson.json\`.
+Or, without Node: \`bun scripts/validate.mjs lesson.json\`.
 
 The script runs the site's own resolver, bundled here as
 \`scripts/lesson-validator.js\` and also served at ${links.validator}.
@@ -213,7 +214,7 @@ the lesson, a log or a file, and never pass it on a command line.
 node scripts/submit.mjs lesson.json
 \`\`\`
 
-Or: \`deno run --allow-read --allow-net --allow-env=LEARN_TOKEN,LEARN_BASE_URL scripts/submit.mjs lesson.json\`.
+Or: \`bun scripts/submit.mjs lesson.json\`.
 
 The script resolves the document again, then \`POST\`s it to
 ${links.lessons} and prints the created draft: its
@@ -518,9 +519,10 @@ function countableRules(): string {
         `authoring.md names ${code}, which is not in the diagnostics catalog`,
       );
     }
-    return `| \`${entry.code}\` | ${entry.severity} | ${
-      entry.meaning.replaceAll("|", "\\|")
-    } |`;
+    return `| \`${entry.code}\` | ${entry.severity} | ${entry.meaning.replaceAll(
+      "|",
+      "\\|",
+    )} |`;
   });
   return ["| Code | Severity | Rule |", "| --- | --- | --- |", ...rows].join(
     "\n",
@@ -564,7 +566,8 @@ function describeType(schema: Schema): string {
   }
   if (schema.const !== undefined) return `\`${JSON.stringify(schema.const)}\``;
   if (schema.enum) {
-    return schema.enum.map((value: unknown) => `\`${JSON.stringify(value)}\``)
+    return schema.enum
+      .map((value: unknown) => `\`${JSON.stringify(value)}\``)
       .join(" or ");
   }
   if (schema.type === "array") {
@@ -572,18 +575,23 @@ function describeType(schema: Schema): string {
     const bounds = [
       schema.minItems !== undefined ? `min ${schema.minItems}` : "",
       schema.maxItems !== undefined ? `max ${schema.maxItems}` : "",
-    ].filter(Boolean).join(", ");
+    ]
+      .filter(Boolean)
+      .join(", ");
     return `array of ${items}${bounds ? ` (${bounds})` : ""}`;
   }
   if (schema.type === "object") {
-    const values = schema.additionalProperties &&
-        typeof schema.additionalProperties === "object"
-      ? describeType(schema.additionalProperties)
-      : "any";
+    const values =
+      schema.additionalProperties &&
+      typeof schema.additionalProperties === "object"
+        ? describeType(schema.additionalProperties)
+        : "any";
     const bounds = [
       schema.minProperties !== undefined ? `min ${schema.minProperties}` : "",
       schema.maxProperties !== undefined ? `max ${schema.maxProperties}` : "",
-    ].filter(Boolean).join(", ");
+    ]
+      .filter(Boolean)
+      .join(", ");
     return `object of ${values}${bounds ? ` (${bounds} entries)` : ""}`;
   }
   if (Array.isArray(schema.type)) return schema.type.join(" or ");
@@ -593,7 +601,9 @@ function describeType(schema: Schema): string {
     schema.pattern && schema.pattern !== "\\S"
       ? `pattern \`${schema.pattern}\``
       : "",
-  ].filter(Boolean).join(", ");
+  ]
+    .filter(Boolean)
+    .join(", ");
   return `${schema.type ?? "any"}${constraints ? ` (${constraints})` : ""}`;
 }
 
@@ -602,9 +612,9 @@ function propertyRows(schema: Schema, required: readonly string[]): string {
     ([name, property]) => {
       const value = property as Schema;
       const description = (value.description ?? "").replaceAll("|", "\\|");
-      return `| \`${name}\` | ${required.includes(name) ? "yes" : "no"} | ${
-        describeType(value)
-      } | ${description} |`;
+      return `| \`${name}\` | ${required.includes(name) ? "yes" : "no"} | ${describeType(
+        value,
+      )} | ${description} |`;
     },
   );
   return [
@@ -642,12 +652,12 @@ function definitionSection(name: string, definition: Schema): string {
       );
     });
   } else if (definition.oneOf) {
-    const all = (definition.allOf ?? []).map((item: Schema) =>
-      describeType(item)
-    ).join(", ");
-    const one = definition.oneOf.map((item: Schema) => describeType(item)).join(
-      ", ",
-    );
+    const all = (definition.allOf ?? [])
+      .map((item: Schema) => describeType(item))
+      .join(", ");
+    const one = definition.oneOf
+      .map((item: Schema) => describeType(item))
+      .join(", ");
     if (all) lines.push(`Every Question has the fields of ${all}.`, "");
     lines.push(
       `The \`type\` selects exactly one variant: ${one}. A field that belongs to no variant is rejected.`,
@@ -657,9 +667,9 @@ function definitionSection(name: string, definition: Schema): string {
     lines.push(`Type: ${describeType(definition)}.`, "");
     if (definition.not?.enum) {
       lines.push(
-        `Never one of ${
-          definition.not.enum.map((value) => `\`${value}\``).join(", ")
-        }.`,
+        `Never one of ${definition.not.enum
+          .map((value) => `\`${value}\``)
+          .join(", ")}.`,
         "",
       );
     }
@@ -686,8 +696,7 @@ export function exampleLesson() {
         options: [
           {
             id: "block",
-            text:
-              "It blocks the worker thread. No other task on that worker can run.",
+            text: "It blocks the worker thread. No other task on that worker can run.",
           },
           {
             id: "yield",
@@ -695,8 +704,7 @@ export function exampleLesson() {
           },
           {
             id: "own",
-            text:
-              "Each task gets its own worker, so both make progress at the same time.",
+            text: "Each task gets its own worker, so both make progress at the same time.",
           },
         ],
         misconceptions: [
@@ -736,8 +744,7 @@ export function exampleLesson() {
         poolId: "d1b9f7a3-2c8e-4d4f-8a32-7b6c5e4d3f21",
         type: "mcq",
         reserved: false,
-        stem:
-          "On a single-worker runtime, one of two spawned tasks calls std::thread::sleep(300ms). What does that call do?",
+        stem: "On a single-worker runtime, one of two spawned tasks calls std::thread::sleep(300ms). What does that call do?",
         correctingCardId: "e2c0a8b4-3d9f-4e5a-9b43-8c7d6f5e4a32",
         key: "block",
         map: { yield: "block_yields", own: "await_blocks" },
@@ -753,8 +760,7 @@ export function exampleLesson() {
         poolId: "d1b9f7a3-2c8e-4d4f-8a32-7b6c5e4d3f21",
         type: "numeric",
         reserved: false,
-        stem:
-          "Two tasks, three ticks each, 300ms blocking sleep per tick, one worker. Roughly what does main done print, in ms?",
+        stem: "Two tasks, three ticks each, 300ms blocking sleep per tick, one worker. Roughly what does main done print, in ms?",
         correctingCardId: "e2c0a8b4-3d9f-4e5a-9b43-8c7d6f5e4a32",
         answer: 1800,
         tolerance: 150,
@@ -780,8 +786,7 @@ export function exampleLesson() {
         poolId: "d1b9f7a3-2c8e-4d4f-8a32-7b6c5e4d3f21",
         type: "mcq",
         reserved: true,
-        stem:
-          "A task calls tokio::time::sleep(d).await on a single-worker runtime. What happens to the worker?",
+        stem: "A task calls tokio::time::sleep(d).await on a single-worker runtime. What happens to the worker?",
         correctingCardId: "f3d1b9c5-4e0a-4f6b-8c54-9d8e7a6f5b43",
         key: "yield",
         map: { block: "await_blocks", own: "block_yields" },
@@ -792,12 +797,14 @@ export function exampleLesson() {
         },
       },
     ],
-    sources: [{
-      type: "repository",
-      title: "sleep-demo",
-      locator: "https://example.com/sleep-demo/commit/abc123",
-      capturedText: null,
-    }],
+    sources: [
+      {
+        type: "repository",
+        title: "sleep-demo",
+        locator: "https://example.com/sleep-demo/commit/abc123",
+        capturedText: null,
+      },
+    ],
     provenance: {
       status: "provided",
       client: "Claude Code",
@@ -812,8 +819,9 @@ export function exampleLesson() {
 export function lessonSchemaMarkdown(origin: string): string {
   const links = capabilitiesFor(origin).links;
   const schema = lessonSchema as Schema;
-  const definitions = Object.entries(schema.$defs as Record<string, Schema>)
-    .map(([name, definition]) => definitionSection(name, definition));
+  const definitions = Object.entries(
+    schema.$defs as Record<string, Schema>,
+  ).map(([name, definition]) => definitionSection(name, definition));
   return `# lesson.json reference (lesson/v1)
 
 One file. The site validates and stores it; nothing else is authored. This
@@ -912,7 +920,7 @@ Or download and unpack the archive: \`${links.archive}\`.
 **Copy the one skill.** Everything the skill needs is inside
 \`skills/${SKILL_NAME}/\`. Copy that directory into \`~/.claude/skills/${SKILL_NAME}\` (or a
 project's \`.claude/skills/${SKILL_NAME}\`) and the skill is available without the
-plugin. The scripts run under Node 20+ or Deno.
+plugin. The scripts run under Node 20+ or Bun.
 
 ## The token
 
@@ -959,7 +967,7 @@ before it submits. Every code is explained in
 ## Generated, not written
 
 Every text in this plugin is generated from the site's own sources by
-\`deno task plugin:generate\`: the resolver's constants, the JSON Schema and the
+\`bun run plugin:generate\`: the resolver's constants, the JSON Schema and the
 diagnostics catalog. Do not edit the files here; change the sources and
 regenerate. Version ${PLUGIN_VERSION}.
 

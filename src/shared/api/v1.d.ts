@@ -48,15 +48,13 @@ export interface StaleEpochReply extends Problem {
 }
 
 /** An event as a pull returns it: the envelope every stream shares, plus its own fields. */
-export type PulledEvent =
-  & {
-    id: string;
-    type: string;
-    lessonRevisionId: string;
-    epoch: number;
-    occurredAt: string;
-  }
-  & Record<string, unknown>;
+export type PulledEvent = {
+  id: string;
+  type: string;
+  lessonRevisionId: string;
+  epoch: number;
+  occurredAt: string;
+} & Record<string, unknown>;
 
 /** `GET /api/v1/progress/{stream}`: one page after the cursor. */
 export interface PullReply {

@@ -30,26 +30,27 @@ export function renderShelf(root, nav) {
   /** @type {ShelfEntry[]} */
   const entries = nav.shelf;
   const refresh = nav.account.signedIn
-    ? `<button class="iconbtn" data-action="refresh" aria-label="Refresh shelf">${
-      icon(REFRESH)
-    }</button>`
+    ? `<button class="iconbtn" data-action="refresh" aria-label="Refresh shelf">${icon(
+        REFRESH,
+      )}</button>`
     : "";
-  const settings =
-    `<button class="iconbtn" data-action="settings" aria-label="Settings">${
-      icon(GEAR)
-    }</button>`;
-  const head =
-    `<div class="libhead"><div><p class="eyebrow">Your learning</p><h1 class="libtitle">Mine</h1></div>${refresh}${settings}</div>`;
+  const settings = `<button class="iconbtn" data-action="settings" aria-label="Settings">${icon(
+    GEAR,
+  )}</button>`;
+  const head = `<div class="libhead"><div><p class="eyebrow">Your learning</p><h1 class="libtitle">Mine</h1></div>${refresh}${settings}</div>`;
   const status = statusLine(nav);
   const notice = nav.notice
     ? `<p class="notice" role="alert">${escape(nav.notice)}</p>`
     : "";
   const lessons = entries.length ? entries.map(card).join("") : emptyShelf(nav);
-  root.innerHTML =
-    `<section class="page shelf">${head}${status}${notice}${lessons}${
-      accountPanel(nav.account)
-    }</section>`;
-  bind(root, (action) => handle(action, nav), () => {});
+  root.innerHTML = `<section class="page shelf">${head}${status}${notice}${lessons}${accountPanel(
+    nav.account,
+  )}</section>`;
+  bind(
+    root,
+    (action) => handle(action, nav),
+    () => {},
+  );
 }
 
 /**
@@ -68,21 +69,22 @@ export function renderLessonPrompt(root, nav) {
       ? "Sign in with your passkey while connected and it will load onto this device."
       : ""
   }`.trim();
-  const intro =
-    `<div><p class="eyebrow">Lesson</p><h1>${title}</h1><p>${reason}</p></div>`;
+  const intro = `<div><p class="eyebrow">Lesson</p><h1>${title}</h1><p>${reason}</p></div>`;
   const message = nav.account.message
-    ? `<p class="state" id="account-message" aria-live="polite">${
-      escape(nav.account.message)
-    }</p>`
+    ? `<p class="state" id="account-message" aria-live="polite">${escape(
+        nav.account.message,
+      )}</p>`
     : "";
   const signIn = guest
     ? '<button class="go" data-action="sign-in">Sign in with a passkey</button>'
     : "";
-  const actions =
-    `<div class="actions stack">${signIn}<button class="go quiet" data-action="shelf">Back to shelf</button></div>`;
-  root.innerHTML =
-    `<section class="page overview prompt">${intro}${message}${actions}</section>`;
-  bind(root, (action) => handle(action, nav), () => {});
+  const actions = `<div class="actions stack">${signIn}<button class="go quiet" data-action="shelf">Back to shelf</button></div>`;
+  root.innerHTML = `<section class="page overview prompt">${intro}${message}${actions}</section>`;
+  bind(
+    root,
+    (action) => handle(action, nav),
+    () => {},
+  );
 }
 
 /**
@@ -91,20 +93,19 @@ export function renderLessonPrompt(root, nav) {
  * @param {ShelfEntry} entry
  */
 function card(entry) {
-  const meta =
-    `${entry.conceptCount} concepts · ${entry.questionCount} questions`;
-  const status = `<span class="status ${entry.progress.state}">${
-    stateName(entry.progress)
-  }</span>`;
+  const meta = `${entry.conceptCount} concepts · ${entry.questionCount} questions`;
+  const status = `<span class="status ${entry.progress.state}">${stateName(
+    entry.progress,
+  )}</span>`;
   const outdated = entry.outdated
     ? '<span class="status outdated">Outdated</span>'
     : "";
-  const main = `<span class="lmain"><span class="lname">${
-    escape(entry.title)
-  }</span><span class="lmeta">${meta}</span><span class="lstatus">${status}${outdated}</span></span>`;
-  return `<button class="lesson" data-action="open:${entry.lessonId}" data-lesson="${entry.lessonId}">${main}<span class="chev">${
-    icon(CHEVRON)
-  }</span></button>`;
+  const main = `<span class="lmain"><span class="lname">${escape(
+    entry.title,
+  )}</span><span class="lmeta">${meta}</span><span class="lstatus">${status}${outdated}</span></span>`;
+  return `<button class="lesson" data-action="open:${entry.lessonId}" data-lesson="${entry.lessonId}">${main}<span class="chev">${icon(
+    CHEVRON,
+  )}</span></button>`;
 }
 
 /**
@@ -137,9 +138,9 @@ function emptyShelf(nav) {
     text =
       "You are offline and no lesson is on this device yet. Reconnect and refresh.";
   }
-  return `<div class="empty" id="shelf-empty"><span class="mark">${
-    icon(BOOK)
-  }</span><h3>Nothing on this shelf yet</h3><p>${text}</p></div>`;
+  return `<div class="empty" id="shelf-empty"><span class="mark">${icon(
+    BOOK,
+  )}</span><h3>Nothing on this shelf yet</h3><p>${text}</p></div>`;
 }
 
 /**
@@ -154,19 +155,20 @@ function accountPanel(account) {
     ? '<button class="go quiet" data-action="sign-out">Sign out</button>'
     : '<button class="go quiet" data-action="sign-in">Sign in with a passkey</button>';
   const message = account.message
-    ? `<p class="state" id="account-message" aria-live="polite">${
-      escape(account.message)
-    }</p>`
+    ? `<p class="state" id="account-message" aria-live="polite">${escape(
+        account.message,
+      )}</p>`
     : "";
   return `<div class="account"><p class="state" id="account-status">${who}</p>${message}<div class="actions">${action}</div></div>`;
 }
 
 /** @param {string} text */
 function escape(text) {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(
-    ">",
-    "&gt;",
-  ).replaceAll('"', "&quot;");
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 /**

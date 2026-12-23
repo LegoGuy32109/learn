@@ -63,7 +63,7 @@ async function serve(root: Root, pathname: string): Promise<Response> {
   const file = new URL(pathname.slice(root.prefix.length), root.directory);
   if (!file.href.startsWith(root.directory.href)) return notFound();
   try {
-    const bytes = await Deno.readFile(file);
+    const bytes = await Bun.file(file).bytes();
     const name = pathname.slice(pathname.lastIndexOf("/") + 1);
     const extension = name.includes(".")
       ? name.slice(name.lastIndexOf("."))
@@ -80,10 +80,8 @@ async function serve(root: Root, pathname: string): Promise<Response> {
 
 export function assetRoutes(): Route[] {
   return roots.map((root) =>
-    route(
-      "GET",
-      `${root.prefix}*`,
-      (request) => serve(root, new URL(request.url).pathname),
-    )
+    route("GET", `${root.prefix}*`, (request) =>
+      serve(root, new URL(request.url).pathname),
+    ),
   );
 }

@@ -73,7 +73,10 @@ export async function check(
     results.push({
       name,
       ok: false,
-      detail: message.split("\n").filter((line) => line.trim()).slice(0, 8)
+      detail: message
+        .split("\n")
+        .filter((line) => line.trim())
+        .slice(0, 8)
         .join("\n"),
     });
     return false;
@@ -86,12 +89,12 @@ export function observe(name: string, detail: string) {
 
 /** The Question with this stem, its Concept, and the correct and one wrong answer for it. */
 export function keyFor(stem: string) {
-  const question = LESSON.questions.find((candidate) =>
-    candidate.stem === stem
+  const question = LESSON.questions.find(
+    (candidate) => candidate.stem === stem,
   );
   if (!question) throw new Error(`Unknown stem: ${stem}`);
-  const concept = LESSON.concepts.find((candidate) =>
-    candidate.id === question.conceptId
+  const concept = LESSON.concepts.find(
+    (candidate) => candidate.id === question.conceptId,
   );
   if (!concept) throw new Error(`No Concept owns the Question: ${stem}`);
   if (question.type !== "mcq") {
@@ -103,11 +106,11 @@ export function keyFor(stem: string) {
       isMcq: false,
     };
   }
-  const keyOption = concept.options.find((option) =>
-    option.id === question.key
+  const keyOption = concept.options.find(
+    (option) => option.id === question.key,
   );
-  const wrongOption = concept.options.find((option) =>
-    option.id !== question.key
+  const wrongOption = concept.options.find(
+    (option) => option.id !== question.key,
   );
   if (!keyOption || !wrongOption) {
     throw new Error(`The Concept lacks a key and a distractor for: ${stem}`);
@@ -123,8 +126,8 @@ export function keyFor(stem: string) {
 
 export async function settle(page: Page) {
   await page.waitForTimeout(80);
-  await page.waitForFunction(() =>
-    (document.querySelector("#app")?.textContent ?? "").trim().length > 0
+  await page.waitForFunction(
+    () => (document.querySelector("#app")?.textContent ?? "").trim().length > 0,
   );
 }
 
@@ -205,17 +208,17 @@ export async function signature(page: Page) {
       (document.querySelector(selector)?.textContent ?? "").trim() || null;
     const all = (selector: string) =>
       [...document.querySelectorAll(selector)].map((element) =>
-        (element.textContent ?? "").trim()
+        (element.textContent ?? "").trim(),
       );
     const surface = document.querySelector(".shell.drill")
       ? "drill"
       : document.querySelector(".shell")
-      ? "learn"
-      : document.querySelector(".overview")
-      ? "overview"
-      : document.querySelector(".shelf")
-      ? "shelf"
-      : "blank";
+        ? "learn"
+        : document.querySelector(".overview")
+          ? "overview"
+          : document.querySelector(".shelf")
+            ? "shelf"
+            : "blank";
     const field = document.querySelector("#answer") as HTMLInputElement | null;
     return {
       url: location.pathname,
@@ -238,8 +241,8 @@ export async function signature(page: Page) {
       controls: all(
         ".footer .go, .footer .idk, .footer .back, .actions .go, .source, .close",
       ),
-      rail: [...document.querySelectorAll(".rail i b")].map((bar) =>
-        (bar as HTMLElement).style.width
+      rail: [...document.querySelectorAll(".rail i b")].map(
+        (bar) => (bar as HTMLElement).style.width,
       ),
       status: text(".lstatus") ?? text(".overview .state"),
       summaryLines: all(".summary .line"),
@@ -261,7 +264,9 @@ export async function readStore<S extends StoreName>(
         request.onsuccess = () => {
           const db = request.result;
           if (!db.objectStoreNames.contains(name)) return resolve([]);
-          const read = db.transaction(name, "readonly").objectStore(name)
+          const read = db
+            .transaction(name, "readonly")
+            .objectStore(name)
             .getAll();
           read.onsuccess = () => resolve(read.result);
           read.onerror = () => reject(read.error);
@@ -282,27 +287,29 @@ export async function projection<N extends keyof Projections>(
   id: N,
 ): Promise<Projections[N] | null> {
   const records = await readStore(page, "projections");
-  const record = records.find((candidate) => candidate.id === id) ??
+  const record =
+    records.find((candidate) => candidate.id === id) ??
     records.find((candidate) => String(candidate.id).startsWith(`${id}:`));
   // The projection's name fixes its shape; see Projections.
   return (record?.value ?? null) as Projections[N] | null;
 }
 
 export async function clearProjections(page: Page) {
-  await page.evaluate(() =>
-    new Promise((resolve, reject) => {
-      const request = indexedDB.open("learn-local-v1");
-      request.onsuccess = () => {
-        const transaction = request.result.transaction(
-          "projections",
-          "readwrite",
-        );
-        transaction.objectStore("projections").clear();
-        transaction.oncomplete = () => resolve(undefined);
-        transaction.onerror = () => reject(transaction.error);
-      };
-      request.onerror = () => reject(request.error);
-    })
+  await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open("learn-local-v1");
+        request.onsuccess = () => {
+          const transaction = request.result.transaction(
+            "projections",
+            "readwrite",
+          );
+          transaction.objectStore("projections").clear();
+          transaction.oncomplete = () => resolve(undefined);
+          transaction.onerror = () => reject(transaction.error);
+        };
+        request.onerror = () => reject(request.error);
+      }),
   );
 }
 
@@ -370,16 +377,12 @@ export async function reloadSame(
 ) {
   const before = await signature(page);
   const checkpointId = options.checkpoint ?? "checkpoint";
-  const checkpointBefore = resumeFields(
-    await projection(page, checkpointId),
-  );
+  const checkpointBefore = resumeFields(await projection(page, checkpointId));
   await clearProjections(page);
   await page.reload();
   await settle(page);
   const after = await signature(page);
-  const checkpointAfter = resumeFields(
-    await projection(page, checkpointId),
-  );
+  const checkpointAfter = resumeFields(await projection(page, checkpointId));
   const expected = options.expected ? options.expected(before) : before;
   await check(`reload · ${name} · surface comes back`, () => {
     expect(after).toEqual(expected);
@@ -407,8 +410,8 @@ const FORBIDDEN_WORDS = [
 export async function forbidden(page: Page, name: string) {
   const { html, text } = await page.evaluate(() => ({
     html: document.querySelector("#app")?.outerHTML ?? "",
-    text: (document.querySelector("#app") as HTMLElement | null)?.innerText ??
-      "",
+    text:
+      (document.querySelector("#app") as HTMLElement | null)?.innerText ?? "",
   }));
   await check(
     `forbidden · ${name} · no score, streak, difficulty, mastery or time estimate in the DOM`,
@@ -435,8 +438,12 @@ export async function visual(page: Page, name: string) {
     const visible = (element: Element) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
-      return rect.width > 0 && rect.height > 0 &&
-        style.visibility !== "hidden" && style.display !== "none";
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        style.visibility !== "hidden" &&
+        style.display !== "none"
+      );
     };
     const controls = [
       ...document.querySelectorAll("button, input, summary, a[href]"),
@@ -445,9 +452,13 @@ export async function visual(page: Page, name: string) {
       .map((element) => {
         const rect = element.getBoundingClientRect();
         return {
-          label:
-            (element.getAttribute("aria-label") ?? element.textContent ?? "")
-              .trim().slice(0, 40),
+          label: (
+            element.getAttribute("aria-label") ??
+            element.textContent ??
+            ""
+          )
+            .trim()
+            .slice(0, 40),
           w: Math.round(rect.width),
           h: Math.round(rect.height),
         };
@@ -455,13 +466,13 @@ export async function visual(page: Page, name: string) {
       .filter((box) => Math.min(box.w, box.h) < 44);
     const idk = document.querySelector(".idk")?.getBoundingClientRect() ?? null;
     const app = document.querySelector("#app") as HTMLElement;
-    const container = document.querySelector(".shell, .page") as
-      | HTMLElement
-      | null;
+    const container = document.querySelector(
+      ".shell, .page",
+    ) as HTMLElement | null;
     let safeArea = false;
     if (container) {
       for (const sheet of [...document.styleSheets]) {
-        let rules: CSSRule[] = [];
+        let rules: CSSRule[];
         try {
           rules = [...sheet.cssRules];
         } catch {
@@ -482,7 +493,8 @@ export async function visual(page: Page, name: string) {
             /safe-area-inset-bottom/.test(
               style.style.paddingBottom || style.style.padding || "",
             )
-          ) safeArea = true;
+          )
+            safeArea = true;
         }
       }
     }
@@ -493,10 +505,10 @@ export async function visual(page: Page, name: string) {
       innerWidth: globalThis.innerWidth,
       idk: idk
         ? {
-          left: Math.round(idk.left),
-          right: Math.round(idk.right),
-          width: Math.round(idk.width),
-        }
+            left: Math.round(idk.left),
+            right: Math.round(idk.right),
+            width: Math.round(idk.width),
+          }
         : null,
       blank: app.innerText.trim().length === 0,
       container: container?.className ?? null,
@@ -538,15 +550,15 @@ let shot = 0;
 /** Screenshot the surface in both schemes; assert the scheme actually changes the page colours. */
 export async function schemes(page: Page, name: string) {
   shot += 1;
-  const prefix = `${String(shot).padStart(2, "0")}-${
-    name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()
-  }`;
+  const prefix = `${String(shot).padStart(2, "0")}-${name
+    .replace(/[^a-z0-9]+/gi, "-")
+    .toLowerCase()}`;
   const colours: Record<string, string> = {};
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(30);
-    colours[scheme] = await page.evaluate(() =>
-      getComputedStyle(document.body).backgroundColor
+    colours[scheme] = await page.evaluate(
+      () => getComputedStyle(document.body).backgroundColor,
     );
     await page.screenshot({
       path: `${screenshotDirectory}${prefix}-${scheme}.jpg`,
@@ -592,9 +604,8 @@ export function attachListeners(
   errors: string[],
   consoleMessages: string[],
 ) {
-  page.on(
-    "pageerror",
-    (error: Error) => errors.push(`pageerror: ${error.message}`),
+  page.on("pageerror", (error: Error) =>
+    errors.push(`pageerror: ${error.message}`),
   );
   page.on("console", (message) => {
     if (message.type() === "error" || message.type() === "warning") {

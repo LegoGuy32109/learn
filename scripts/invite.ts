@@ -1,12 +1,12 @@
 // Mint a one-time sign-in invite link for the owner account through the running site.
-// Usage: deno task invite:mint [--base-url <url>] [--json]
+// Usage: bun run invite:mint [--base-url <url>] [--json]
 // Reads LEARN_OWNER_TOKEN (an owner-scoped bearer token) and LEARN_BASE_URL from the
 // environment. The link is printed once, works for ten minutes, and signs in one phone.
 
 import { field, isRecord } from "../src/shared/json.js";
 import { redactBearerTokens } from "../src/server/identity/redaction.ts";
 
-const HELP = `Usage: deno task invite:mint [--base-url <url>] [--json]
+const HELP = `Usage: bun run invite:mint [--base-url <url>] [--json]
 
 Options:
   --base-url <url>   The site to ask. Defaults to LEARN_BASE_URL, then http://localhost:8000.
@@ -59,7 +59,7 @@ export async function mintInvite(
   }
   if (response.status === 403) {
     throw new Error(
-      "The token lacks the account:owner scope (403). Mint one with deno task token:mint --scopes account:owner.",
+      "The token lacks the account:owner scope (403). Mint one with bun run token:mint --scopes account:owner.",
     );
   }
   if (!response.ok) {
@@ -71,8 +71,10 @@ export async function mintInvite(
     );
   }
   if (
-    !isRecord(body) || typeof body.url !== "string" ||
-    typeof body.path !== "string" || typeof body.expiresAt !== "number"
+    !isRecord(body) ||
+    typeof body.url !== "string" ||
+    typeof body.path !== "string" ||
+    typeof body.expiresAt !== "number"
   ) {
     throw new Error("The site answered without a url, path and expiresAt");
   }
@@ -81,16 +83,16 @@ export async function mintInvite(
 
 if (import.meta.main) {
   try {
-    const options = parseInviteArgs(Deno.args, {
-      LEARN_BASE_URL: Deno.env.get("LEARN_BASE_URL"),
+    const options = parseInviteArgs(process.argv.slice(2), {
+      LEARN_BASE_URL: process.env.LEARN_BASE_URL,
     });
     if (options.help) {
       console.log(HELP);
     } else {
-      const token = Deno.env.get("LEARN_OWNER_TOKEN");
+      const token = process.env.LEARN_OWNER_TOKEN;
       if (!token) {
         throw new Error(
-          "LEARN_OWNER_TOKEN is not set. Run deno task db:owner or mint a token with the account:owner scope.",
+          "LEARN_OWNER_TOKEN is not set. Run bun run db:owner or mint a token with the account:owner scope.",
         );
       }
       const minted = await mintInvite(options.baseUrl, token);
@@ -112,6 +114,6 @@ if (import.meta.main) {
         error instanceof Error ? error.message : String(error),
       ),
     );
-    Deno.exit(1);
+    process.exit(1);
   }
 }

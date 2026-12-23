@@ -34,22 +34,23 @@ export type Card = Concept["cards"][number];
 export type McqQuestion = Extract<DefaultedQuestion, { type: "mcq" }>;
 export type NumericQuestion = Extract<DefaultedQuestion, { type: "numeric" }>;
 /** Normalization always writes `aliases`, `[]` when none were authored. */
-export type ShortQuestion =
-  & Extract<DefaultedQuestion, { type: "short" }>
-  & { aliases: string[] };
+export type ShortQuestion = Extract<DefaultedQuestion, { type: "short" }> & {
+  aliases: string[];
+};
 export type Question = McqQuestion | NumericQuestion | ShortQuestion;
 
 /** Normalization always writes `capturedText`, `null` when none was authored. */
-export type Source =
-  & Omit<Defaulted["sources"][number], "capturedText">
-  & { capturedText: string | null };
+export type Source = Omit<Defaulted["sources"][number], "capturedText"> & {
+  capturedText: string | null;
+};
 
 export type Provenance = Defaulted["provenance"];
 
 /** The document names its schema with `schema`; the normalized lesson carries `schemaVersion: 1`. */
-export type NormalizedLesson =
-  & Omit<Defaulted, "schema" | "schemaVersion" | "questions" | "sources">
-  & { schemaVersion: 1; questions: Question[]; sources: Source[] };
+export type NormalizedLesson = Omit<
+  Defaulted,
+  "schema" | "schemaVersion" | "questions" | "sources"
+> & { schemaVersion: 1; questions: Question[]; sources: Source[] };
 
 /** A stored Lesson Revision's content, as the API and the browser receive it. */
 export type Lesson = NormalizedLesson & {

@@ -38,9 +38,9 @@ export interface PageSession {
 export function themeBoot(): string {
   const accents = JSON.stringify(ACCENTS);
   const colors = JSON.stringify(THEME_COLORS);
-  return `(()=>{try{const t=JSON.parse(localStorage.getItem(${
-    JSON.stringify(THEME_KEY)
-  })||"null")||{},r=document.documentElement;if(${accents}.includes(t.accent))r.dataset.accent=t.accent;if(t.mode==="light"||t.mode==="dark"){r.dataset.theme=t.mode;for(const m of document.querySelectorAll('meta[name="theme-color"]'))m.setAttribute("content",${colors}[t.mode])}}catch{}})()`;
+  return `(()=>{try{const t=JSON.parse(localStorage.getItem(${JSON.stringify(
+    THEME_KEY,
+  )})||"null")||{},r=document.documentElement;if(${accents}.includes(t.accent))r.dataset.accent=t.accent;if(t.mode==="light"||t.mode==="dark"){r.dataset.theme=t.mode;for(const m of document.querySelectorAll('meta[name="theme-color"]'))m.setAttribute("content",${colors}[t.mode])}}catch{}})()`;
 }
 
 /** The HTML document every server-rendered page shares: head, stylesheets, body and scripts. */

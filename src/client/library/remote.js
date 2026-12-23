@@ -32,9 +32,10 @@ async function read(path) {
     return {
       ok: false,
       status: response.status,
-      message: typeof detail === "string"
-        ? detail
-        : `The server answered ${response.status}.`,
+      message:
+        typeof detail === "string"
+          ? detail
+          : `The server answered ${response.status}.`,
     };
   }
   // This application's own server answered, with the body its endpoint documents.
@@ -58,9 +59,9 @@ export function fetchShelf() {
 export async function fetchRevision(lessonId, revisionId) {
   /** @type {Fetched<{ content: import("../../shared/lessons/types.d.ts").Lesson }>} */
   const stored = await read(
-    `/api/v1/lessons/${encodeURIComponent(lessonId)}/revisions/${
-      encodeURIComponent(revisionId)
-    }`,
+    `/api/v1/lessons/${encodeURIComponent(lessonId)}/revisions/${encodeURIComponent(
+      revisionId,
+    )}`,
   );
   if (!stored.ok) return stored;
   return { ok: true, value: stored.value.content };

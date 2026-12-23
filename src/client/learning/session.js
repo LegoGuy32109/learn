@@ -1,5 +1,5 @@
 // @ts-check
-/** @typedef {import("../../shared/lessons/types.d.ts").Lesson} Lesson */
+/** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
 // Learner session: holds the loaded evidence for one Lesson Revision and appends new evidence
 // through the storage repository. Progress and checkpoints are projections rebuilt by shared reducers.
 // Drill evidence is a separate stream with its own checkpoint; it never feeds the progress reducer.
@@ -32,8 +32,9 @@ function now() {
  * @returns {E[]}
  */
 export function evidenceFor(events, revisionId, epoch) {
-  return events.filter((event) =>
-    event.lessonRevisionId === revisionId && (event.epoch ?? 0) === epoch
+  return events.filter(
+    (event) =>
+      event.lessonRevisionId === revisionId && (event.epoch ?? 0) === epoch,
   );
 }
 
@@ -235,8 +236,8 @@ export function createSession(lesson, stream = { epoch: 0 }, hooks = {}) {
       if (!session.drillFlow) return;
       const checkpoint = {
         ...structuredClone(session.drillFlow),
-        drillEventFrontier: session.drillEvents.map((candidate) =>
-          candidate.id
+        drillEventFrontier: session.drillEvents.map(
+          (candidate) => candidate.id,
         ),
       };
       session.savedDrillCheckpoint = checkpoint;
@@ -259,8 +260,8 @@ export function createSession(lesson, stream = { epoch: 0 }, hooks = {}) {
     },
 
     hasEvent(type, predicate = () => true) {
-      return session.learningEvents.some((event) =>
-        event.type === type && predicate(event)
+      return session.learningEvents.some(
+        (event) => event.type === type && predicate(event),
       );
     },
   };

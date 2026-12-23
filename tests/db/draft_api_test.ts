@@ -1,4 +1,5 @@
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import type {
   LessonsReply,
   RevisionReply,
@@ -10,10 +11,10 @@ import { createApp } from "../../src/app.ts";
 import { createDb } from "../../src/server/db.ts";
 import { tursoDependencies } from "./support/dependencies.ts";
 
-Deno.test("authenticated draft API persists idempotently in Turso", async () => {
-  const token = Deno.env.get("LEARN_OWNER_TOKEN");
+test("authenticated draft API persists idempotently in Turso", async () => {
+  const token = process.env.LEARN_OWNER_TOKEN;
   if (!token) {
-    throw new Error("LEARN_OWNER_TOKEN must be set; run deno task db:owner");
+    throw new Error("LEARN_OWNER_TOKEN must be set; run bun run db:owner");
   }
   const db = createDb();
   const dependencies = tursoDependencies(db);
@@ -35,16 +36,15 @@ Deno.test("authenticated draft API persists idempotently in Turso", async () => 
   let lessonId = "";
   try {
     const first = await app(request());
-    assertEquals(first.status, 201);
+    expect(first.status).toStrictEqual(201);
     const created = await readJson<RevisionReply>(first);
     lessonId = created.lessonId;
     assert(created.revisionId);
-    assertEquals(created.status, "draft");
+    expect(created.status).toStrictEqual("draft");
 
     const repeated = await app(request());
-    assertEquals(repeated.status, 201);
-    assertEquals(
-      (await readJson<RevisionReply>(repeated)).revisionId,
+    expect(repeated.status).toStrictEqual(201);
+    expect((await readJson<RevisionReply>(repeated)).revisionId).toStrictEqual(
       created.revisionId,
     );
 
@@ -54,24 +54,27 @@ Deno.test("authenticated draft API persists idempotently in Turso", async () => 
         { headers: { authorization: `Bearer ${token}` } },
       ),
     );
-    assertEquals(read.status, 200);
+    expect(read.status).toStrictEqual(200);
     const revision = await readJson<RevisionReply>(read);
-    assertEquals(revision.content.sources[0].locator, input.sources[0].locator);
+    expect(revision.content.sources[0].locator).toStrictEqual(
+      input.sources[0].locator,
+    );
     const provenance = revision.content.provenance;
     assert(provenance.status === "provided", "the draft carries provenance");
-    assertEquals(provenance.session_reference, "database-integration-test");
+    expect(provenance.session_reference).toStrictEqual(
+      "database-integration-test",
+    );
 
     const listed = await app(
       new Request("http://local/api/v1/lessons", {
         headers: { authorization: `Bearer ${token}` },
       }),
     );
-    assertEquals(listed.status, 200);
+    expect(listed.status).toStrictEqual(200);
     assert(
-      (await readJson<LessonsReply>(listed))
-        .revisions.some((revision) =>
-          revision.revisionId === created.revisionId
-        ),
+      (await readJson<LessonsReply>(listed)).revisions.some(
+        (revision) => revision.revisionId === created.revisionId,
+      ),
     );
 
     // The shelf: newest lesson first with its newest revision, by bearer and by the browser cookie.
@@ -80,17 +83,15 @@ Deno.test("authenticated draft API persists idempotently in Turso", async () => 
         headers: { authorization: `Bearer ${token}` },
       }),
     );
-    assertEquals(shelf.status, 200);
+    expect(shelf.status).toStrictEqual(200);
     const { lessons } = await readJson<ShelfReply>(shelf);
-    assertEquals(lessons[0].lessonId, created.lessonId);
-    assertEquals(lessons[0].latestRevisionId, created.revisionId);
-    assertEquals(lessons[0].latestRevisionNumber, 1);
-    assertEquals(lessons[0].conceptCount, 3);
-    assertEquals(
-      lessons.filter((lesson) => lesson.lessonId === created.lessonId)
-        .length,
-      1,
-    );
+    expect(lessons[0].lessonId).toStrictEqual(created.lessonId);
+    expect(lessons[0].latestRevisionId).toStrictEqual(created.revisionId);
+    expect(lessons[0].latestRevisionNumber).toStrictEqual(1);
+    expect(lessons[0].conceptCount).toStrictEqual(3);
+    expect(
+      lessons.filter((lesson) => lesson.lessonId === created.lessonId).length,
+    ).toStrictEqual(1);
 
     input.title = `${input.title} (revised)`;
     const revised = await app(
@@ -103,9 +104,9 @@ Deno.test("authenticated draft API persists idempotently in Turso", async () => 
         body: JSON.stringify(input),
       }),
     );
-    assertEquals(revised.status, 201);
+    expect(revised.status).toStrictEqual(201);
     const second = await readJson<RevisionReply>(revised);
-    assertEquals(second.revisionNumber, 2);
+    expect(second.revisionNumber).toStrictEqual(2);
 
     const owner = await db.execute({
       sql: "SELECT account_id FROM api_tokens WHERE token_prefix = ?",
@@ -121,17 +122,16 @@ Deno.test("authenticated draft API persists idempotently in Turso", async () => 
         headers: { cookie: setCookie.split(";")[0] },
       }),
     );
-    assertEquals(byCookie.status, 200);
+    expect(byCookie.status).toStrictEqual(200);
     const afterRevision = (await readJson<ShelfReply>(byCookie)).lessons;
-    assertEquals(afterRevision[0].lessonId, created.lessonId);
-    assertEquals(afterRevision[0].latestRevisionId, second.revisionId);
-    assertEquals(afterRevision[0].latestRevisionNumber, 2);
-    assertEquals(afterRevision[0].title, input.title);
-    assertEquals(
+    expect(afterRevision[0].lessonId).toStrictEqual(created.lessonId);
+    expect(afterRevision[0].latestRevisionId).toStrictEqual(second.revisionId);
+    expect(afterRevision[0].latestRevisionNumber).toStrictEqual(2);
+    expect(afterRevision[0].title).toStrictEqual(input.title);
+    expect(
       afterRevision.filter((lesson) => lesson.lessonId === created.lessonId)
         .length,
-      1,
-    );
+    ).toStrictEqual(1);
 
     const cookieRead = await app(
       new Request(
@@ -139,26 +139,23 @@ Deno.test("authenticated draft API persists idempotently in Turso", async () => 
         { headers: { cookie: setCookie.split(";")[0] } },
       ),
     );
-    assertEquals(cookieRead.status, 200);
-    assertEquals(
+    expect(cookieRead.status).toStrictEqual(200);
+    expect(
       (await readJson<RevisionReply>(cookieRead)).content.revisionId,
-      created.revisionId,
-    );
+    ).toStrictEqual(created.revisionId);
     const latest = await app(
       new Request(`http://local/api/v1/lessons/${created.lessonId}`, {
         headers: { cookie: setCookie.split(";")[0] },
       }),
     );
-    assertEquals(latest.status, 200);
-    assertEquals(
-      (await readJson<RevisionReply>(latest)).revisionId,
+    expect(latest.status).toStrictEqual(200);
+    expect((await readJson<RevisionReply>(latest)).revisionId).toStrictEqual(
       second.revisionId,
     );
   } finally {
     if (lessonId) {
       await db.execute({
-        sql:
-          "DELETE FROM lesson_sources WHERE lesson_revision_id IN (SELECT id FROM lesson_revisions WHERE lesson_id = ?)",
+        sql: "DELETE FROM lesson_sources WHERE lesson_revision_id IN (SELECT id FROM lesson_revisions WHERE lesson_id = ?)",
         args: [lessonId],
       });
       await db.execute({

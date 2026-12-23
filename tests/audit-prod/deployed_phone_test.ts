@@ -1,12 +1,13 @@
 // Ticket 14 audit: the deployed site, driven the way Josh's phone will drive it. Mobile-emulated
-// Chromium against LEARN_BASE_URL (default: the production Deno Deploy URL), the owner token from
+// Chromium against LEARN_BASE_URL (default: the production URL), the owner token from
 // .env.prod, a virtual platform authenticator for the passkey, and the ticket 12 learning-loop walk
 // run against production. Every check records a pass or fail line with the response or screenshot
 // that proves it; failures are collected, not thrown, so one defect never hides the next. The
 // audit creates only lessons whose title starts with `audit-`, deletes nothing, and lists what it
 // created in tests/audit-prod/last-run.md.
 //
-// Run: deno task audit:prod            (LEARN_BASE_URL optional; token from .env.prod)
+// Run: bun run audit:prod            (LEARN_BASE_URL optional; token from .env.prod)
+import { test } from "bun:test";
 import type {
   AuthenticationOptionsReply,
   Problem,
@@ -63,98 +64,91 @@ const DAY = 24 * 60 * 60 * 1000;
 const errors: string[] = [];
 const consoleMessages: string[] = [];
 
-Deno.test({
-  name: "audit: the deployed phone experience",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    if (!BASE.startsWith("https://")) {
-      throw new Error(`LEARN_BASE_URL must use https, got ${BASE}`);
-    }
-    setScreenshotDirectory(SCREENSHOTS);
-    const secrets = await productionSecrets();
-    observe(
-      "token source",
-      `The owner token came from the ${
-        secrets.source === "file"
-          ? ".env.prod file"
-          : "LEARN_OWNER_TOKEN environment variable"
-      }.`,
+test("audit: the deployed phone experience", async () => {
+  if (!BASE.startsWith("https://")) {
+    throw new Error(`LEARN_BASE_URL must use https, got ${BASE}`);
+  }
+  setScreenshotDirectory(SCREENSHOTS);
+  const secrets = await productionSecrets();
+  observe(
+    "token source",
+    `The owner token came from the ${
+      secrets.source === "file"
+        ? ".env.prod file"
+        : "LEARN_OWNER_TOKEN environment variable"
+    }.`,
+  );
+  const started = new Date();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    await transportAndSecurity();
+    await manifestAndWorker(browser);
+    const signedIn = await signIn(browser);
+    await shelf(browser, signedIn);
+    await learningLoop(browser);
+    await secretScan();
+    await check("listeners · no pageerror during the whole run", () => {
+      expect(errors).toEqual([]);
+    });
+    const workerFetch = consoleMessages.filter((message) =>
+      /bad HTTP response code \(404\) was received when fetching the script/.test(
+        message,
+      ),
     );
-    const started = new Date();
-    const browser = await chromium.launch({ headless: true });
-    try {
-      await transportAndSecurity();
-      await manifestAndWorker(browser);
-      const signedIn = await signIn(browser);
-      await shelf(browser, signedIn);
-      await learningLoop(browser);
-      await secretScan();
-      await check("listeners · no pageerror during the whole run", () => {
-        expect(errors).toEqual([]);
-      });
-      const workerFetch = consoleMessages.filter((message) =>
-        /bad HTTP response code \(404\) was received when fetching the script/
-          .test(message)
-      );
-      const deliberate410 = consoleMessages.filter((message) =>
-        /status of 410/.test(message)
-      );
-      const other = consoleMessages.filter((message) =>
-        !workerFetch.includes(message) && !deliberate410.includes(message)
-      );
-      observe(
-        "console",
-        `${workerFetch.length} messages were the failed /sw.js fetch (see the worker checks); ${deliberate410.length} came from deliberately reopening the used invite (410).`,
-      );
-      await check(
-        "listeners · no console error or warning beyond the failed worker fetch and the deliberate 410",
-        () => {
-          expect(other.map(redact)).toEqual([]);
-        },
-      );
-      await check(
-        "listeners · the browser logged no failed service-worker script fetch",
-        () => {
-          expect(
-            workerFetch.length,
-            `${workerFetch.length} page loads logged: ${
-              redact(workerFetch[0] ?? "")
-            }`,
-          ).toBe(0);
-        },
-      );
-    } finally {
-      await browser.close();
-      const text = [
-        report("Deployed phone experience"),
-        "",
-        "### Run",
-        "",
-        `- Base URL: ${BASE}`,
-        `- Started: ${started.toISOString()}`,
-        `- Served by revision(s): ${
-          revisionsSeen.size ? [...revisionsSeen].join(", ") : "(none seen)"
-        }`,
-        `- Response bodies scanned for secrets: ${bodies.length}`,
-        "",
-        "### Created on production (nothing was deleted)",
-        "",
-        ...(created.length
-          ? created.map((item) => `- ${item}`)
-          : ["- nothing"]),
-        "",
-      ].join("\n");
-      await Deno.writeTextFile(REPORT_PATH, redact(text) + "\n");
-      console.log("\n" + redact(text) + "\n");
-    }
-    const failed = results.filter((result) => !result.ok);
-    if (failed.length) {
-      throw new Error(
-        `${failed.length} audit checks failed; see ${REPORT_PATH}`,
-      );
-    }
-  },
+    const deliberate410 = consoleMessages.filter((message) =>
+      /status of 410/.test(message),
+    );
+    const other = consoleMessages.filter(
+      (message) =>
+        !workerFetch.includes(message) && !deliberate410.includes(message),
+    );
+    observe(
+      "console",
+      `${workerFetch.length} messages were the failed /sw.js fetch (see the worker checks); ${deliberate410.length} came from deliberately reopening the used invite (410).`,
+    );
+    await check(
+      "listeners · no console error or warning beyond the failed worker fetch and the deliberate 410",
+      () => {
+        expect(other.map(redact)).toEqual([]);
+      },
+    );
+    await check(
+      "listeners · the browser logged no failed service-worker script fetch",
+      () => {
+        expect(
+          workerFetch.length,
+          `${workerFetch.length} page loads logged: ${redact(
+            workerFetch[0] ?? "",
+          )}`,
+        ).toBe(0);
+      },
+    );
+  } finally {
+    await browser.close();
+    const text = [
+      report("Deployed phone experience"),
+      "",
+      "### Run",
+      "",
+      `- Base URL: ${BASE}`,
+      `- Started: ${started.toISOString()}`,
+      `- Served by revision(s): ${
+        revisionsSeen.size ? [...revisionsSeen].join(", ") : "(none seen)"
+      }`,
+      `- Response bodies scanned for secrets: ${bodies.length}`,
+      "",
+      "### Created on production (nothing was deleted)",
+      "",
+      ...(created.length ? created.map((item) => `- ${item}`) : ["- nothing"]),
+      "",
+    ].join("\n");
+    await Bun.write(REPORT_PATH, redact(text) + "\n");
+    console.log("\n" + redact(text) + "\n");
+  }
+  const failed = results.filter((result) => !result.ok);
+  if (failed.length) {
+    throw new Error(`${failed.length} audit checks failed; see ${REPORT_PATH}`);
+  }
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -190,8 +184,9 @@ async function transportAndSecurity() {
     () => {
       const hsts = shell.response.headers.get("strict-transport-security");
       expect(hsts, "no strict-transport-security header").toBeTruthy();
-      expect(Number(hsts!.match(/max-age=(\d+)/)?.[1] ?? 0))
-        .toBeGreaterThanOrEqual(15552000);
+      expect(
+        Number(hsts!.match(/max-age=(\d+)/)?.[1] ?? 0),
+      ).toBeGreaterThanOrEqual(15552000);
       return shell.evidence;
     },
   );
@@ -206,15 +201,13 @@ async function transportAndSecurity() {
       return capabilities.evidence;
     },
   );
-  for (
-    const name of [
-      "content-security-policy",
-      "x-content-type-options",
-      "referrer-policy",
-      "x-frame-options",
-      "permissions-policy",
-    ]
-  ) {
+  for (const name of [
+    "content-security-policy",
+    "x-content-type-options",
+    "referrer-policy",
+    "x-frame-options",
+    "permissions-policy",
+  ]) {
     observe(
       `header · ${name}`,
       shell.response.headers.has(name)
@@ -249,9 +242,7 @@ async function transportAndSecurity() {
       expect(
         parseJson<ReturnType<typeof capabilitiesFor>>(wellKnown.text).links
           .self,
-      ).toBe(
-        `${BASE}/api/v1/capabilities`,
-      );
+      ).toBe(`${BASE}/api/v1/capabilities`);
       return wellKnown.evidence;
     },
   );
@@ -272,9 +263,9 @@ async function transportAndSecurity() {
   observe(
     "content types · validator declarations",
     redact(
-      `${types.response.status} ${
-        types.response.headers.get("content-type")
-      } (text/plain is what the asset route gives .ts files)`,
+      `${types.response.status} ${types.response.headers.get(
+        "content-type",
+      )} (text/plain is what the asset route gives .ts files)`,
     ),
   );
   const schema = await probe("/api/v1/schemas/lesson/v1");
@@ -329,14 +320,12 @@ async function transportAndSecurity() {
     },
   );
 
-  for (
-    const path of [
-      "/api/v1/capabilities",
-      "/api/v1/shelf",
-      "/api/v1/session",
-      "/openapi.json",
-    ]
-  ) {
+  for (const path of [
+    "/api/v1/capabilities",
+    "/api/v1/shelf",
+    "/api/v1/session",
+    "/openapi.json",
+  ]) {
     const headers: Record<string, string> = { origin: "https://evil.example" };
     if (path === "/api/v1/shelf") Object.assign(headers, bearer);
     const cors = await probe(path, { headers });
@@ -358,8 +347,9 @@ async function transportAndSecurity() {
     },
   });
   await check("cors · a preflight from a foreign origin is not granted", () => {
-    expect(preflight.response.headers.get("access-control-allow-origin"))
-      .toBeNull();
+    expect(
+      preflight.response.headers.get("access-control-allow-origin"),
+    ).toBeNull();
     return preflight.evidence;
   });
   const crossSite = await probe("/api/v1/passkeys/authentication-options", {
@@ -396,18 +386,16 @@ async function transportAndSecurity() {
     },
   );
 
-  for (
-    const path of [
-      "/.env",
-      "/.env.prod",
-      "/deno.json",
-      "/main.ts",
-      "/src/server/auth.ts",
-      "/src/server/db.ts",
-      "/migrations/001_initial.sql",
-      "/tests/audit/last-run.md",
-    ]
-  ) {
+  for (const path of [
+    "/.env",
+    "/.env.prod",
+    "/package.json",
+    "/server.ts",
+    "/src/server/auth.ts",
+    "/src/server/db.ts",
+    "/migrations/001_initial.sql",
+    "/tests/audit/last-run.md",
+  ]) {
     const hidden = await probe(path);
     await check(`not served · ${path} answers 404`, () => {
       expect(hidden.response.status).toBe(404);
@@ -421,8 +409,9 @@ async function transportAndSecurity() {
     "auth · the shelf without a credential is a 401 problem document, not a page or a trace",
     () => {
       expect(unauthenticated.response.status).toBe(401);
-      expect(unauthenticated.response.headers.get("content-type") ?? "")
-        .toMatch(/^application\/problem\+json/);
+      expect(
+        unauthenticated.response.headers.get("content-type") ?? "",
+      ).toMatch(/^application\/problem\+json/);
       expect(looksLikeStackTrace(unauthenticated.text)).toBe(false);
       return unauthenticated.evidence;
     },
@@ -486,11 +475,12 @@ async function manifestAndWorker(browser: Browser) {
   recordPageBodies(page, "pwa");
   try {
     await page.goto(`${BASE}/`);
-    await page.waitForFunction(() =>
-      (document.querySelector("#app")?.textContent ?? "").trim().length > 0
+    await page.waitForFunction(
+      () =>
+        (document.querySelector("#app")?.textContent ?? "").trim().length > 0,
     );
     const cdp = await context.newCDPSession(page);
-    const parsed = await cdp.send("Page.getAppManifest") as {
+    const parsed = (await cdp.send("Page.getAppManifest")) as {
       url: string;
       errors: unknown[];
       manifest: ChromiumManifest;
@@ -514,37 +504,33 @@ async function manifestAndWorker(browser: Browser) {
         expect(parsed.manifest.display).toBe("kStandalone");
         expect(parsed.manifest.startUrl).toBe(`${BASE}/`);
         expect(parsed.manifest.themeColor).toBe("rgba(234,226,211,1)");
-        const sizes = parsed.manifest.icons.map((icon: { sizes: string }) =>
-          icon.sizes
+        const sizes = parsed.manifest.icons.map(
+          (icon: { sizes: string }) => icon.sizes,
         );
         expect(sizes).toContain("192x192");
         expect(sizes).toContain("512x512");
-        return `Page.getAppManifest: ${
-          JSON.stringify({
-            url: parsed.url,
-            errors: parsed.errors,
-            name: parsed.manifest.name,
-            display: parsed.manifest.display,
-            startUrl: parsed.manifest.startUrl,
-            icons: sizes,
-          })
-        }`;
+        return `Page.getAppManifest: ${JSON.stringify({
+          url: parsed.url,
+          errors: parsed.errors,
+          name: parsed.manifest.name,
+          display: parsed.manifest.display,
+          startUrl: parsed.manifest.startUrl,
+          icons: sizes,
+        })}`;
       },
     );
     observe(
       "manifest · Page.getInstallabilityErrors",
-      `${
-        JSON.stringify(installability)
-      } (headless Chromium reports an empty list for every page, so this proves nothing on its own)`,
+      `${JSON.stringify(
+        installability,
+      )} (headless Chromium reports an empty list for every page, so this proves nothing on its own)`,
     );
-    for (
-      const icon of [
-        "/icons/icon-192.png",
-        "/icons/icon-512.png",
-        "/icons/icon-512-maskable.png",
-        "/icons/apple-touch-icon-180.png",
-      ]
-    ) {
+    for (const icon of [
+      "/icons/icon-192.png",
+      "/icons/icon-512.png",
+      "/icons/icon-512-maskable.png",
+      "/icons/apple-touch-icon-180.png",
+    ]) {
       const response = await fetch(`${BASE}${icon}`);
       await response.body?.cancel();
       await check(`manifest · ${icon} is served as image/png`, () => {
@@ -574,8 +560,8 @@ async function manifestAndWorker(browser: Browser) {
         registered: found != null,
         controlled: navigator.serviceWorker.controller != null,
         scope: found?.scope ?? null,
-        scriptURL: found?.active?.scriptURL ?? found?.installing?.scriptURL ??
-          null,
+        scriptURL:
+          found?.active?.scriptURL ?? found?.installing?.scriptURL ?? null,
       };
     });
     const workerScript = await fetch(`${BASE}/sw.js`);
@@ -586,14 +572,16 @@ async function manifestAndWorker(browser: Browser) {
       () => {
         expect(
           registration.registered,
-          `no registration; GET /sw.js answered ${workerScript.status}: ${
-            redact(workerText.slice(0, 200))
-          }`,
+          `no registration; GET /sw.js answered ${workerScript.status}: ${redact(
+            workerText.slice(0, 200),
+          )}`,
         ).toBe(true);
         expect(registration.controlled).toBe(true);
-        return `registration: ${JSON.stringify(registration)}\n${
-          describe("GET", "/sw.js", workerScript)
-        }`;
+        return `registration: ${JSON.stringify(registration)}\n${describe(
+          "GET",
+          "/sw.js",
+          workerScript,
+        )}`;
       },
     );
     const cacheNames: string[] = await page.evaluate(() => caches.keys());
@@ -618,9 +606,9 @@ async function manifestAndWorker(browser: Browser) {
         expect(cachedPaths.some((path) => path.startsWith("/api/"))).toBe(
           false,
         );
-        return `caches: ${
-          JSON.stringify(cacheNames)
-        }; ${cachedPaths.length} cached paths`;
+        return `caches: ${JSON.stringify(
+          cacheNames,
+        )}; ${cachedPaths.length} cached paths`;
       },
     );
     // Fetch an API document through the page, then confirm the cache still holds no /api/ entry and the
@@ -657,9 +645,9 @@ async function manifestAndWorker(browser: Browser) {
         expect(afterApi.some((path) => path.startsWith("/api/"))).toBe(false);
         expect(apiFetch.cacheControl).toBe("private, no-store");
         expect(apiFetch.cacheStatus ?? "").not.toMatch(/hit/);
-        return `second GET /api/v1/session: ${
-          JSON.stringify(apiFetch)
-        }; /api/ entries in caches: 0 of ${afterApi.length}`;
+        return `second GET /api/v1/session: ${JSON.stringify(
+          apiFetch,
+        )}; /api/ entries in caches: 0 of ${afterApi.length}`;
       },
     );
 
@@ -680,9 +668,10 @@ async function manifestAndWorker(browser: Browser) {
         error instanceof Error ? error.message.split("\n")[0] : String(error)
       }`;
     }
-    const offlineText = offlineOutcome === "shell rendered offline"
-      ? await page.locator("#app").innerText()
-      : "";
+    const offlineText =
+      offlineOutcome === "shell rendered offline"
+        ? await page.locator("#app").innerText()
+        : "";
     await check(
       "offline · after one visit the start URL opens the shelf with the network off",
       async () => {
@@ -730,7 +719,7 @@ async function signIn(browser: Browser): Promise<SignedIn> {
   };
   let invite: { url: string; path: string; expiresAt: number } | null = null;
   await check(
-    "invite · deno task invite:mint pointed at production returns a ten-minute link",
+    "invite · bun run invite:mint pointed at production returns a ten-minute link",
     async () => {
       invite = await mintInviteWithTask();
       expect(invite.path.startsWith("/sign-in/")).toBe(true);
@@ -739,13 +728,14 @@ async function signIn(browser: Browser): Promise<SignedIn> {
         10 * 60 * 1000 + 5000,
       );
       created.push(
-        `sign-in invite ${
-          invite.path.slice(0, 16)
-        }… (consumed by this run's passkey registration)`,
+        `sign-in invite ${invite.path.slice(
+          0,
+          16,
+        )}… (consumed by this run's passkey registration)`,
       );
-      return `invite expires in ${
-        Math.round((invite.expiresAt - Date.now()) / 1000)
-      } s (link withheld)`;
+      return `invite expires in ${Math.round(
+        (invite.expiresAt - Date.now()) / 1000,
+      )} s (link withheld)`;
     },
   );
   if (!invite) return outcome;
@@ -760,8 +750,8 @@ async function signIn(browser: Browser): Promise<SignedIn> {
   let setCookieHeader: string | null = null;
   page.on("response", async (response) => {
     if (new URL(response.url()).pathname === "/api/v1/passkeys/registrations") {
-      const header = (await response.headersArray()).find((entry) =>
-        entry.name.toLowerCase() === "set-cookie"
+      const header = (await response.headersArray()).find(
+        (entry) => entry.name.toLowerCase() === "set-cookie",
       );
       if (header) setCookieHeader = header.value;
     }
@@ -787,19 +777,23 @@ async function signIn(browser: Browser): Promise<SignedIn> {
       async () => {
         if (!landing) throw new Error("the invite page returned no response");
         expect(landing.status()).toBe(200);
-        const notice = await page.locator(".notice strong").first()
+        const notice = await page
+          .locator(".notice strong")
+          .first()
           .textContent();
         const named = notice?.match(/^Invite for (.+)\.$/);
         expect(named, `notice reads ${JSON.stringify(notice)}`).toBeTruthy();
         outcome.displayName = named![1];
         expect(outcome.displayName.startsWith("Josh")).toBe(true);
-        await expect(page.getByRole("button", { name: "Register a passkey" }))
-          .toBeVisible();
-        return `GET ${
-          minted.path.slice(0, 16)
-        }… -> ${landing.status()}; invite names ${
-          JSON.stringify(outcome.displayName)
-        }; ${await snap(page, "invite page")}`;
+        await expect(
+          page.getByRole("button", { name: "Register a passkey" }),
+        ).toBeVisible();
+        return `GET ${minted.path.slice(
+          0,
+          16,
+        )}… -> ${landing.status()}; invite names ${JSON.stringify(
+          outcome.displayName,
+        )}; ${await snap(page, "invite page")}`;
       },
     );
     const signedInAs = () => `Signed in as ${outcome.displayName}`;
@@ -812,20 +806,21 @@ async function signIn(browser: Browser): Promise<SignedIn> {
         return await snap(page, "shelf signed in after registration");
       },
     );
-    const credentials =
-      (await cdp.send("WebAuthn.getCredentials", { authenticatorId }))
-        .credentials;
+    const credentials = (
+      await cdp.send("WebAuthn.getCredentials", { authenticatorId })
+    ).credentials;
     outcome.credentialId = credentials[0]?.credentialId ?? null;
     if (outcome.credentialId) {
       created.push(
-        `passkey credential ${
-          outcome.credentialId.slice(0, 12)
-        }… on Josh's production account (from this run's virtual authenticator; it cannot sign in from any real device)`,
+        `passkey credential ${outcome.credentialId.slice(
+          0,
+          12,
+        )}… on Josh's production account (from this run's virtual authenticator; it cannot sign in from any real device)`,
       );
     }
 
-    const cookie = (await context.cookies()).find((candidate) =>
-      candidate.name === "learn_session"
+    const cookie = (await context.cookies()).find(
+      (candidate) => candidate.name === "learn_session",
     );
     await check(
       "cookie · learn_session is HttpOnly, Secure, SameSite=Lax, Path=/, host-only and expires in about 30 days",
@@ -842,9 +837,9 @@ async function signIn(browser: Browser): Promise<SignedIn> {
         const attributes = setCookieHeader
           ? cookieAttributes(setCookieHeader)
           : "(Set-Cookie header not captured)";
-        return `Set-Cookie: ${attributes}\nbrowser sees: httpOnly=${cookie.httpOnly} secure=${cookie.secure} sameSite=${cookie.sameSite} path=${cookie.path} domain=${cookie.domain} lifetime=${
-          (lifetime / DAY).toFixed(1)
-        } days`;
+        return `Set-Cookie: ${attributes}\nbrowser sees: httpOnly=${cookie.httpOnly} secure=${cookie.secure} sameSite=${cookie.sameSite} path=${cookie.path} domain=${cookie.domain} lifetime=${(
+          lifetime / DAY
+        ).toFixed(1)} days`;
       },
     );
     await check(
@@ -868,16 +863,17 @@ async function signIn(browser: Browser): Promise<SignedIn> {
         await page.getByRole("button", { name: "Sign out" }).click();
         await expect(page.locator("#account-status")).toHaveText("Guest");
         expect(
-          (await context.cookies()).some((candidate) =>
-            candidate.name === "learn_session"
+          (await context.cookies()).some(
+            (candidate) => candidate.name === "learn_session",
           ),
         ).toBe(false);
-        await page.getByRole("button", { name: "Sign in with a passkey" })
+        await page
+          .getByRole("button", { name: "Sign in with a passkey" })
           .click();
         await expect(page.locator("#account-status")).toHaveText(signedInAs());
-        const after =
-          (await cdp.send("WebAuthn.getCredentials", { authenticatorId }))
-            .credentials;
+        const after = (
+          await cdp.send("WebAuthn.getCredentials", { authenticatorId })
+        ).credentials;
         expect(after[0].signCount).toBeGreaterThan(0);
         return `sign count after sign-in: ${after[0].signCount}; ${await snap(
           page,
@@ -895,9 +891,10 @@ async function signIn(browser: Browser): Promise<SignedIn> {
         expect(reused.status()).toBe(410);
         await expect(page.getByText("already used")).toBeVisible();
         expect(looksLikeStackTrace(await page.content())).toBe(false);
-        return `GET ${
-          minted.path.slice(0, 16)
-        }… -> ${reused.status()}; ${await snap(page, "invite already used")}`;
+        return `GET ${minted.path.slice(
+          0,
+          16,
+        )}… -> ${reused.status()}; ${await snap(page, "invite already used")}`;
       },
     );
     const reusedOptions = await probe("/api/v1/passkeys/registration-options", {
@@ -947,15 +944,15 @@ async function signIn(browser: Browser): Promise<SignedIn> {
             `Signed in as ${outcome.displayName}`,
           );
           const session = await page.evaluate(() =>
-            fetch("/api/v1/session").then((response) => response.json())
+            fetch("/api/v1/session").then((response) => response.json()),
           );
           expect(session).toEqual({
             signedIn: true,
             displayName: outcome.displayName,
           });
-          return `GET /api/v1/session -> ${
-            JSON.stringify(session)
-          }; ${await snap(page, "shelf after restart")}`;
+          return `GET /api/v1/session -> ${JSON.stringify(
+            session,
+          )}; ${await snap(page, "shelf after restart")}`;
         },
       );
     } finally {
@@ -1047,22 +1044,27 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
     await check(
       "shelf · opening the draft shows its overview at the learning URL and caches the revision in IndexedDB",
       async () => {
-        await page.getByRole("button", {
-          name: new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-        }).click();
+        await page
+          .getByRole("button", {
+            name: new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+          })
+          .click();
         await expect(page.locator(".overview h1")).toHaveText(title);
         await expect(page).toHaveURL(`${BASE}/learn/${lessonId}`);
-        await expect(page.getByRole("button", { name: "Start lesson" }))
-          .toBeVisible();
-        const cached = (await readStore(page, "lessons")).map((record) =>
-          record.id
+        await expect(
+          page.getByRole("button", { name: "Start lesson" }),
+        ).toBeVisible();
+        const cached = (await readStore(page, "lessons")).map(
+          (record) => record.id,
         );
         expect(cached).toContain(revisionId);
-        expect(await readStore(page, "progress_streams")).toEqual([{
-          id: lessonId,
-          revisionId,
-          epoch: 0,
-        }]);
+        expect(await readStore(page, "progress_streams")).toEqual([
+          {
+            id: lessonId,
+            revisionId,
+            epoch: 0,
+          },
+        ]);
         return `IndexedDB lessons has ${revisionId}; progress_streams pins epoch 0; ${await snap(
           page,
           "audit draft overview",
@@ -1090,9 +1092,8 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
       });
       offlineReload = "ok";
     } catch (error) {
-      offlineReload = error instanceof Error
-        ? error.message.split("\n")[0]
-        : String(error);
+      offlineReload =
+        error instanceof Error ? error.message.split("\n")[0] : String(error);
     }
     await check(
       "offline · reloading the learning URL with the network off shows the cached overview",
@@ -1126,8 +1127,9 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
         const events = await readStore(page, "learning_events");
         expect(events.length).toBeGreaterThanOrEqual(4);
         expect(
-          events.every((event) =>
-            event.lessonRevisionId === revisionId && event.epoch === 0
+          events.every(
+            (event) =>
+              event.lessonRevisionId === revisionId && event.epoch === 0,
           ),
         ).toBe(true);
         return `${events.length} learning events recorded offline against revision 1; ${await snap(
@@ -1176,7 +1178,8 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
       async () => {
         await first().click();
         await expect(page.locator("#outdated-notice")).toBeVisible();
-        await page.getByRole("button", { name: "Resume this revision" })
+        await page
+          .getByRole("button", { name: "Resume this revision" })
           .click();
         await expect(page.locator(".shellhead h1")).toHaveText(title);
         await expect(page.locator(".cardbody h2")).toHaveText(
@@ -1184,11 +1187,13 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
         );
         await page.getByRole("button", { name: "Close lesson" }).click();
         await expect(first()).toContainText("Outdated");
-        expect(await readStore(page, "progress_streams")).toEqual([{
-          id: lessonId,
-          revisionId,
-          epoch: 0,
-        }]);
+        expect(await readStore(page, "progress_streams")).toEqual([
+          {
+            id: lessonId,
+            revisionId,
+            epoch: 0,
+          },
+        ]);
         return "resumed at Card 1 of Concept 2 on revision 1; stream still pinned to revision 1, epoch 0";
       },
     );
@@ -1196,19 +1201,23 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
       "discard · Discard asks for confirmation, and Keep my progress changes nothing",
       async () => {
         await first().click();
-        await page.getByRole("button", {
-          name: "Discard progress and start the new revision",
-        }).click();
+        await page
+          .getByRole("button", {
+            name: "Discard progress and start the new revision",
+          })
+          .click();
         await expect(page.locator("#discard-confirm")).toBeVisible();
         const shot = await snap(page, "discard confirmation");
         await page.getByRole("button", { name: "Keep my progress" }).click();
         await expect(page.locator("#discard-confirm")).toHaveCount(0);
         await expect(page.locator("#outdated-notice")).toBeVisible();
-        expect(await readStore(page, "progress_streams")).toEqual([{
-          id: lessonId,
-          revisionId,
-          epoch: 0,
-        }]);
+        expect(await readStore(page, "progress_streams")).toEqual([
+          {
+            id: lessonId,
+            revisionId,
+            epoch: 0,
+          },
+        ]);
         return shot;
       },
     );
@@ -1216,25 +1225,32 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
       "discard · confirming advances the epoch and opens the new revision from Not started, keeping the old evidence",
       async () => {
         const before = (await readStore(page, "learning_events")).length;
-        await page.getByRole("button", {
-          name: "Discard progress and start the new revision",
-        }).click();
-        await page.getByRole("button", {
-          name: "Discard and start the new revision",
-        }).click();
+        await page
+          .getByRole("button", {
+            name: "Discard progress and start the new revision",
+          })
+          .click();
+        await page
+          .getByRole("button", {
+            name: "Discard and start the new revision",
+          })
+          .click();
         await expect(page.locator(".overview h1")).toHaveText(revisedTitle);
         await expect(page.locator(".overview .state")).toHaveText(
           "Not started",
         );
         await expect(page.locator("#outdated-notice")).toHaveCount(0);
-        expect(await readStore(page, "progress_streams")).toEqual([{
-          id: lessonId,
-          revisionId: revisedId,
-          epoch: 1,
-        }]);
+        expect(await readStore(page, "progress_streams")).toEqual([
+          {
+            id: lessonId,
+            revisionId: revisedId,
+            epoch: 1,
+          },
+        ]);
         expect((await readStore(page, "learning_events")).length).toBe(before);
-        expect((await readStore(page, "lessons")).map((record) => record.id))
-          .toContain(revisedId);
+        expect(
+          (await readStore(page, "lessons")).map((record) => record.id),
+        ).toContain(revisedId);
         return `stream now revision 2, epoch 1; ${before} old events kept; ${await snap(
           page,
           "new revision overview",
@@ -1272,14 +1288,14 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
         await expect(
           guestPage.getByRole("button", { name: "Sign in with a passkey" }),
         ).toBeVisible();
-        const inlined = await guestPage.evaluate(() =>
-          (window as InlinedWindow).__LESSON__?.title ?? null
+        const inlined = await guestPage.evaluate(
+          () => (window as InlinedWindow).__LESSON__?.title ?? null,
         );
         expect(inlined).not.toBe(title);
         expect(inlined).not.toBe(revisedTitle);
-        return `inlined lesson for the guest: ${
-          JSON.stringify(inlined)
-        }; ${await snap(guestPage, "guest sign-in prompt")}`;
+        return `inlined lesson for the guest: ${JSON.stringify(
+          inlined,
+        )}; ${await snap(guestPage, "guest sign-in prompt")}`;
       },
     );
   } finally {
@@ -1296,8 +1312,8 @@ async function learningLoop(browser: Browser) {
   let lessonPath = "";
   try {
     await page.goto(`${BASE}/`);
-    const inlined = await page.evaluate(() =>
-      (window as InlinedWindow).__LESSON__ ?? null
+    const inlined = await page.evaluate(
+      () => (window as InlinedWindow).__LESSON__ ?? null,
     );
     await check(
       "learning · the shell inlines the published demo lesson with the fixture's content",

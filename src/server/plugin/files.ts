@@ -1,8 +1,9 @@
 // Every file under public/plugin, generated from the shared sources: the plugin manifest,
 // the skill and its references, the bundled validator and scripts, the marketplace manifest
 // that pins the archive, the archive itself and a bare Git repository for `git clone`.
-// `deno task plugin:generate` writes them; a test regenerates them in memory and fails when
+// `bun run plugin:generate` writes them; a test regenerates them in memory and fails when
 // the committed tree differs in any file.
+import { readdir } from "node:fs/promises";
 import {
   DIAGNOSTIC_CODES,
   diagnosticsReference,
@@ -36,9 +37,9 @@ function pretty(value: unknown): string {
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
-  return [...new Uint8Array(digest)].map((byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 /** The plugin directory proper: what the archive and the repository contain. Paths are relative to the plugin root. */
@@ -69,7 +70,7 @@ export interface PluginFiles {
   commit: string;
 }
 
-/** Everything `deno task plugin:generate` writes. Deterministic: the same sources give the same bytes. */
+/** Everything `bun run plugin:generate` writes. Deterministic: the same sources give the same bytes. */
 export async function pluginFiles(
   origin: string = CANONICAL_ORIGIN,
 ): Promise<PluginFiles> {
@@ -102,17 +103,24 @@ export async function committedPluginFiles(
 ): Promise<Record<string, Uint8Array>> {
   const files: Record<string, Uint8Array> = {};
   async function walk(directory: URL, prefix: string) {
-    for await (const entry of Deno.readDir(directory)) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
       const path = `${prefix}${entry.name}`;
-      if (entry.isDirectory) {
+      if (entry.isDirectory()) {
         await walk(new URL(`${entry.name}/`, directory), `${path}/`);
-      } else files[path] = await Deno.readFile(new URL(entry.name, directory));
+      } else
+        files[path] = await Bun.file(new URL(entry.name, directory)).bytes();
     }
   }
   try {
     await walk(new URL(PLUGIN_ROOT, repo), PLUGIN_ROOT);
   } catch (error) {
-    if (!(error instanceof Deno.errors.NotFound)) throw error;
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ENOENT"
+    )) {
+      throw error;
+    }
   }
   return files;
 }

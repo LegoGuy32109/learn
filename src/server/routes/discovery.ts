@@ -17,10 +17,8 @@ export function discoveryRoutes(): Route[] {
   return [
     route("GET", "/.well-known/learn-joshhale.json", capabilities),
     route("GET", "/api/v1/capabilities", capabilities),
-    route(
-      "GET",
-      "/openapi.json",
-      (request) => json(openapiDocument(origin(request))),
+    route("GET", "/openapi.json", (request) =>
+      json(openapiDocument(origin(request))),
     ),
     route("GET", "/api/v1/schemas/lesson/v1", () => json(lessonSchema)),
     route("GET", "/api/v1/diagnostics", () => json(diagnosticsReference)),

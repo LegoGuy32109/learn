@@ -40,14 +40,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isIsoTime(value: unknown): boolean {
-  return typeof value === "string" && value.length >= 20 &&
-    Number.isFinite(Date.parse(value));
+  return (
+    typeof value === "string" &&
+    value.length >= 20 &&
+    Number.isFinite(Date.parse(value))
+  );
 }
 
 /** The answer field as the browser records it: an option ID, typed text, a number, or null for I don't know. */
 function isAnswer(value: unknown): boolean {
-  return value === null || typeof value === "string" ||
-    typeof value === "number";
+  return (
+    value === null || typeof value === "string" || typeof value === "number"
+  );
 }
 
 type Reject = (code: string, path: string, message: string) => void;
@@ -102,8 +106,8 @@ function validateLearning(
   if (event.type === "lesson_started") return;
   const concepts = lesson.concepts;
   if (event.type === "card_seen") {
-    const concept = concepts.find((candidate) =>
-      candidate.id === event.conceptId
+    const concept = concepts.find(
+      (candidate) => candidate.id === event.conceptId,
     );
     if (!concept) {
       return reject(
@@ -112,9 +116,7 @@ function validateLearning(
         "conceptId is not a Concept of this Lesson Revision.",
       );
     }
-    if (
-      !concept.cards.some((card) => card.id === event.cardId)
-    ) {
+    if (!concept.cards.some((card) => card.id === event.cardId)) {
       reject(
         "card.unknown",
         "/cardId",
@@ -124,8 +126,8 @@ function validateLearning(
     return;
   }
   const questions = lesson.questions;
-  const question = questions.find((candidate) =>
-    candidate.id === event.questionId
+  const question = questions.find(
+    (candidate) => candidate.id === event.questionId,
   );
   if (!question) {
     return reject(
@@ -172,8 +174,8 @@ function validateLearning(
   if (typeof event.correct !== "boolean") {
     return reject("answer.correct", "/correct", "correct must be a boolean.");
   }
-  const expected = event.answer !== null &&
-    evaluateAnswer(lesson, question, event.answer);
+  const expected =
+    event.answer !== null && evaluateAnswer(lesson, question, event.answer);
   if (expected !== event.correct) {
     reject(
       "answer.correctness",

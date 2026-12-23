@@ -150,15 +150,13 @@ function staleEpoch(stream: ProgressStream): Response {
   );
 }
 
-function publicStream(
-  stream: ProgressStream | null,
-): StreamState | null {
+function publicStream(stream: ProgressStream | null): StreamState | null {
   return stream
     ? {
-      lessonId: stream.lessonId,
-      lessonRevisionId: stream.lessonRevisionId,
-      epoch: stream.epoch,
-    }
+        lessonId: stream.lessonId,
+        lessonRevisionId: stream.lessonRevisionId,
+        epoch: stream.epoch,
+      }
     : null;
 }
 
@@ -208,7 +206,7 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
         if (parsed instanceof Response) return parsed;
         const body =
           parsed && typeof parsed === "object" && !Array.isArray(parsed)
-            ? parsed as Record<string, unknown>
+            ? (parsed as Record<string, unknown>)
             : null;
         if (!body) {
           return problem(
@@ -263,13 +261,11 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
           Date.now(),
         );
         if (!outcome.ok) return staleEpoch(outcome.stream);
-        return privateJson(
-          {
-            accepted: outcome.accepted,
-            duplicates: outcome.duplicates,
-            stream: publicStream(outcome.stream),
-          } satisfies PushReply,
-        );
+        return privateJson({
+          accepted: outcome.accepted,
+          duplicates: outcome.duplicates,
+          stream: publicStream(outcome.stream),
+        } satisfies PushReply);
       },
     );
 
@@ -330,9 +326,10 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
         const requested = Number(
           read.url.searchParams.get("limit") ?? DEFAULT_PULL_LIMIT,
         );
-        const limit = Number.isInteger(requested) && requested > 0
-          ? Math.min(requested, MAX_PULL_LIMIT)
-          : DEFAULT_PULL_LIMIT;
+        const limit =
+          Number.isInteger(requested) && requested > 0
+            ? Math.min(requested, MAX_PULL_LIMIT)
+            : DEFAULT_PULL_LIMIT;
         const page = await dependencies.progress.pull(
           accountId,
           stream,
@@ -373,14 +370,12 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
         { checkpoint },
         new Set(learningEvents.map((event) => event.id)),
       );
-      return privateJson(
-        {
-          checkpoint,
-          frontier,
-          learningEvents: learningEvents.length,
-          stream: publicStream(read.stream),
-        } satisfies CheckpointReply,
-      );
+      return privateJson({
+        checkpoint,
+        frontier,
+        learningEvents: learningEvents.length,
+        stream: publicStream(read.stream),
+      } satisfies CheckpointReply);
     }),
   ];
 }

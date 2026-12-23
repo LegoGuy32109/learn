@@ -40,9 +40,10 @@ export type DiscoveryLink = keyof typeof discoveryLinks;
 /** Build the capability document for one origin, such as `https://learn.joshhale.me`. */
 export function capabilitiesFor(origin: string) {
   const links = Object.fromEntries(
-    Object.entries(discoveryLinks).map((
-      [key, path],
-    ) => [key, new URL(path, origin).href]),
+    Object.entries(discoveryLinks).map(([key, path]) => [
+      key,
+      new URL(path, origin).href,
+    ]),
   ) as Record<DiscoveryLink, string>;
   const plugin = pluginLinks(origin);
   return {
@@ -117,7 +118,7 @@ export function capabilitiesFor(origin: string) {
       },
       tokenEnvironmentVariable: "LEARN_TOKEN",
       generatedFrom:
-        "The plugin's texts are generated from the resolver, the JSON Schema and the diagnostics catalog by deno task plugin:generate.",
+        "The plugin's texts are generated from the resolver, the JSON Schema and the diagnostics catalog by bun run plugin:generate.",
     },
     howToAuthor: [
       `Fetch ${links.schema} and ${links.docs}. Read the rules, then write one lesson/v1 JSON document.`,

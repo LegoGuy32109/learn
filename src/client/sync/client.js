@@ -4,7 +4,7 @@
 // updates, and only then does a cycle here upload it. A cycle drains the outbox in bounded batches
 // with idempotent retries, then pulls the server's events by opaque cursor, unions them by ID and
 // asks the session to replay the shared reducers. Nothing here touches the DOM or IndexedDB directly;
-// the repository, the transport and the timers are passed in so every rule is unit-tested under Deno.
+// the repository, the transport and the timers are passed in so every rule is unit-tested under Bun.
 
 /** Events per upload. Small enough that a retry after a lost response re-sends little. */
 export const BATCH_SIZE = 50;
@@ -58,18 +58,16 @@ const STORES = ["learning_events", "navigation_events"];
  * @param {Timers} [options.timers]
  * @param {() => number} [options.random]
  */
-export function createSyncClient(
-  {
-    repository,
-    transport,
-    onStatus,
-    timers = {
-      set: (work, delay) => setTimeout(work, delay),
-      clear: (handle) => clearTimeout(/** @type {number} */ (handle)),
-    },
-    random = Math.random,
+export function createSyncClient({
+  repository,
+  transport,
+  onStatus,
+  timers = {
+    set: (work, delay) => setTimeout(work, delay),
+    clear: (handle) => clearTimeout(/** @type {number} */ (handle)),
   },
-) {
+  random = Math.random,
+}) {
   let enabled = false;
   /** @type {Scope|null} */
   let scope = null;
@@ -103,10 +101,13 @@ export function createSyncClient(
     attempt += 1;
     const base = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (attempt - 1));
     const jitter = base * 0.2 * (random() - 0.5);
-    retryTimer = timers.set(() => {
-      retryTimer = null;
-      flush();
-    }, Math.round(base + jitter));
+    retryTimer = timers.set(
+      () => {
+        retryTimer = null;
+        flush();
+      },
+      Math.round(base + jitter),
+    );
   }
 
   /** @param {string} store */
@@ -204,8 +205,8 @@ export function createSyncClient(
           }
           return { failure: page, stale: false, merged };
         }
-        const fresh = page.events.filter((event) =>
-          typeof event?.id === "string" && !known.has(event.id)
+        const fresh = page.events.filter(
+          (event) => typeof event?.id === "string" && !known.has(event.id),
         );
         for (const event of fresh) known.add(event.id);
         await repository.appendRemote(store, fresh);

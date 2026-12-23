@@ -9,19 +9,20 @@
  * a deployment. Anything else is an origin; the default is the deployed site.
  */
 function siteUnderAttack(): string {
-  const configured = Deno.env.get("LEARN_BASE_URL");
+  const configured = process.env.LEARN_BASE_URL;
   if (configured !== "local") {
-    return (configured ?? "https://learn-joshhale.legoguy32109.deno.net")
-      .replace(/\/$/, "");
+    return (configured ?? "https://learn.joshhale.me").replace(/\/$/, "");
   }
   // The application loads on the first request: importing it here, while the test module that
   // imports this one is still initializing, would be a cycle.
-  const server = Deno.serve(
-    { hostname: "127.0.0.1", port: 0, onListen() {} },
-    async (request) => (await import("../../../src/app.ts")).app(request),
-  );
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: async (request) =>
+      (await import("../../../src/app.ts")).app(request),
+  });
   server.unref();
-  return `http://127.0.0.1:${server.addr.port}`;
+  return `http://127.0.0.1:${server.port}`;
 }
 
 export const ORIGIN = siteUnderAttack();
@@ -50,7 +51,10 @@ export async function check(name: string, fn: () => Promise<void> | void) {
     results.push({
       name,
       ok: false,
-      detail: message.split("\n").filter((line) => line.trim()).slice(0, 10)
+      detail: message
+        .split("\n")
+        .filter((line) => line.trim())
+        .slice(0, 10)
         .join("\n"),
     });
   }

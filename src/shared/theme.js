@@ -25,9 +25,10 @@ export const THEME_COLORS = { light: "#eae2d3", dark: "#1c1812" };
  * @returns {Theme}
  */
 export function parseTheme(value) {
-  const record = value !== null && typeof value === "object"
-    ? /** @type {Record<string, unknown>} */ (value)
-    : {};
+  const record =
+    value !== null && typeof value === "object"
+      ? /** @type {Record<string, unknown>} */ (value)
+      : {};
   const accent = ACCENTS.find((name) => name === record.accent);
   const mode = MODES.find((name) => name === record.mode);
   return {

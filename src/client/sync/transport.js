@@ -2,7 +2,7 @@
 // The sync routes as the browser calls them. The session cookie travels with every request. Every
 // failure, including no network, is a plain outcome the client acts on; nothing here throws.
 
-/** @typedef {import("../../shared/api/v1.d.ts").StreamState} StreamState */
+/** @typedef {import("../../shared/api/v1.js").StreamState} StreamState */
 
 /**
  * @typedef {object} Failure
@@ -25,9 +25,12 @@ import { field, isRecord } from "../../shared/json.js";
  * @returns {value is StreamState}
  */
 function isStreamState(value) {
-  return isRecord(value) && typeof value.lessonId === "string" &&
+  return (
+    isRecord(value) &&
+    typeof value.lessonId === "string" &&
     typeof value.lessonRevisionId === "string" &&
-    typeof value.epoch === "number";
+    typeof value.epoch === "number"
+  );
 }
 
 /**
@@ -37,8 +40,11 @@ function isStreamState(value) {
  * @returns {value is RecordedEvent}
  */
 function isPulledEvent(value) {
-  return isRecord(value) && typeof value.id === "string" &&
-    typeof value.type === "string";
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.type === "string"
+  );
 }
 
 /** The route each IndexedDB store syncs with. */
@@ -60,9 +66,10 @@ async function failure(response) {
     ok: false,
     status: response.status,
     code: typeof code === "string" ? code : "http",
-    message: typeof detail === "string"
-      ? detail
-      : `The server answered ${response.status}.`,
+    message:
+      typeof detail === "string"
+        ? detail
+        : `The server answered ${response.status}.`,
     stream: isStreamState(stream) ? stream : null,
   };
 }
@@ -79,7 +86,7 @@ function unreachable() {
 }
 
 /**
- * @param {typeof fetch} [fetchImpl]
+ * @param {import("../api.js").Fetch} [fetchImpl]
  */
 export function createTransport(
   fetchImpl = (input, init) => apiFetch(input, init),
@@ -163,7 +170,8 @@ export function createTransport(
       if (!response.ok) return failure(response);
       const body = await response.json().catch(() => null);
       if (
-        !isRecord(body) || !Array.isArray(body.events) ||
+        !isRecord(body) ||
+        !Array.isArray(body.events) ||
         !body.events.every(isPulledEvent)
       ) {
         return {

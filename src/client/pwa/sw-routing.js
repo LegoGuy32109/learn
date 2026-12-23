@@ -1,7 +1,7 @@
 // @ts-check
 // Pure routing decisions for the service worker. No `self`, `caches` or `fetch` here, so every
-// decision the worker makes can be unit-tested under Deno without a browser. sw.js itself needs
-// the webworker lib and is type-checked separately (see deno.worker.json).
+// decision the worker makes can be unit-tested under Bun without a browser. sw.js itself needs
+// the webworker lib and is type-checked separately (see tsconfig.worker.json).
 
 /**
  * @typedef {"network-only"|"navigate"|"shell"|"pass-through"} RouteKind
@@ -43,7 +43,7 @@ export function cacheName(hash) {
  * @returns {string[]}
  */
 export function staleCaches(names, current) {
-  return names.filter((name) =>
-    name.startsWith(CACHE_PREFIX) && name !== current
+  return names.filter(
+    (name) => name.startsWith(CACHE_PREFIX) && name !== current,
   );
 }

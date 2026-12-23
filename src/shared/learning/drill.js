@@ -46,13 +46,13 @@ export function reduceDrillCheckpoint(events) {
  * @returns {{ id: string, title: string, questions: number, asked: number, retrieved: number, missed: number, unknown: number }[]}
  */
 export function reduceDrill(lesson, events, runId) {
-  const answers = events.filter(isDrillAnswer).filter((event) =>
-    event.runId === runId
-  );
+  const answers = events
+    .filter(isDrillAnswer)
+    .filter((event) => event.runId === runId);
   return lesson.concepts.map((concept) => {
     const own = answers.filter((event) => event.conceptId === concept.id);
-    const questions = lesson.questions.filter((question) =>
-      question.conceptId === concept.id
+    const questions = lesson.questions.filter(
+      (question) => question.conceptId === concept.id,
     ).length;
     const retrieved = own.filter((event) => event.correct).length;
     const unknown = own.filter((event) => event.idk).length;

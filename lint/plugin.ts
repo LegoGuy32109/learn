@@ -1,11 +1,8 @@
-/// <reference lib="deno.unstable" />
-// Deno.lint (the plugin API and runPlugin) is declared only in the unstable lib; referencing it here
-// keeps it out of the application's own type check.
-// Project lint rules, loaded by `deno lint` through `lint.plugins` in deno.json.
+// The project's own lint rule, loaded by `bun lint` from bunfig.toml.
 //
-// learn/jsdoc-no-any: browser code is JavaScript typed with JSDoc, and the built-in no-explicit-any
-// rule reads only TypeScript syntax. This rule reads the type expression of every type-bearing JSDoc
-// tag and reports `any`, or the JSDoc wildcard `*`, wherever it appears inside that type.
+// jsdoc-no-any: browser code is JavaScript typed with JSDoc, and the built-in no-explicit-any rule
+// reads only TypeScript syntax. This rule reads the type expression of every type-bearing JSDoc tag
+// and reports `any`, or the JSDoc wildcard `*`, wherever it appears inside that type.
 
 /** JSDoc tags whose `{...}` holds a type expression. */
 const TYPE_TAGS = new Set([
@@ -63,9 +60,8 @@ function tokensIn(type: string, offset: number): Finding[] {
   // Blank out string literals, and the leading `*` of each continuation line of a multi-line type,
   // keeping every offset where it was.
   const masked = type
-    .replace(
-      /"[^"]*"|'[^']*'|`[^`]*`/g,
-      (literal) => " ".repeat(literal.length),
+    .replace(/"[^"]*"|'[^']*'|`[^`]*`/g, (literal) =>
+      " ".repeat(literal.length),
     )
     .replace(/\n[ \t]*\*/g, (prefix) => "\n" + " ".repeat(prefix.length - 1));
   for (const match of masked.matchAll(/(?<![\w$.])any(?![\w$])/g)) {
@@ -76,7 +72,7 @@ function tokensIn(type: string, offset: number): Finding[] {
     });
   }
   // `*` is the JSDoc wildcard only when it stands for a whole type: `{*}`, `Array<*>`, `*[]`.
-  for (const match of masked.matchAll(/(?<=^|[\s<(,|:])\*(?=$|[\s>),|\[])/g)) {
+  for (const match of masked.matchAll(/(?<=^|[\s<(,|:])\*(?=$|[\s>),|[])/g)) {
     findings.push({
       start: offset + match.index,
       end: offset + match.index + 1,
@@ -99,28 +95,58 @@ export function findJsdocAny(text: string): Finding[] {
   return findings.sort((a, b) => a.start - b.start);
 }
 
-const plugin: Deno.lint.Plugin = {
-  name: "learn",
+/** The parts of ESLint's plugin interface this rule uses. */
+interface Comment {
+  type: string;
+  value: string;
+  range: [number, number];
+}
+interface Position {
+  line: number;
+  column: number;
+}
+export interface RuleContext {
+  sourceCode: {
+    getAllComments(): Comment[];
+    getLocFromIndex(index: number): Position;
+  };
+  report(problem: {
+    loc: { start: Position; end: Position };
+    messageId: "any";
+    data: { token: string };
+  }): void;
+}
+
+export default {
+  meta: { name: "learn" },
   rules: {
     "jsdoc-no-any": {
-      create(context) {
+      meta: {
+        type: "problem",
+        schema: [],
+        messages: {
+          any: "`{{token}}` in a JSDoc type. Name the type, or use `unknown` and narrow it where the value is read.",
+        },
+      },
+      create(context: RuleContext) {
+        const { sourceCode } = context;
         return {
           Program() {
-            for (const comment of context.sourceCode.getAllComments()) {
+            for (const comment of sourceCode.getAllComments()) {
               // A JSDoc comment is a block comment whose text starts with a second `*`.
               if (comment.type !== "Block" || !comment.value.startsWith("*")) {
                 continue;
               }
               // The comment's range starts at `/*`; its text starts two characters later.
               const base = comment.range[0] + 2;
-              for (const finding of findJsdocAny(comment.value)) {
+              for (const { start, end, token } of findJsdocAny(comment.value)) {
                 context.report({
-                  range: [base + finding.start, base + finding.end],
-                  message: finding.token === "any"
-                    ? "`any` in a JSDoc type."
-                    : "`*` (any) in a JSDoc type.",
-                  hint:
-                    "Name the type, or use `unknown` and narrow it where the value is read.",
+                  loc: {
+                    start: sourceCode.getLocFromIndex(base + start),
+                    end: sourceCode.getLocFromIndex(base + end),
+                  },
+                  messageId: "any",
+                  data: { token },
                 });
               }
             }
@@ -130,5 +156,3 @@ const plugin: Deno.lint.Plugin = {
     },
   },
 };
-
-export default plugin;

@@ -23,7 +23,7 @@ export interface Dependencies {
   /**
    * What a visitor who is not signed in gets at `/` and `/learn/*`: the featured lesson (`demo`), or a
    * private page with only a passkey sign-in (`closed`). Omitted, it is `demo`, which tests use;
-   * main.ts always closes the site.
+   * server.ts always closes the site.
    */
   guests?: "demo" | "closed";
 }

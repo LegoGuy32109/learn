@@ -30,13 +30,16 @@ export function unionById(...lists) {
  * @param {Set<string>} accepted  IDs of the learning events in the union
  */
 export function frontierCount(checkpointEvent, accepted) {
-  const checkpoint = checkpointEvent && "checkpoint" in checkpointEvent
-    ? checkpointEvent.checkpoint
-    : undefined;
-  const frontier = typeof checkpoint === "object" && checkpoint !== null &&
-      "learningEventFrontier" in checkpoint
-    ? checkpoint.learningEventFrontier
-    : undefined;
+  const checkpoint =
+    checkpointEvent && "checkpoint" in checkpointEvent
+      ? checkpointEvent.checkpoint
+      : undefined;
+  const frontier =
+    typeof checkpoint === "object" &&
+    checkpoint !== null &&
+    "learningEventFrontier" in checkpoint
+      ? checkpoint.learningEventFrontier
+      : undefined;
   if (!Array.isArray(frontier)) return 0;
   let count = 0;
   for (const id of frontier) {

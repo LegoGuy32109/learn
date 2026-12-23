@@ -1,15 +1,14 @@
 # Five-minute phone checklist
 
 For Josh, on a real phone, against the production site. Use
-`https://learn-joshhale.legoguy32109.deno.net` until `learn.joshhale.me` is
-attached; passkeys are bound to the host they were registered on, so keep
-using the same address throughout one run. Mark each step in the box and note
+`https://learn.joshhale.me`; passkeys are bound to the host they were registered
+on, so keep using the same address throughout one run. Mark each step in the box and note
 what you saw when it did not match.
 
 Before you start, on the laptop in the repository:
 
 ```bash
-LEARN_BASE_URL=https://learn-joshhale.legoguy32109.deno.net deno task invite:mint
+bun run invite:mint:prod
 ```
 
 Keep the printed link ready. It works once and expires in ten minutes.

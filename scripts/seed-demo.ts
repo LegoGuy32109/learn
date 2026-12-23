@@ -3,9 +3,9 @@ import { createDb } from "../src/server/db.ts";
 import { TursoLessonRepository } from "../src/server/repositories/lessons.ts";
 
 const fixture = JSON.parse(
-  await Deno.readTextFile(
+  await Bun.file(
     new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url),
-  ),
+  ).text(),
 );
 const resolved = await resolveLesson(fixture);
 if (!resolved.valid) {
@@ -18,7 +18,7 @@ const account = await db.execute(
   "SELECT id FROM accounts WHERE display_name = 'Josh Hale' LIMIT 1",
 );
 if (!account.rows.length) {
-  throw new Error("Run deno task db:owner before seeding the demo");
+  throw new Error("Run bun run db:owner before seeding the demo");
 }
 const repository = new TursoLessonRepository(db);
 const stored = await repository.createLesson(
@@ -26,8 +26,7 @@ const stored = await repository.createLesson(
   resolved,
 );
 await db.execute({
-  sql:
-    "UPDATE lesson_revisions SET status = 'published', provenance_json = ?, published_at = COALESCE(published_at, ?) WHERE id = ?",
+  sql: "UPDATE lesson_revisions SET status = 'published', provenance_json = ?, published_at = COALESCE(published_at, ?) WHERE id = ?",
   args: [
     JSON.stringify(resolved.normalizedLesson.provenance),
     Date.now(),

@@ -24,12 +24,12 @@ export const CANONICAL_ORIGIN = PUBLIC_ORIGIN;
 /** A valid lesson/v1 document as an agent submits it, with no server-assigned IDs. A committed
  * fixture; the resolve below throws unless it is valid. */
 export const exampleLesson = JSON.parse(
-  await Deno.readTextFile(
+  await Bun.file(
     new URL(
       "../../../fixtures/authoring/valid/demo-without-ids.json",
       import.meta.url,
     ),
-  ),
+  ).text(),
 ) as NormalizedLesson;
 
 const resolved = await resolveLesson(exampleLesson);
@@ -195,13 +195,15 @@ const problems = {
             "One or more events do not belong to this Lesson Revision. Nothing was stored.",
           ),
           code: "events.rejected",
-          rejections: [{
-            index: 1,
-            id: "5e2b8d7c-0a9f-4e6d-b3c1-8f7a6e5d4c3b",
-            code: "question.unknown",
-            path: "/events/1/questionId",
-            message: "questionId is not a Question of this Lesson Revision.",
-          }],
+          rejections: [
+            {
+              index: 1,
+              id: "5e2b8d7c-0a9f-4e6d-b3c1-8f7a6e5d4c3b",
+              code: "question.unknown",
+              path: "/events/1/questionId",
+              message: "questionId is not a Question of this Lesson Revision.",
+            },
+          ],
         },
       },
     },
@@ -255,8 +257,7 @@ const createdRevision = {
     Location: {
       description: "The URL of the revision.",
       schema: { type: "string" },
-      example:
-        `/api/v1/lessons/${exampleLessonId}/revisions/${exampleRevisionId}`,
+      example: `/api/v1/lessons/${exampleLessonId}/revisions/${exampleRevisionId}`,
     },
   },
   content: {
@@ -361,8 +362,7 @@ const pullQuery = [
     name: "limit",
     in: "query",
     required: false,
-    description:
-      `Events per page, 1 to ${MAX_PULL_LIMIT}. Defaults to ${DEFAULT_PULL_LIMIT}.`,
+    description: `Events per page, 1 to ${MAX_PULL_LIMIT}. Defaults to ${DEFAULT_PULL_LIMIT}.`,
     schema: { type: "integer", minimum: 1, maximum: MAX_PULL_LIMIT },
     example: DEFAULT_PULL_LIMIT,
   },
@@ -534,7 +534,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary:
             "Dependency-free ES module exporting resolveLesson and lessonSchema",
           description:
-            "Generated from the shared resolver. Runs in Deno, Node 20+ and browsers with no network access. Its result JSON is byte-identical to the resolution route.",
+            "Generated from the shared resolver. Runs in Bun, Node 20+ and browsers with no network access. Its result JSON is byte-identical to the resolution route.",
           responses: {
             200: textResponse("The validator module.", "text/javascript"),
           },
@@ -606,7 +606,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           operationId: "pluginManifest",
           summary: "The plugin manifest",
           description:
-            "Every file under /plugin/ is the plugin directory: manifest, README, skills/lesson with its references and scripts. Generated from the resolver, the JSON Schema and the diagnostics catalog by deno task plugin:generate.",
+            "Every file under /plugin/ is the plugin directory: manifest, README, skills/lesson with its references and scripts. Generated from the resolver, the JSON Schema and the diagnostics catalog by bun run plugin:generate.",
           responses: {
             200: {
               description: "The plugin manifest.",
@@ -804,8 +804,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           operationId: "pushLearningEvents",
           summary:
             "Store learning events (lesson_started, card_seen, question_answered) for one revision and epoch",
-          description:
-            `Idempotent by event id, scoped to the account, Lesson Revision and epoch. Every event is validated against the revision: Cards and Questions must exist in it, and an answer's correctness is recomputed with the shared evaluator. A batch with any rejected event stores nothing. At most ${MAX_BATCH_EVENTS} events per push. A push at a higher epoch than the stream advances it; a push at a lower epoch answers 409.`,
+          description: `Idempotent by event id, scoped to the account, Lesson Revision and epoch. Every event is validated against the revision: Cards and Questions must exist in it, and an answer's correctness is recomputed with the shared evaluator. A batch with any rejected event stores nothing. At most ${MAX_BATCH_EVENTS} events per push. A push at a higher epoch than the stream advances it; a push at a lower epoch answers 409.`,
           security: [{ session: [] }, { bearer: ["lessons:write"] }],
           requestBody: progressPushBody,
           responses: progressPushResponses,
@@ -890,13 +889,15 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         },
       },
       "/sign-in/{token}": {
-        parameters: [{
-          name: "token",
-          in: "path",
-          required: true,
-          schema: { type: "string" },
-          description: "The invite token from the minted link.",
-        }],
+        parameters: [
+          {
+            name: "token",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+            description: "The invite token from the minted link.",
+          },
+        ],
         get: {
           tags: ["sign-in"],
           operationId: "signInInvitePage",
@@ -1151,30 +1152,34 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         revisionList: {
           summary: "One account with one revision",
           value: {
-            revisions: [{
-              lessonId: exampleLessonId,
-              revisionId: exampleRevisionId,
-              revisionNumber: 1,
-              status: "draft",
-              title: exampleLesson.title,
-              fingerprint: resolved.fingerprint,
-              createdAt: 1758412800000,
-            }],
+            revisions: [
+              {
+                lessonId: exampleLessonId,
+                revisionId: exampleRevisionId,
+                revisionNumber: 1,
+                status: "draft",
+                title: exampleLesson.title,
+                fingerprint: resolved.fingerprint,
+                createdAt: 1758412800000,
+              },
+            ],
           },
         },
         shelf: {
           summary: "One account with one lesson on its shelf",
           value: {
-            lessons: [{
-              lessonId: exampleLessonId,
-              title: exampleLesson.title,
-              conceptCount: 3,
-              questionCount: 12,
-              latestRevisionId: exampleRevisionId,
-              latestRevisionNumber: 1,
-              status: "draft",
-              updatedAt: 1758412800000,
-            }],
+            lessons: [
+              {
+                lessonId: exampleLessonId,
+                title: exampleLesson.title,
+                conceptCount: 3,
+                questionCount: 12,
+                latestRevisionId: exampleRevisionId,
+                latestRevisionNumber: 1,
+                status: "draft",
+                updatedAt: 1758412800000,
+              },
+            ],
           },
         },
         progressPush: {

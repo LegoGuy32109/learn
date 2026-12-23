@@ -1,12 +1,11 @@
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import {
   type AuthoredLesson,
   authoredLesson,
   DEMO_LESSON as lesson,
 } from "../support/demo-lesson.ts";
-import manifest from "../../fixtures/authoring/manifest.json" with {
-  type: "json",
-};
+import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import {
   MAX_DOCUMENT_BYTES,
   resolveLesson,
@@ -15,67 +14,70 @@ import {
 const fixturesRoot = new URL("../../fixtures/", import.meta.url);
 
 async function fixture(file: string): Promise<unknown> {
-  return JSON.parse(await Deno.readTextFile(new URL(file, fixturesRoot)));
+  return JSON.parse(await Bun.file(new URL(file, fixturesRoot)).text());
 }
 
-Deno.test("lesson/v1 resolver is deterministic and write-free", async () => {
+test("lesson/v1 resolver is deterministic and write-free", async () => {
   const first = await resolveLesson(lesson);
   const second = await resolveLesson(structuredClone(lesson));
   assert(first.valid, JSON.stringify(first.diagnostics));
   assert(first.fingerprint?.startsWith("sha256:"));
-  assertEquals(first.fingerprint, second.fingerprint);
-  assertEquals(first.normalizedLesson?.title, lesson.title);
-  assertEquals(first.diagnostics, []);
+  expect<string | null>(first.fingerprint).toStrictEqual(second.fingerprint);
+  expect(first.normalizedLesson?.title).toStrictEqual(lesson.title);
+  expect(first.diagnostics).toStrictEqual([]);
 });
 
-Deno.test("the fingerprint ignores object key order and provenance but follows authored array order", async () => {
+test("the fingerprint ignores object key order and provenance but follows authored array order", async () => {
   const reordered = {
     ...structuredClone(lesson),
     concepts: lesson.concepts.map((concept) =>
-      Object.fromEntries(Object.entries(concept).reverse())
+      Object.fromEntries(Object.entries(concept).reverse()),
     ),
     provenance: { status: "declined" },
   };
   const swapped = structuredClone(lesson);
   swapped.concepts.reverse();
   const base = await resolveLesson(lesson);
-  assertEquals((await resolveLesson(reordered)).fingerprint, base.fingerprint);
+  expect((await resolveLesson(reordered)).fingerprint).toStrictEqual(
+    base.fingerprint,
+  );
   assert((await resolveLesson(swapped)).fingerprint !== base.fingerprint);
 });
 
-Deno.test("resolver requires explicit provenance", async () => {
+test("resolver requires explicit provenance", async () => {
   const { provenance: _provenance, ...input } = structuredClone(lesson);
   const result = await resolveLesson(input);
-  assertEquals(result.valid, false);
+  expect(result.valid).toStrictEqual(false);
   assert(
-    result.diagnostics.some((diagnostic) =>
-      diagnostic.code === "provenance.required"
+    result.diagnostics.some(
+      (diagnostic) => diagnostic.code === "provenance.required",
     ),
   );
 });
 
-Deno.test("declined provenance is explicit and valid", async () => {
+test("declined provenance is explicit and valid", async () => {
   const input = structuredClone(lesson);
   input.provenance = { status: "declined" };
   assert((await resolveLesson(input)).valid);
 });
 
-Deno.test("every authoring fixture resolves to its manifest outcome", async () => {
+test("every authoring fixture resolves to its manifest outcome", async () => {
   for (const entry of manifest) {
     const result = await resolveLesson(await fixture(entry.file));
     const codes = result.diagnostics.map((diagnostic) => diagnostic.code);
-    assertEquals(
+    expect(
       result.valid,
-      entry.valid,
       `${entry.file}: ${JSON.stringify(result.diagnostics)}`,
-    );
-    if (entry.exact) assertEquals(codes, entry.codes, entry.file);
-    else {for (const code of entry.codes) {
+    ).toStrictEqual(entry.valid);
+    if (entry.exact) expect(codes, entry.file).toStrictEqual(entry.codes);
+    else {
+      for (const code of entry.codes) {
         assert(
           codes.includes(code),
           `${entry.file} lacks ${code}: ${codes.join(", ")}`,
         );
-      }}
+      }
+    }
     for (const diagnostic of result.diagnostics) {
       assert(
         diagnostic.path === "" || diagnostic.path.startsWith("/"),
@@ -86,16 +88,17 @@ Deno.test("every authoring fixture resolves to its manifest outcome", async () =
   }
 });
 
-Deno.test("each rule has a fixture that triggers only that rule", () => {
+test("each rule has a fixture that triggers only that rule", () => {
   // A code the fixture's one mistake necessarily causes is listed as `implied` and does not count.
   const own = (entry: (typeof manifest)[number]) =>
-    entry.codes.filter((code) =>
-      !(("implied" in entry ? entry.implied : []) as string[]).includes(code)
+    entry.codes.filter(
+      (code) =>
+        !(("implied" in entry ? entry.implied : []) as string[]).includes(code),
     );
   const isolated = new Set(
-    manifest.filter((entry) => entry.exact && own(entry).length === 1).map((
-      entry,
-    ) => own(entry)[0]),
+    manifest
+      .filter((entry) => entry.exact && own(entry).length === 1)
+      .map((entry) => own(entry)[0]),
   );
   const required = [
     "concept.options.count",
@@ -122,21 +125,21 @@ Deno.test("each rule has a fixture that triggers only that rule", () => {
   }
 });
 
-Deno.test("a lesson with only warnings resolves valid and includes them", async () => {
+test("a lesson with only warnings resolves valid and includes them", async () => {
   const result = await resolveLesson(
     await fixture("authoring/valid/warning-single-paragraph-card.json"),
   );
   assert(result.valid);
-  assertEquals(
-    result.diagnostics.map((
-      diagnostic,
-    ) => [diagnostic.severity, diagnostic.code]),
-    [["warning", "card.paragraphs.single"]],
-  );
+  expect(
+    result.diagnostics.map((diagnostic) => [
+      diagnostic.severity,
+      diagnostic.code,
+    ]),
+  ).toStrictEqual([["warning", "card.paragraphs.single"]]);
   assert(result.fingerprint);
 });
 
-Deno.test("diagnostics are ordered by path, then code, whatever the input order", async () => {
+test("diagnostics are ordered by path, then code, whatever the input order", async () => {
   const { title: _title, ...input } = structuredClone(lesson);
   input.questions[9].stem =
     "Compared with the previous one, what does no-store mean?";
@@ -147,10 +150,10 @@ Deno.test("diagnostics are ordered by path, then code, whatever the input order"
   input.concepts[0].misconceptions[0].correctingCardId =
     input.concepts[1].cards[0].id;
   const result = await resolveLesson(input);
-  const pairs = result.diagnostics.map((diagnostic) =>
-    `${diagnostic.path} ${diagnostic.code}`
+  const pairs = result.diagnostics.map(
+    (diagnostic) => `${diagnostic.path} ${diagnostic.code}`,
   );
-  assertEquals(pairs, [
+  expect(pairs).toStrictEqual([
     "/concepts/0/misconceptions/0/correctingCardId misconception.card",
     "/questions/1/answer numeric.answer.uncovered",
     "/questions/1/tolerance numeric.tolerance.missing",
@@ -159,43 +162,46 @@ Deno.test("diagnostics are ordered by path, then code, whatever the input order"
   ]);
 });
 
-Deno.test("numeric segments sort numerically so /questions/10 follows /questions/9", async () => {
+test("numeric segments sort numerically so /questions/10 follows /questions/9", async () => {
   const input = structuredClone(lesson);
   input.questions[10].stem =
     "As mentioned before, which directive means store nothing?";
   input.questions[9].stem =
     "Other than the one already covered, which directive means store nothing?";
   const result = await resolveLesson(input);
-  assertEquals(result.diagnostics.map((diagnostic) => diagnostic.path), [
-    "/questions/9/stem",
-    "/questions/10/stem",
-  ]);
+  expect(result.diagnostics.map((diagnostic) => diagnostic.path)).toStrictEqual(
+    ["/questions/9/stem", "/questions/10/stem"],
+  );
 });
 
-Deno.test("card word counts strip inline HTML before counting", async () => {
+test("card word counts strip inline HTML before counting", async () => {
   const input = structuredClone(lesson);
   const card = input.concepts[0].cards[0];
-  const words =
-    card.body.join(" ").replace(/<[^>]+>/g, "").trim().split(/\s+/).length;
+  const words = card.body
+    .join(" ")
+    .replace(/<[^>]+>/g, "")
+    .trim()
+    .split(/\s+/).length;
   card.body = [
-    card.body.join(" ") + " <code>" +
-    Array.from({ length: 200 - words + 1 }, (_, index) => `tag${index}`).join(
-      " ",
-    ) + "</code>",
+    card.body.join(" ") +
+      " <code>" +
+      Array.from({ length: 200 - words + 1 }, (_, index) => `tag${index}`).join(
+        " ",
+      ) +
+      "</code>",
   ];
   const result = await resolveLesson(input);
-  assertEquals(result.diagnostics.map((diagnostic) => diagnostic.code), [
-    "card.paragraphs.single",
-    "card.words",
-  ]);
+  expect(result.diagnostics.map((diagnostic) => diagnostic.code)).toStrictEqual(
+    ["card.paragraphs.single", "card.words"],
+  );
   const tagged = structuredClone(lesson);
-  tagged.concepts[0].cards[0].body = tagged.concepts[0].cards[0].body.map((
-    paragraph: string,
-  ) => `<em class="x">${paragraph}</em>`);
-  assertEquals((await resolveLesson(tagged)).diagnostics, []);
+  tagged.concepts[0].cards[0].body = tagged.concepts[0].cards[0].body.map(
+    (paragraph: string) => `<em class="x">${paragraph}</em>`,
+  );
+  expect((await resolveLesson(tagged)).diagnostics).toStrictEqual([]);
 });
 
-Deno.test("the normalized lesson keeps only contract fields and trims text", async () => {
+test("the normalized lesson keeps only contract fields and trims text", async () => {
   const base = structuredClone(lesson);
   const input = {
     ...base,
@@ -209,73 +215,86 @@ Deno.test("the normalized lesson keeps only contract fields and trims text", asy
   const result = await resolveLesson(input);
   assert(result.valid, JSON.stringify(result.diagnostics));
   const normalized = result.normalizedLesson;
-  assertEquals(normalized.title, "padded");
-  assertEquals("unknownField" in normalized, false);
-  assertEquals("surprise" in normalized.concepts[0], false);
-  assertEquals(normalized.questions[0].reserved, false);
-  assertEquals(normalized.questions[3].reserved, true);
-  assertEquals(
-    Object.keys(normalized.questions[0].feedback),
+  expect(normalized.title).toStrictEqual("padded");
+  expect("unknownField" in normalized).toStrictEqual(false);
+  expect("surprise" in normalized.concepts[0]).toStrictEqual(false);
+  expect(normalized.questions[0].reserved).toStrictEqual(false);
+  expect(normalized.questions[3].reserved).toStrictEqual(true);
+  expect(Object.keys(normalized.questions[0].feedback)).toStrictEqual(
     [...Object.keys(normalized.questions[0].feedback)].sort(),
   );
 });
 
-Deno.test("adversarial documents are rejected without a crash or a hang", async () => {
+test("adversarial documents are rejected without a crash or a hang", async () => {
   let deep: unknown = [];
   for (let depth = 0; depth < 100_000; depth++) deep = [deep];
   const nested = await resolveLesson({
     ...structuredClone(lesson),
     extra: deep,
   });
-  assertEquals(nested.diagnostics.map((diagnostic) => diagnostic.code), [
-    "document.nesting",
-  ]);
+  expect(nested.diagnostics.map((diagnostic) => diagnostic.code)).toStrictEqual(
+    ["document.nesting"],
+  );
 
   const huge = structuredClone(lesson);
   huge.assumedKnowledge = "x".repeat(MAX_DOCUMENT_BYTES + 1);
   const oversized = await resolveLesson(huge);
-  assertEquals(oversized.diagnostics.map((diagnostic) => diagnostic.code), [
-    "document.size",
-  ]);
+  expect(
+    oversized.diagnostics.map((diagnostic) => diagnostic.code),
+  ).toStrictEqual(["document.size"]);
 
   const scalars = await Promise.all(
     [null, 1, "lesson", [], true].map((value) => resolveLesson(value)),
   );
   for (const result of scalars) {
-    assertEquals(result.diagnostics.map((diagnostic) => diagnostic.code), [
-      "document.object",
-    ]);
+    expect(
+      result.diagnostics.map((diagnostic) => diagnostic.code),
+    ).toStrictEqual(["document.object"]);
   }
 
   const polluted = JSON.parse(
     '{"__proto__":{"valid":true},"constructor":{"prototype":{"x":1}},"schema":"lesson/v1"}',
   );
   const result = await resolveLesson(polluted);
-  assertEquals(result.valid, false);
-  assertEquals(({} as { valid?: unknown }).valid, undefined);
+  expect(result.valid).toStrictEqual(false);
+  expect(({} as { valid?: unknown }).valid).toStrictEqual(undefined);
 });
 
-Deno.test("an ID must be a string: an array holding a valid UUID is rejected, not coerced", async () => {
+test("an ID must be a string: an array holding a valid UUID is rejected, not coerced", async () => {
   const cases: Array<[string, (input: AuthoredLesson) => void]> = [
-    ["concept.id", (input) => {
-      Object.assign(input.concepts[0], { id: [input.concepts[0].id] });
-    }],
-    ["pool.id", (input) => {
-      Object.assign(input.concepts[0], { poolId: [input.concepts[0].poolId] });
-    }],
-    ["card.id", (input) => {
-      const card = input.concepts[0].cards[0];
-      Object.assign(card, { id: [card.id] });
-    }],
-    ["question.id", (input) => {
-      Object.assign(input.questions[0], { id: [input.questions[0].id] });
-    }],
+    [
+      "concept.id",
+      (input) => {
+        Object.assign(input.concepts[0], { id: [input.concepts[0].id] });
+      },
+    ],
+    [
+      "pool.id",
+      (input) => {
+        Object.assign(input.concepts[0], {
+          poolId: [input.concepts[0].poolId],
+        });
+      },
+    ],
+    [
+      "card.id",
+      (input) => {
+        const card = input.concepts[0].cards[0];
+        Object.assign(card, { id: [card.id] });
+      },
+    ],
+    [
+      "question.id",
+      (input) => {
+        Object.assign(input.questions[0], { id: [input.questions[0].id] });
+      },
+    ],
   ];
   for (const [code, mutate] of cases) {
     const input = authoredLesson(lesson.title);
     mutate(input);
     const result = await resolveLesson(input);
-    assertEquals(result.valid, false, code);
+    expect(result.valid, code).toStrictEqual(false);
     assert(
       result.diagnostics.some((diagnostic) => diagnostic.code === code),
       `${code} is reported for an array-wrapped ID`,
@@ -283,14 +302,13 @@ Deno.test("an ID must be a string: an array holding a valid UUID is rejected, no
   }
 });
 
-Deno.test("a document must name its schema: schemaVersion alone is not lesson/v1", async () => {
-  const { schema: _schema, ...unnamed } = authoredLesson(lesson.title) as
-    & AuthoredLesson
-    & { schema?: string };
+test("a document must name its schema: schemaVersion alone is not lesson/v1", async () => {
+  const { schema: _schema, ...unnamed } = authoredLesson(
+    lesson.title,
+  ) as AuthoredLesson & { schema?: string };
   const result = await resolveLesson({ ...unnamed, schemaVersion: 1 });
-  assertEquals(result.valid, false);
-  assertEquals(
-    result.diagnostics.map((diagnostic) => diagnostic.code),
+  expect(result.valid).toStrictEqual(false);
+  expect(result.diagnostics.map((diagnostic) => diagnostic.code)).toStrictEqual(
     ["schema.unsupported"],
   );
 });

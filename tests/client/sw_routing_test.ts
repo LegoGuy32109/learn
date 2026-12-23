@@ -1,4 +1,5 @@
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import {
   cacheName,
   classifyRequest,
@@ -21,61 +22,60 @@ function get(pathname: string, mode = "no-cors") {
   return classifyRequest({ pathname, method: "GET", mode }, precache);
 }
 
-Deno.test("every /api/ path bypasses the cache, even when it is a GET", () => {
-  assertEquals(get("/api/v1/lessons"), "network-only");
-  assertEquals(get("/api/v1/lessons/abc/revisions/def"), "network-only");
-  assertEquals(get("/api/v1/schemas/lesson/v1"), "network-only");
-  assertEquals(get("/api/v1/lesson-resolutions"), "network-only");
+test("every /api/ path bypasses the cache, even when it is a GET", () => {
+  expect(get("/api/v1/lessons")).toStrictEqual("network-only");
+  expect(get("/api/v1/lessons/abc/revisions/def")).toStrictEqual(
+    "network-only",
+  );
+  expect(get("/api/v1/schemas/lesson/v1")).toStrictEqual("network-only");
+  expect(get("/api/v1/lesson-resolutions")).toStrictEqual("network-only");
 });
 
-Deno.test("every mutation bypasses the cache regardless of path", () => {
+test("every mutation bypasses the cache regardless of path", () => {
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
-    assertEquals(
+    expect(
       classifyRequest(
         { pathname: "/css/app.css", method, mode: "cors" },
         precache,
       ),
-      "network-only",
-    );
-    assertEquals(
+    ).toStrictEqual("network-only");
+    expect(
       classifyRequest(
         { pathname: "/api/v1/lessons", method, mode: "cors" },
         precache,
       ),
-      "network-only",
-    );
+    ).toStrictEqual("network-only");
   }
 });
 
-Deno.test("page loads are navigations, whatever the path", () => {
-  assertEquals(get("/", "navigate"), "navigate");
-  assertEquals(
+test("page loads are navigations, whatever the path", () => {
+  expect(get("/", "navigate")).toStrictEqual("navigate");
+  expect(
     get("/learn/7a1f7700-0000-4000-8000-000000000001", "navigate"),
-    "navigate",
-  );
-  assertEquals(get("/shell", "navigate"), "navigate");
+  ).toStrictEqual("navigate");
+  expect(get("/shell", "navigate")).toStrictEqual("navigate");
 });
 
-Deno.test("precached shell assets are served from the versioned cache", () => {
-  assertEquals(get("/css/app.css"), "shell");
-  assertEquals(get("/js/app.js"), "shell");
-  assertEquals(get("/src/client/learning/flow.js"), "shell");
-  assertEquals(get("/icons/icon-192.png"), "shell");
-  assertEquals(get("/manifest.webmanifest"), "shell");
-  assertEquals(get("/shell"), "shell");
+test("precached shell assets are served from the versioned cache", () => {
+  expect(get("/css/app.css")).toStrictEqual("shell");
+  expect(get("/js/app.js")).toStrictEqual("shell");
+  expect(get("/src/client/learning/flow.js")).toStrictEqual("shell");
+  expect(get("/icons/icon-192.png")).toStrictEqual("shell");
+  expect(get("/manifest.webmanifest")).toStrictEqual("shell");
+  expect(get("/shell")).toStrictEqual("shell");
 });
 
-Deno.test("the worker scripts, discovery documents and unknown paths pass through untouched", () => {
-  assertEquals(get("/sw.js"), "pass-through");
-  assertEquals(get("/sw-routing.js"), "pass-through");
-  assertEquals(get("/openapi.json"), "pass-through");
-  assertEquals(get("/.well-known/learn-joshhale.json"), "pass-through");
-  assertEquals(get("/tools/lesson-validator.js"), "pass-through");
-  assertEquals(get("/css/missing.css"), "pass-through");
+test("the worker scripts, discovery documents and unknown paths pass through untouched", () => {
+  expect(get("/sw.js")).toStrictEqual("pass-through");
+  expect(get("/sw-routing.js")).toStrictEqual("pass-through");
+  expect(get("/openapi.json")).toStrictEqual("pass-through");
+  expect(get("/.well-known/learn-joshhale.json")).toStrictEqual("pass-through");
+  expect(get("/tools/lesson-validator.js")).toStrictEqual("pass-through");
+  expect(get("/css/missing.css")).toStrictEqual("pass-through");
 });
 
-Deno.test("the cache is named by the build hash and only stale shell caches are swept", () => {
-  assertEquals(cacheName("abc123"), "learn-shell-abc123");
+test("the cache is named by the build hash and only stale shell caches are swept", () => {
+  expect(cacheName("abc123")).toStrictEqual("learn-shell-abc123");
   assert(cacheName("abc123") !== cacheName("abc124"));
   const names = [
     "learn-shell-old1",
@@ -83,20 +83,22 @@ Deno.test("the cache is named by the build hash and only stale shell caches are 
     "learn-shell-old2",
     "other-app-cache",
   ];
-  assertEquals(staleCaches(names, "learn-shell-abc123"), [
+  expect(staleCaches(names, "learn-shell-abc123")).toStrictEqual([
     "learn-shell-old1",
     "learn-shell-old2",
   ]);
-  assertEquals(staleCaches(["learn-shell-abc123"], "learn-shell-abc123"), []);
+  expect(
+    staleCaches(["learn-shell-abc123"], "learn-shell-abc123"),
+  ).toStrictEqual([]);
 });
 
-Deno.test("an update may not interrupt an unanswered Question", () => {
+test("an update may not interrupt an unanswered Question", () => {
   const flow = initialFlow();
   assert(canInterrupt("shelf", null));
   assert(canInterrupt("overview", null));
   assert(canInterrupt("learn", flow));
   const question = { ...flow, screen: "question", feedback: null };
-  assertEquals(canInterrupt("learn", question), false);
+  expect(canInterrupt("learn", question)).toStrictEqual(false);
   assert(
     canInterrupt("learn", {
       ...question,
@@ -105,10 +107,9 @@ Deno.test("an update may not interrupt an unanswered Question", () => {
   );
   assert(canInterrupt("learn", { ...flow, screen: "corrective" }));
   assert(canInterrupt("learn", { ...flow, screen: "summary" }));
-  assertEquals(
+  expect(
     canInterrupt("drill", { screen: "question", feedback: null }),
-    false,
-  );
+  ).toStrictEqual(false);
   assert(
     canInterrupt("drill", {
       screen: "question",

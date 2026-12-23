@@ -6,13 +6,19 @@ import { API_REVISION, API_REVISION_HEADER } from "../shared/api/revision.js";
 import { field } from "../shared/json.js";
 import { DB } from "./storage/repository.js";
 
+/** The one shape of `fetch` the application calls. `typeof fetch` would also demand a runtime's extras.
+ * @typedef {(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>} Fetch */
+
 /**
  * Whether a response is the server's refusal of an outdated copy.
  * @param {Response} response
  */
 export async function isOutdated(response) {
   if (response.status !== 409) return false;
-  const body = await response.clone().json().catch(() => null);
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null);
   return field(body, "code") === "client.outdated";
 }
 
@@ -23,8 +29,8 @@ export async function isOutdated(response) {
  */
 export async function resetDevice() {
   await fetch("/api/v1/session", { method: "DELETE" }).catch(() => {});
-  const registrations = await navigator.serviceWorker?.getRegistrations()
-    .catch(() => []) ?? [];
+  const registrations =
+    (await navigator.serviceWorker?.getRegistrations().catch(() => [])) ?? [];
   for (const registration of registrations) await registration.unregister();
   if (globalThis.caches) {
     for (const name of await caches.keys()) await caches.delete(name);
@@ -32,8 +38,10 @@ export async function resetDevice() {
   // An open connection blocks the deletion; it completes once the reload below closes them.
   await new Promise((resolve) => {
     const request = indexedDB.deleteDatabase(DB);
-    request.onsuccess = request.onerror = request.onblocked = () =>
-      resolve(undefined);
+    request.onsuccess =
+      request.onerror =
+      request.onblocked =
+        () => resolve(undefined);
   });
   location.replace("/");
 }
@@ -43,7 +51,7 @@ export async function resetDevice() {
  * promise never settles: nothing after it should run against the old API.
  * @param {RequestInfo | URL} input
  * @param {RequestInit} [init]
- * @param {{ fetch?: typeof fetch, reset?: () => Promise<void> }} [dependencies]  Tests substitute these
+ * @param {{ fetch?: Fetch, reset?: () => Promise<void> }} [dependencies]  Tests substitute these
  * @returns {Promise<Response>}
  */
 export async function apiFetch(input, init = {}, dependencies = {}) {

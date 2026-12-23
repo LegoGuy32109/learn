@@ -84,13 +84,13 @@ read-only endpoint. Do not implement upload.
 
 ## Required commands
 
-Provide these Deno tasks:
+Provide these scripts:
 
 ```text
-deno task dev
-deno task check
-deno task test
-deno task e2e
+bun run dev
+bun run check
+bun run test
+bun run e2e
 ```
 
 `check` must type-check server TypeScript and browser JavaScript. Unit tests
@@ -110,7 +110,7 @@ Card and one Question/feedback state, and reach Learned.
 - Deleting projection records and replaying immutable events reconstructs the
   same state.
 - The demo lesson satisfies its structural invariants.
-- `deno task check`, `deno task test`, and `deno task e2e` pass.
+- `bun run check`, `bun run test`, and `bun run e2e` pass.
 - No deferred system is represented by empty scaffolding or speculative code.
 
 ## Deferred work

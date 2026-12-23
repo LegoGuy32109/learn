@@ -40,14 +40,14 @@ uses it, revokes it, and confirms the next request fails.
 
 ## Operations
 
-Ticket 11 implemented this workstream. The lifecycle is four Deno tasks over
+Ticket 11 implemented this workstream. The lifecycle is four scripts over
 `scripts/tokens.ts`. Each prints `--help`.
 
 ```bash
-deno task token:mint --name codex --scopes lessons:read,lessons:write --expires-in 90d
-deno task token:list [--all] [--json]
-deno task token:revoke --prefix <prefix>      # or --name <name>
-deno task token:rotate --prefix <prefix>      # or --name <name>
+bun run token:mint --name codex --scopes lessons:read,lessons:write --expires-in 90d
+bun run token:list [--all] [--json]
+bun run token:revoke --prefix <prefix>      # or --name <name>
+bun run token:rotate --prefix <prefix>      # or --name <name>
 ```
 
 - A token is `learn_pat_<prefix>_<secret>`. The secret is 32 random bytes in

@@ -31,7 +31,10 @@ export const FORBIDDEN: AuthResult = { ok: false, reason: "forbidden" };
 const TOKEN_SHAPE = /^learn_pat_[A-Za-z0-9_-]{10}_[A-Za-z0-9_-]{43}$/;
 
 export class TokenAuthenticator implements Authenticator {
-  constructor(private db: Client, private clock: () => number = Date.now) {}
+  constructor(
+    private db: Client,
+    private clock: () => number = Date.now,
+  ) {}
 
   async authenticate(
     request: Request,
@@ -43,8 +46,7 @@ export class TokenAuthenticator implements Authenticator {
     if (!TOKEN_SHAPE.test(token)) return UNAUTHENTICATED;
     const hash = await tokenHash(token);
     const result = await this.db.execute({
-      sql:
-        "SELECT id, account_id, token_prefix, scopes_json, expires_at FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL",
+      sql: "SELECT id, account_id, token_prefix, scopes_json, expires_at FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL",
       args: [hash],
     });
     if (!result.rows.length) return UNAUTHENTICATED;
@@ -57,7 +59,8 @@ export class TokenAuthenticator implements Authenticator {
     if (
       !Array.isArray(scopes) ||
       !scopes.every((scope): scope is string => typeof scope === "string")
-    ) return UNAUTHENTICATED;
+    )
+      return UNAUTHENTICATED;
     await this.db.execute({
       sql: "UPDATE api_tokens SET last_used_at = ? WHERE id = ?",
       args: [now, String(row.id)],

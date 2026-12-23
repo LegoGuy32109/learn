@@ -1,6 +1,6 @@
 // Progress storage: the idempotent union of one account's learning and navigation events, and the
 // progress stream that pins each Lesson to a revision and epoch. Values are domain-shaped; row shapes
-// stay inside this file. The Turso adapter is used by main.ts; the memory adapter backs the
+// stay inside this file. The Turso adapter is used by server.ts; the memory adapter backs the
 // database-free application that browser and server tests run against.
 //
 // No projection is stored here. The checkpoint and progress are rebuilt from the streams by the
@@ -151,8 +151,7 @@ export class TursoProgressRepository implements ProgressRepository {
     lessonId: string,
   ): Promise<ProgressStream | null> {
     const result = await this.db.execute({
-      sql:
-        "SELECT * FROM progress_streams WHERE account_id = ? AND lesson_id = ?",
+      sql: "SELECT * FROM progress_streams WHERE account_id = ? AND lesson_id = ?",
       args: [accountId, lessonId],
     });
     return result.rows.length
@@ -170,13 +169,13 @@ export class TursoProgressRepository implements ProgressRepository {
     const existing = await this.stream(accountId, scope.lessonId);
     const next = advanced(existing, scope, receivedAt);
     if (!next) return { ok: false, reason: "stale_epoch", stream: existing! };
-    const statements: Array<
-      { sql: string; args: Array<string | number | null> }
-    > = [];
+    const statements: Array<{
+      sql: string;
+      args: Array<string | number | null>;
+    }> = [];
     if (!existing) {
       statements.push({
-        sql:
-          "INSERT INTO progress_streams(account_id, lesson_id, lesson_revision_id, epoch, updated_at) VALUES (?, ?, ?, ?, ?)",
+        sql: "INSERT INTO progress_streams(account_id, lesson_id, lesson_revision_id, epoch, updated_at) VALUES (?, ?, ?, ?, ?)",
         args: [
           accountId,
           next.lessonId,
@@ -187,8 +186,7 @@ export class TursoProgressRepository implements ProgressRepository {
       });
     } else if (next !== existing) {
       statements.push({
-        sql:
-          "UPDATE progress_streams SET lesson_revision_id = ?, epoch = ?, updated_at = ? WHERE account_id = ? AND lesson_id = ? AND epoch < ?",
+        sql: "UPDATE progress_streams SET lesson_revision_id = ?, epoch = ?, updated_at = ? WHERE account_id = ? AND lesson_id = ? AND epoch < ?",
         args: [
           next.lessonRevisionId,
           next.epoch,
@@ -203,8 +201,7 @@ export class TursoProgressRepository implements ProgressRepository {
     const first = statements.length;
     for (const event of events) {
       statements.push({
-        sql:
-          `INSERT OR IGNORE INTO ${table}(id, account_id, lesson_revision_id, epoch, type, payload_json, occurred_at, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        sql: `INSERT OR IGNORE INTO ${table}(id, account_id, lesson_revision_id, epoch, type, payload_json, occurred_at, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           event.id,
           accountId,
@@ -251,7 +248,7 @@ export class TursoProgressRepository implements ProgressRepository {
       ],
     });
     const events = result.rows.map((row) =>
-      rowEvent(row as Record<string, unknown>)
+      rowEvent(row as Record<string, unknown>),
     );
     return { events: events.slice(0, limit), hasMore: events.length > limit };
   }
@@ -280,10 +277,7 @@ export class MemoryProgressRepository implements ProgressRepository {
   > = { learning: [], navigation: [] };
   private seq = 0;
 
-  stream(
-    accountId: string,
-    lessonId: string,
-  ): Promise<ProgressStream | null> {
+  stream(accountId: string, lessonId: string): Promise<ProgressStream | null> {
     return Promise.resolve(
       this.streams.get(`${accountId}/${lessonId}`) ?? null,
     );
@@ -302,9 +296,9 @@ export class MemoryProgressRepository implements ProgressRepository {
     this.streams.set(`${accountId}/${scope.lessonId}`, next);
     const table = this.tables[stream];
     const known = new Set(
-      table.filter((row) => this.inScope(row, accountId, scope)).map((row) =>
-        row.event.id
-      ),
+      table
+        .filter((row) => this.inScope(row, accountId, scope))
+        .map((row) => row.event.id),
     );
     let accepted = 0;
     for (const event of events) {
@@ -334,12 +328,12 @@ export class MemoryProgressRepository implements ProgressRepository {
     afterSeq: number,
     limit: number,
   ): Promise<{ events: StoredSyncEvent[]; hasMore: boolean }> {
-    const matching = this.tables[stream].filter((row) =>
-      this.inScope(row, accountId, scope) && row.seq > afterSeq
+    const matching = this.tables[stream].filter(
+      (row) => this.inScope(row, accountId, scope) && row.seq > afterSeq,
     );
-    const events = matching.slice(0, limit).map((
-      { accountId: _account, ...row },
-    ) => structuredClone(row));
+    const events = matching
+      .slice(0, limit)
+      .map(({ accountId: _account, ...row }) => structuredClone(row));
     return Promise.resolve({ events, hasMore: matching.length > limit });
   }
 
@@ -349,7 +343,8 @@ export class MemoryProgressRepository implements ProgressRepository {
     scope: Omit<StreamScope, "lessonId">,
   ): Promise<StoredSyncEvent[]> {
     return Promise.resolve(
-      this.tables[stream].filter((row) => this.inScope(row, accountId, scope))
+      this.tables[stream]
+        .filter((row) => this.inScope(row, accountId, scope))
         .map(({ accountId: _account, ...row }) => structuredClone(row)),
     );
   }
@@ -359,9 +354,11 @@ export class MemoryProgressRepository implements ProgressRepository {
     accountId: string,
     scope: Omit<StreamScope, "lessonId">,
   ): boolean {
-    return row.accountId === accountId &&
+    return (
+      row.accountId === accountId &&
       row.event.lessonRevisionId === scope.lessonRevisionId &&
-      row.event.epoch === scope.epoch;
+      row.event.epoch === scope.epoch
+    );
   }
 }
 

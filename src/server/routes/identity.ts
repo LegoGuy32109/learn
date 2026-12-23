@@ -50,7 +50,7 @@ function crossSite(request: Request): Response | null {
 
 function body(parsed: unknown): Record<string, unknown> {
   return parsed && typeof parsed === "object"
-    ? parsed as Record<string, unknown>
+    ? (parsed as Record<string, unknown>)
     : {};
 }
 
@@ -111,11 +111,8 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
 
     route("GET", `${INVITE_PATH_PREFIX}:token`, async (_request, params) => {
       const lookup = await passkeys.lookupInvite(params.token);
-      const status = lookup.state === "valid"
-        ? 200
-        : lookup.state === "unknown"
-        ? 404
-        : 410;
+      const status =
+        lookup.state === "valid" ? 200 : lookup.state === "unknown" ? 404 : 410;
       return new Response(invitePage(lookup, params.token), {
         status,
         headers: {

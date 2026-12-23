@@ -1,4 +1,4 @@
-// Generated from src/shared/authoring/resolver.js by deno task tools:generate.
+// Generated from src/shared/authoring/resolver.js by bun run tools:generate.
 // Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.
 // @ts-check
 // Pure lesson/v1 resolver. It runs unchanged in the browser, on the server and as the
@@ -91,8 +91,10 @@ function shaped(value, count, entry) {
   const record = object(value);
   if (!record) return false;
   const keys = Object.keys(record);
-  return keys.length === count &&
-    keys.every((key) => localId(key) && entry(record[key]));
+  return (
+    keys.length === count &&
+    keys.every((key) => localId(key) && entry(record[key]))
+  );
 }
 
 /**
@@ -100,13 +102,19 @@ function shaped(value, count, entry) {
  * @returns {value is string}
  */
 function localId(value) {
-  return typeof value === "string" && LOCAL_ID.test(value) &&
-    !RESERVED_NAMES.has(value);
+  return (
+    typeof value === "string" &&
+    LOCAL_ID.test(value) &&
+    !RESERVED_NAMES.has(value)
+  );
 }
 
 /** @param {string} paragraphs */
 function wordCount(paragraphs) {
-  return paragraphs.replace(/<[^>]+>/g, "").trim().split(/\s+/).length;
+  return paragraphs
+    .replace(/<[^>]+>/g, "")
+    .trim()
+    .split(/\s+/).length;
 }
 
 /**
@@ -119,8 +127,9 @@ function exceedsDepth(root, limit) {
   /** @type {Array<{ value: unknown, depth: number }>} */
   const stack = [{ value: root, depth: 1 }];
   while (stack.length) {
-    const { value, depth } =
-      /** @type {{ value: unknown, depth: number }} */ (stack.pop());
+    const { value, depth } = /** @type {{ value: unknown, depth: number }} */ (
+      stack.pop()
+    );
     if (value === null || typeof value !== "object") continue;
     if (depth > limit) return true;
     const children = Array.isArray(value) ? value : Object.values(value);
@@ -137,7 +146,9 @@ function sortValue(value) {
   const record = object(value);
   if (!record) return value;
   return Object.fromEntries(
-    Object.keys(record).sort().map((key) => [key, sortValue(record[key])]),
+    Object.keys(record)
+      .sort()
+      .map((key) => [key, sortValue(record[key])]),
   );
 }
 
@@ -147,17 +158,17 @@ async function sha256(input) {
     "SHA-256",
     new TextEncoder().encode(input),
   );
-  return Array.from(
-    new Uint8Array(digest),
-    (byte) => byte.toString(16).padStart(2, "0"),
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
   ).join("");
 }
 
 /** @param {string} path */
 function pathSegments(path) {
-  return path.split("/").slice(1).map((
-    segment,
-  ) => (/^\d+$/.test(segment) ? Number(segment) : segment));
+  return path
+    .split("/")
+    .slice(1)
+    .map((segment) => (/^\d+$/.test(segment) ? Number(segment) : segment));
 }
 
 /** @param {Diagnostic} a @param {Diagnostic} b */
@@ -192,8 +203,8 @@ class Report {
     this.diagnostics.push({ severity: "warning", code, path, message });
   }
   get failed() {
-    return this.diagnostics.some((diagnostic) =>
-      diagnostic.severity === "error"
+    return this.diagnostics.some(
+      (diagnostic) => diagnostic.severity === "error",
     );
   }
   sorted() {
@@ -248,9 +259,7 @@ function resolveConcept(report, raw, index, lesson) {
       "Concept statement must be a non-empty string when present.",
     );
   }
-  if (
-    !uuid(concept.poolId) || lesson.poolIds.has(concept.poolId)
-  ) {
+  if (!uuid(concept.poolId) || lesson.poolIds.has(concept.poolId)) {
     report.error(
       "pool.id",
       `${path}/poolId`,
@@ -295,21 +304,22 @@ function resolveConcept(report, raw, index, lesson) {
       options.set(option.id, text(option.text) ? option.text : "");
     }
   });
-  const lengths = [...options.values()].map((value) => value.length).filter((
-    length,
-  ) => length > 0);
+  const lengths = [...options.values()]
+    .map((value) => value.length)
+    .filter((length) => length > 0);
   const longestOption = lengths.length ? Math.max(...lengths) : 0;
   const shortestOption = lengths.length ? Math.min(...lengths) : 0;
   if (
-    options.size === OPTION_COUNT && shortestOption > 0 &&
+    options.size === OPTION_COUNT &&
+    shortestOption > 0 &&
     longestOption / shortestOption > OPTION_RATIO_MAX
   ) {
     report.error(
       "concept.options.ratio",
       `${path}/options`,
-      `Option length ratio ${
-        (longestOption / shortestOption).toFixed(2)
-      } exceeds ${OPTION_RATIO_MAX}; length must not signal the key.`,
+      `Option length ratio ${(longestOption / shortestOption).toFixed(
+        2,
+      )} exceeds ${OPTION_RATIO_MAX}; length must not signal the key.`,
     );
   }
 
@@ -456,9 +466,10 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
       "Question ID must be a unique UUIDv4.",
     );
   } else questionIds.add(question.id);
-  const concept = typeof question.conceptId === "string"
-    ? concepts.get(question.conceptId)
-    : undefined;
+  const concept =
+    typeof question.conceptId === "string"
+      ? concepts.get(question.conceptId)
+      : undefined;
   if (!concept) {
     report.error(
       "question.concept",
@@ -490,7 +501,8 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
     );
   }
   if (
-    question.reserved !== undefined && typeof question.reserved !== "boolean"
+    question.reserved !== undefined &&
+    typeof question.reserved !== "boolean"
   ) {
     report.error(
       "question.reserved",
@@ -545,8 +557,11 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
         `${path}/key`,
         "MCQ key must be one option ID from the Concept's shared option set.",
       );
-    } else {result.keyLongest = concept !== undefined &&
-        options.get(key)?.length === concept.longestOption;}
+    } else {
+      result.keyLongest =
+        concept !== undefined &&
+        options.get(key)?.length === concept.longestOption;
+    }
     for (const optionId of options.keys()) {
       if (!text(own(feedback, optionId))) {
         report.error(
@@ -608,7 +623,8 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
       );
     }
     if (
-      typeof question.answer !== "number" || !Number.isFinite(question.answer)
+      typeof question.answer !== "number" ||
+      !Number.isFinite(question.answer)
     ) {
       report.error(
         "numeric.answer",
@@ -630,7 +646,8 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
       );
     } else if (
       typeof question.tolerance !== "number" ||
-      !Number.isFinite(question.tolerance) || question.tolerance < 0
+      !Number.isFinite(question.tolerance) ||
+      question.tolerance < 0
     ) {
       report.error(
         "numeric.tolerance",
@@ -729,13 +746,15 @@ function normalizeQuestion(question) {
   // the normalized object, and so the stored JSON, does not move.
   if (question.type === "mcq") {
     const feedback = Object.fromEntries(
-      Object.keys(question.feedback).sort().map((
-        id,
-      ) => [id, String(question.feedback[id]).trim()]),
+      Object.keys(question.feedback)
+        .sort()
+        .map((id) => [id, String(question.feedback[id]).trim()]),
     );
     const authoredMap = question.map ?? {};
     const map = Object.fromEntries(
-      Object.keys(authoredMap).sort().map((id) => [id, authoredMap[id]]),
+      Object.keys(authoredMap)
+        .sort()
+        .map((id) => [id, authoredMap[id]]),
     );
     return { ...base, type: question.type, key: question.key, map, feedback };
   }
@@ -767,9 +786,8 @@ function normalizeSource(source) {
     type: source.type.trim(),
     title: source.title.trim(),
     locator: source.locator.trim(),
-    capturedText: typeof source.capturedText === "string"
-      ? source.capturedText
-      : null,
+    capturedText:
+      typeof source.capturedText === "string" ? source.capturedText : null,
   };
 }
 
@@ -927,7 +945,8 @@ export async function resolveLesson(input) {
       }
     }
     if (
-      record.capturedText !== undefined && record.capturedText !== null &&
+      record.capturedText !== undefined &&
+      record.capturedText !== null &&
       typeof record.capturedText !== "string"
     ) {
       report.error(
@@ -940,7 +959,8 @@ export async function resolveLesson(input) {
 
   const provenance = object(source.provenance);
   if (
-    !provenance || typeof provenance.status !== "string" ||
+    !provenance ||
+    typeof provenance.status !== "string" ||
     !["provided", "declined"].includes(provenance.status)
   ) {
     report.error(
@@ -969,20 +989,21 @@ export async function resolveLesson(input) {
   );
   const authoredProvenance = valid.provenance;
   /** @type {import("../lessons/types.d.ts").Provenance} */
-  const normalizedProvenance = authoredProvenance.status === "declined"
-    ? { status: "declined" }
-    : /** @type {import("../lessons/types.d.ts").Provenance} */ (
-      Object.fromEntries([
-        ["status", "provided"],
-        // PROVENANCE_FIELDS are the schema's provided-provenance fields; validation required each.
-        ...PROVENANCE_FIELDS.map((field) => [
-          field,
-          authoredProvenance[
-            /** @type {keyof typeof authoredProvenance} */ (field)
-          ].trim(),
-        ]),
-      ])
-    );
+  const normalizedProvenance =
+    authoredProvenance.status === "declined"
+      ? { status: "declined" }
+      : /** @type {import("../lessons/types.d.ts").Provenance} */ (
+          Object.fromEntries([
+            ["status", "provided"],
+            // PROVENANCE_FIELDS are the schema's provided-provenance fields; validation required each.
+            ...PROVENANCE_FIELDS.map((field) => [
+              field,
+              authoredProvenance[
+                /** @type {keyof typeof authoredProvenance} */ (field)
+              ].trim(),
+            ]),
+          ])
+        );
   /** @type {import("../lessons/types.d.ts").NormalizedLesson} */
   const normalizedLesson = {
     schemaVersion: 1,
@@ -991,17 +1012,17 @@ export async function resolveLesson(input) {
     concepts: concepts.map((concept) =>
       normalizeConcept(
         /** @type {import("../lessons/types.d.ts").ConceptInput} */ (concept),
-      )
+      ),
     ),
     questions: questions.map((question) =>
       normalizeQuestion(
         /** @type {import("../lessons/types.d.ts").QuestionInput} */ (question),
-      )
+      ),
     ),
     sources: sources.map((record) =>
       normalizeSource(
         /** @type {import("../lessons/types.d.ts").SourceInput} */ (record),
-      )
+      ),
     ),
     provenance: normalizedProvenance,
   };
@@ -1235,9 +1256,13 @@ export const lessonSchema = /** @type {const} */ ({
       type: "object",
       description: "One Question. The type selects the variant.",
       allOf: [{ $ref: "#/$defs/questionBase" }],
-      oneOf: [{ $ref: "#/$defs/mcq" }, { $ref: "#/$defs/numeric" }, {
-        $ref: "#/$defs/short",
-      }],
+      oneOf: [
+        { $ref: "#/$defs/mcq" },
+        { $ref: "#/$defs/numeric" },
+        {
+          $ref: "#/$defs/short",
+        },
+      ],
       unevaluatedProperties: false,
     },
     mcq: {

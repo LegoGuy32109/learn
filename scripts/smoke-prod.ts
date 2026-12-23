@@ -10,41 +10,42 @@
 // The owner token comes from the `.env.prod` file itself, never from the
 // process environment. `--env-file` does not override a variable the parent
 // process already set, so a caller that loaded `.env` (for example
-// `deno task deploy`) would otherwise hand this script the local owner token,
+// `bun run deploy`) would otherwise hand this script the local owner token,
 // which production rejects with 401. Ticket 16 has the evidence.
 //
 // Ticket 51: it also compares the repository's migration history with what learn-prod reports as
 // applied, and fails when they differ, so a deploy that somehow bypassed scripts/deploy.ts's own
 // pre-flight guard (or a migration merged after the deploy that ran) is still caught here.
 //
-// Usage: deno task smoke:prod
+// Usage: bun run smoke:prod
 // Environment: LEARN_BASE_URL (optional). File: .env.prod (LEARN_OWNER_TOKEN)
 
 import { field } from "../src/shared/json.js";
 import type { Lesson } from "../src/shared/lessons/types.d.ts";
-import { parse } from "@std/dotenv/parse";
+import { parseEnv } from "node:util";
 import { redactBearerTokens } from "../src/server/identity/redaction.ts";
 import { pendingProductionMigrations } from "./production-migrations.ts";
 
 const REVISION_HEADER = "x-learn-revision";
 const BODY_LIMIT = 2000;
 
-const base = (Deno.env.get("LEARN_BASE_URL") ??
-  "https://learn-joshhale.legoguy32109.deno.net").replace(/\/$/, "");
+const base = (
+  process.env.LEARN_BASE_URL ?? "https://learn.joshhale.me"
+).replace(/\/$/, "");
 if (!base.startsWith("https://")) {
   throw new Error(`LEARN_BASE_URL must use https, got ${base}`);
 }
 
 const envPath = new URL("../.env.prod", import.meta.url);
-const ownerToken = parse(await Deno.readTextFile(envPath)).LEARN_OWNER_TOKEN;
+const ownerToken = parseEnv(await Bun.file(envPath).text()).LEARN_OWNER_TOKEN;
 if (!ownerToken) {
   throw new Error(
-    "LEARN_OWNER_TOKEN is missing from .env.prod; run deno task db:owner:prod",
+    "LEARN_OWNER_TOKEN is missing from .env.prod; run bun run db:owner:prod",
   );
 }
 if (
-  Deno.env.get("LEARN_OWNER_TOKEN") &&
-  Deno.env.get("LEARN_OWNER_TOKEN") !== ownerToken
+  process.env.LEARN_OWNER_TOKEN &&
+  process.env.LEARN_OWNER_TOKEN !== ownerToken
 ) {
   console.log(
     "NOTE the environment carries a different LEARN_OWNER_TOKEN; the smoke uses the one in .env.prod",
@@ -53,9 +54,9 @@ if (
 
 // The bundled demo fixture; tests/shared/learning_test.ts holds it to the Lesson shape.
 const fixture = JSON.parse(
-  await Deno.readTextFile(
+  await Bun.file(
     new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url),
-  ),
+  ).text(),
 ) as Lesson;
 const failures: string[] = [];
 const revisions = new Set<string>();
@@ -67,11 +68,12 @@ function report(name: string, ok: boolean, detail: string): void {
 
 /** Everything the next person needs to see about a failed response, with any token removed. */
 function describe(response: Response, text: string): string {
-  const revision = response.headers.get(REVISION_HEADER) ??
-    "(no revision header)";
-  const body = text.length > BODY_LIMIT
-    ? `${text.slice(0, BODY_LIMIT)}… (${text.length} bytes)`
-    : text;
+  const revision =
+    response.headers.get(REVISION_HEADER) ?? "(no revision header)";
+  const body =
+    text.length > BODY_LIMIT
+      ? `${text.slice(0, BODY_LIMIT)}… (${text.length} bytes)`
+      : text;
   return redactBearerTokens(
     `\n  status ${response.status}\n  revision ${revision}\n  body ${body}`,
   );
@@ -185,7 +187,7 @@ await check("capabilities", "/api/v1/capabilities", {}, (response, text) => {
   if (hsts(response)) return hsts(response);
   const body = JSON.parse(text);
   return field(body, "apiVersion") === "v1" &&
-      field(field(body, "links"), "validator")
+    field(field(body, "links"), "validator")
     ? null
     : "capability document is incomplete";
 });
@@ -205,29 +207,41 @@ await check("validator", "/tools/lesson-validator.js", {}, (response, text) => {
   return text.length > 1000 ? null : "validator body is too short";
 });
 
-await check("resolve", "/api/v1/lesson-resolutions", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(fixture),
-}, (response, text) => {
-  if (status(200, response)) return status(200, response);
-  const body = JSON.parse(text);
-  return field(body, "valid") === true &&
+await check(
+  "resolve",
+  "/api/v1/lesson-resolutions",
+  {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(fixture),
+  },
+  (response, text) => {
+    if (status(200, response)) return status(200, response);
+    const body = JSON.parse(text);
+    return field(body, "valid") === true &&
       typeof field(body, "fingerprint") === "string"
-    ? null
-    : "demo fixture did not resolve as valid";
-});
+      ? null
+      : "demo fixture did not resolve as valid";
+  },
+);
 
-await check("list lessons", "/api/v1/lessons", {
-  headers: { authorization: `Bearer ${ownerToken}` },
-}, (response, text) => {
-  if (status(200, response)) return status(200, response);
-  const revisions = field(JSON.parse(text), "revisions");
-  if (!Array.isArray(revisions)) return "list has no revisions array";
-  return revisions.some((revision) => field(revision, "status") === "published")
-    ? null
-    : "no published demo revision is listed";
-});
+await check(
+  "list lessons",
+  "/api/v1/lessons",
+  {
+    headers: { authorization: `Bearer ${ownerToken}` },
+  },
+  (response, text) => {
+    if (status(200, response)) return status(200, response);
+    const revisions = field(JSON.parse(text), "revisions");
+    if (!Array.isArray(revisions)) return "list has no revisions array";
+    return revisions.some(
+      (revision) => field(revision, "status") === "published",
+    )
+      ? null
+      : "no published demo revision is listed";
+  },
+);
 
 const served = revisions.size
   ? [...revisions].join(", ")
@@ -236,6 +250,6 @@ if (failures.length) {
   console.error(
     `Smoke failed: ${failures.join(", ")} (served by revision ${served})`,
   );
-  Deno.exit(1);
+  process.exit(1);
 }
 console.log(`Smoke passed against ${base} (served by revision ${served})`);

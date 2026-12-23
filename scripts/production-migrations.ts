@@ -8,7 +8,7 @@
 // the parent process already set, so trusting the process environment here could silently check
 // whatever database a caller's own `.env` happened to load. This runs no migration; it only asks
 // what is pending.
-import { parse } from "@std/dotenv/parse";
+import { parseEnv } from "node:util";
 import { createClient } from "@tursodatabase/serverless/compat";
 import { pendingMigrations } from "../src/server/migrations.ts";
 
@@ -16,12 +16,12 @@ const envPath = new URL("../.env.prod", import.meta.url);
 
 /** The migration versions this checkout has that `learn-prod` has not applied, oldest first. */
 export async function pendingProductionMigrations(): Promise<string[]> {
-  const parsed = parse(await Deno.readTextFile(envPath));
+  const parsed = parseEnv(await Bun.file(envPath).text());
   const url = parsed.TURSO_DB_URL;
   const authToken = parsed.TURSO_DB_TOKEN;
   if (!url || !authToken) {
     throw new Error(
-      "TURSO_DB_URL and TURSO_DB_TOKEN are missing from .env.prod; run deno task db:provision:prod",
+      "TURSO_DB_URL and TURSO_DB_TOKEN are missing from .env.prod; run bun run db:provision:prod",
     );
   }
   const db = createClient({ url, authToken });

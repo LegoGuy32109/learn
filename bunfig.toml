@@ -1,0 +1,23 @@
+[fmt]
+# Code only. Documents, fixtures and the generated plugin and tools keep the bytes they were written with.
+ignorePatterns = [
+  "*.html",
+  "*.json",
+  "*.md",
+  "*.webmanifest",
+  "docs/",
+  "fixtures/",
+  "issues/",
+  "public/plugin/",
+  "public/tools/",
+]
+
+[lint]
+plugins = ["./lint/plugin.ts"]
+# Generated files are checked where they are generated.
+ignorePatterns = ["docs/", "issues/", "public/plugin/", "public/tools/"]
+
+[lint.rules]
+"learn/jsdoc-no-any" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"eqeqeq" = ["error", "always", { null = "ignore" }]

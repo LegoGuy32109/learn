@@ -1,3 +1,4 @@
+import { chmod } from "node:fs/promises";
 import { field, isRecord } from "../src/shared/json.js";
 // Creates the learn-prod Turso database once and writes its connection to the
 // ignored .env.prod file. The database uses the same engine setting as
@@ -5,20 +6,20 @@ import { field, isRecord } from "../src/shared/json.js";
 // so rerunning the script never rotates production credentials by accident.
 // Pass --rotate-token to mint a replacement token on purpose.
 //
-// Usage: deno task db:provision:prod [--rotate-token]
+// Usage: bun run db:provision:prod [--rotate-token]
 
-const apiKey = Deno.env.get("TURSO_API_KEY");
-const org = Deno.env.get("TURSO_ORG_SLUG");
+const apiKey = process.env.TURSO_API_KEY;
+const org = process.env.TURSO_ORG_SLUG;
 if (!apiKey || !org) {
   throw new Error("TURSO_API_KEY and TURSO_ORG_SLUG must be set");
 }
 
 const name = "learn-prod";
 const envPath = ".env.prod";
-const rotate = Deno.args.includes("--rotate-token");
-const api = `https://api.turso.tech/v1/organizations/${
-  encodeURIComponent(org)
-}`;
+const rotate = process.argv.slice(2).includes("--rotate-token");
+const api = `https://api.turso.tech/v1/organizations/${encodeURIComponent(
+  org,
+)}`;
 const headers = {
   Authorization: `Bearer ${apiKey}`,
   "Content-Type": "application/json",
@@ -54,13 +55,14 @@ async function json(response: Response): Promise<TursoBody> {
   return (isRecord(body) ? body : {}) as TursoBody;
 }
 
-async function ensureDatabase(): Promise<
-  { database: DatabaseInfo; created: boolean }
-> {
+async function ensureDatabase(): Promise<{
+  database: DatabaseInfo;
+  created: boolean;
+}> {
   const listed =
     (await json(await fetch(`${api}/databases`, { headers }))).databases ?? [];
-  const existing = listed.find((database: DatabaseInfo) =>
-    (database.Name ?? database.name) === name
+  const existing = listed.find(
+    (database: DatabaseInfo) => (database.Name ?? database.name) === name,
   );
   if (existing) return { database: existing, created: false };
   const created = await json(
@@ -76,9 +78,9 @@ async function ensureDatabase(): Promise<
 async function mintToken(): Promise<string> {
   const result = await json(
     await fetch(
-      `${api}/databases/${
-        encodeURIComponent(name)
-      }/auth/tokens?expiration=never&authorization=full-access`,
+      `${api}/databases/${encodeURIComponent(
+        name,
+      )}/auth/tokens?expiration=never&authorization=full-access`,
       { method: "POST", headers },
     ),
   );
@@ -87,7 +89,9 @@ async function mintToken(): Promise<string> {
 }
 
 async function readEnv(path: string): Promise<Map<string, string>> {
-  const text = await Deno.readTextFile(path).catch(() => "");
+  const text = await Bun.file(path)
+    .text()
+    .catch(() => "");
   const values = new Map<string, string>();
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
@@ -100,16 +104,21 @@ async function updateEnv(
   path: string,
   values: Record<string, string>,
 ): Promise<void> {
-  const current = await Deno.readTextFile(path).catch(() => "");
-  const retained = current.split(/\r?\n/).filter((line) => {
-    const key = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=/)?.[1];
-    return !key || !(key in values);
-  }).filter(Boolean);
+  const current = await Bun.file(path)
+    .text()
+    .catch(() => "");
+  const retained = current
+    .split(/\r?\n/)
+    .filter((line) => {
+      const key = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=/)?.[1];
+      return !key || !(key in values);
+    })
+    .filter(Boolean);
   for (const [key, value] of Object.entries(values)) {
     retained.push(`${key}=${value}`);
   }
-  await Deno.writeTextFile(path, `${retained.join("\n")}\n`, { mode: 0o600 });
-  await Deno.chmod(path, 0o600);
+  await Bun.write(path, `${retained.join("\n")}\n`, { mode: 0o600 });
+  await chmod(path, 0o600);
 }
 
 const { database, created } = await ensureDatabase();

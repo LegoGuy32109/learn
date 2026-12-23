@@ -1,85 +1,55 @@
-import { assert, assertEquals } from "@std/assert";
+// The deployment and script configuration in vercel.json and package.json, held to account.
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { parseJson } from "../support/json.ts";
 
-/** The parts of deno.json these tests hold to account. */
-interface DenoConfig {
-  deploy: {
-    org: string;
-    app: string;
-    runtime: { type: string; entrypoint: string };
-    exclude: string[];
-  };
-  tasks: Record<string, string>;
-  /** Must stay absent: a top-level exclude would drop files from every tool, not only the upload. */
-  exclude?: unknown;
-}
+const read = async <T>(path: string): Promise<T> =>
+  parseJson<T>(
+    await Bun.file(new URL(`../../${path}`, import.meta.url)).text(),
+  );
 
-const config = parseJson<DenoConfig>(
-  await Deno.readTextFile(new URL("../../deno.json", import.meta.url)),
+const { scripts } = await read<{ scripts: Record<string, string> }>(
+  "package.json",
 );
 
-Deno.test("deploy configuration excludes every env file from the upload", () => {
-  const exclude: string[] = config.deploy.exclude;
-  assert(exclude.includes(".env"));
-  assert(exclude.includes(".env.*"));
+test("the upload leaves every env file on this machine", async () => {
+  const ignored = await Bun.file(
+    new URL("../../.vercelignore", import.meta.url),
+  ).text();
+  expect(ignored.split("\n")).toContain(".env*");
 });
 
-Deno.test("deploy configuration targets the production app and entrypoint", () => {
-  assertEquals(config.deploy.org, "legoguy32109");
-  assertEquals(config.deploy.app, "learn-joshhale");
-  assertEquals(config.deploy.runtime, {
-    type: "dynamic",
-    entrypoint: "./main.ts",
-  });
-});
-
-Deno.test("production tasks load only the production env file", () => {
-  const tasks: Record<string, string> = config.tasks;
-  for (
-    const name of [
-      "db:migrate:prod",
-      "db:owner:prod",
-      "db:seed:prod",
-      "smoke:prod",
-    ]
-  ) {
+test("production scripts load only the production env file", () => {
+  for (const name of [
+    "db:migrate:prod",
+    "db:owner:prod",
+    "db:seed:prod",
+    "smoke:prod",
+    "invite:mint:prod",
+  ]) {
     assert(
-      tasks[name].includes("--env-file=.env.prod"),
+      scripts[name].startsWith("bun --env-file=.env.prod "),
       `${name} must load .env.prod`,
     );
-    assert(
-      !tasks[name].includes("--env-file=.env "),
-      `${name} must not load .env`,
-    );
   }
-  assert(tasks.deploy.includes("scripts/deploy.ts"));
 });
 
-// Ticket 25: a top-level `exclude` in deno.json also removes the named files from the
-// deploy upload, which is how production lost /sw.js. The worker stays out of the
-// dom-lib check by not being listed in it, and is checked on its own under deno.worker.json.
-Deno.test("deno.json has no top-level exclude, so the upload carries every source file", () => {
-  assertEquals(config.exclude, undefined);
+// Bun loads .env by itself unless a flag says otherwise, so a script without one could quietly
+// read the local database and the local owner token.
+test("every script that runs Bun says which env file it reads", () => {
+  for (const [name, command] of Object.entries(scripts)) {
+    for (const part of command.split(" && ")) {
+      if (!/(^| )bun /.test(part) || /bun (run|fmt|lint)\b/.test(part))
+        continue;
+      expect(part, name).toMatch(/bun (test )?(--env-file=\S+|--no-env-file) /);
+    }
+  }
 });
 
-Deno.test("the check task type-checks the worker only under the webworker config", () => {
-  const [domPass, workerPass] = (config.tasks.check as string).split(" && ");
-  assert(
-    !domPass.includes("src/client/pwa/sw.js"),
-    "the dom-lib pass must not name the worker",
-  );
-  assert(
-    !domPass.includes("src/client/**"),
-    "a client-wide glob would pull the worker into the dom-lib pass",
-  );
-  assertEquals(
-    workerPass,
-    "deno check --config deno.worker.json src/client/pwa/sw.js",
-  );
-  for (const file of ["register.js", "sw-routing.js", "update-policy.js"]) {
-    assert(
-      domPass.includes(`src/client/pwa/${file}`),
-      `${file} must stay in the dom-lib pass`,
-    );
-  }
+test("the worker is type-checked only under the webworker config", async () => {
+  const dom = await read<{ exclude: string[] }>("tsconfig.json");
+  const worker = await read<{ files: string[] }>("tsconfig.worker.json");
+  expect(dom.exclude).toStrictEqual(["src/client/pwa/sw.js"]);
+  expect(worker.files).toContain("src/client/pwa/sw.js");
+  expect(scripts.check).toContain("tsconfig.worker.json");
 });

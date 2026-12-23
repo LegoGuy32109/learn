@@ -2,7 +2,7 @@
    never wipes it, and small enough to sit in the shell's top padding on a phone. */
 .syncstatus {
   position: fixed;
-  top: calc(2px + env(safe-area-inset-top,0px));
+  top: calc(2px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 9;
@@ -11,7 +11,7 @@
   font-family: var(--a-mono);
   font-size: 10px;
   line-height: 14px;
-  letter-spacing: .04em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--a-ink-3);
   background: var(--a-bg);

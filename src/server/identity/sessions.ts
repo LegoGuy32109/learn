@@ -66,7 +66,10 @@ function cookieValue(request: Request, name: string): string | null {
 export class HmacSessionCookies implements SessionCookies {
   private key: Promise<CryptoKey>;
 
-  constructor(keyBytes: Uint8Array, private clock: () => number = Date.now) {
+  constructor(
+    keyBytes: Uint8Array,
+    private clock: () => number = Date.now,
+  ) {
     const root = crypto.subtle.importKey(
       "raw",
       keyBytes.buffer as ArrayBuffer,
@@ -86,7 +89,7 @@ export class HmacSessionCookies implements SessionCookies {
         { name: "HMAC", hash: "SHA-256", length: 256 },
         false,
         ["sign", "verify"],
-      )
+      ),
     );
   }
 
@@ -115,12 +118,15 @@ export class HmacSessionCookies implements SessionCookies {
       !isRecord(parsed) ||
       typeof parsed.accountId !== "string" ||
       typeof parsed.displayName !== "string"
-    ) return null;
+    )
+      return null;
     const expiresAt = parsed.expiresAt;
     if (
-      typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) ||
+      typeof expiresAt !== "number" ||
+      !Number.isSafeInteger(expiresAt) ||
       expiresAt <= this.clock()
-    ) return null;
+    )
+      return null;
     return {
       accountId: parsed.accountId,
       displayName: parsed.displayName,
@@ -146,9 +152,10 @@ export class HmacSessionCookies implements SessionCookies {
       new TextEncoder().encode(payload),
     );
     const value = `v1.${payload}.${base64Url(new Uint8Array(signature))}`;
-    return `${SESSION_COOKIE}=${value}; ${
-      attributes(request, Math.floor(SESSION_TTL_MS / 1000))
-    }`;
+    return `${SESSION_COOKIE}=${value}; ${attributes(
+      request,
+      Math.floor(SESSION_TTL_MS / 1000),
+    )}`;
   }
 
   clear(request: Request): string {

@@ -6,11 +6,12 @@ const invite =
   /** @type {typeof globalThis & import("./globals.d.ts").PageGlobals} */ (
     globalThis
   ).__INVITE__;
-const button = /** @type {HTMLButtonElement} */ (document.querySelector(
-  "#register-passkey",
-));
-const status =
-  /** @type {HTMLElement} */ (document.querySelector("#invite-status"));
+const button = /** @type {HTMLButtonElement} */ (
+  document.querySelector("#register-passkey")
+);
+const status = /** @type {HTMLElement} */ (
+  document.querySelector("#invite-status")
+);
 
 button.addEventListener("click", async () => {
   if (!invite) {
@@ -25,7 +26,6 @@ button.addEventListener("click", async () => {
     button.disabled = false;
     return;
   }
-  status.textContent =
-    `Signed in as ${outcome.displayName}. Opening your shelf…`;
+  status.textContent = `Signed in as ${outcome.displayName}. Opening your shelf…`;
   location.replace("/");
 });

@@ -6,8 +6,8 @@ export type { Client };
 export type Row = Awaited<ReturnType<Client["execute"]>>["rows"][number];
 
 export function createDb(): Client {
-  const url = Deno.env.get("TURSO_DB_URL");
-  const authToken = Deno.env.get("TURSO_DB_TOKEN");
+  const url = process.env.TURSO_DB_URL;
+  const authToken = process.env.TURSO_DB_TOKEN;
   if (!url || !authToken) {
     throw new Error("TURSO_DB_URL and TURSO_DB_TOKEN must be set");
   }

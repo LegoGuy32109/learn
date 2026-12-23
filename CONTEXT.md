@@ -42,9 +42,8 @@ scoped personal tokens, immutable Lesson Revisions, structured sources, a pure
 JSON resolver, draft APIs, API discovery, and a downloadable validator.
 
 `learn-local` and `learn-prod` are provisioned; there is no development database. The application is
-deployed on Deno Deploy at `https://learn-joshhale.legoguy32109.deno.net`, and
-`learn.joshhale.me` is attached by Josh. See `docs/turso-databases.md`,
-`docs/deno-deploy.md` and `docs/api-v1.md` before changing this layer.
+built for Vercel on the Bun runtime, at `https://learn.joshhale.me`. See `docs/turso-databases.md`,
+`docs/vercel.md` and `docs/api-v1.md` before changing this layer.
 
 The next coordinated stage is defined in `docs/implementation/README.md`. It
 hardens the authoring contract and adds progress synchronization and token
