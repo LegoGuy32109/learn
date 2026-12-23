@@ -33,6 +33,7 @@
     "db:migrate:prod": "bun --env-file=.env.prod scripts/migrate.ts",
     "db:owner:prod": "bun --env-file=.env.prod scripts/bootstrap-owner.ts --env-path=.env.prod",
     "db:seed:prod": "bun --env-file=.env.prod scripts/seed-demo.ts",
+    "vercel:output": "bun --no-env-file scripts/vercel-output.ts",
     "deploy": "bun --no-env-file scripts/deploy.ts",
     "smoke:prod": "bun --env-file=.env.prod scripts/smoke-prod.ts",
     "invite:mint": "bun --env-file=.env scripts/invite.ts",
