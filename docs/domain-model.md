@@ -89,6 +89,10 @@ one more entry there.
   from the Deleted tab. Archived is different: an archived lesson can still be
   opened and studied, and the learner put it away, not an agent.
 
+- **Comment**: Up to 1,000 characters the learner leaves for an agent, with a
+  description of where it was made. It belongs to the account and not to a Card,
+  a lesson or any other record, so any part of the application can take one.
+
 The design is in `docs/agent-api.md`; it is not built.
 
 ## Learning evidence

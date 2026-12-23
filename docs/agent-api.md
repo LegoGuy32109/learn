@@ -35,8 +35,9 @@ A labeled call can read:
 
 - every lesson with its full content, archived lessons included;
 - the tags;
-- the progress on each lesson; and
-- the synchronized answers, including short answers as they were typed.
+- the progress on each lesson;
+- the synchronized answers, including short answers as they were typed; and
+- the learner's comments.
 
 This lets an agent build the next lesson on what was missed. The cost is
 accepted: anyone who has the label can read the same, including lessons made
@@ -211,3 +212,54 @@ Two rules follow:
 
 - The label never goes in a URL, because URLs are logged.
 - The change log in the database is the only lasting record of who changed what.
+
+### The learner leaves comments for agents
+
+The learner highlights text in a Card and leaves a comment about it. An agent
+reads the comments from a stretch of time and acts on them.
+
+In the application:
+
+1. Highlighting text in a Card shows a small tooltip with two buttons: a speech
+   bubble and copy.
+2. Copy puts the highlighted text on the clipboard.
+3. The speech bubble opens a text field with the placeholder **Leave comment for
+   your agent**. It takes up to 1,000 characters.
+4. Save adds one row to the new `comments` table.
+
+The tooltip must not cover the phone's own selection menu. A guest gets copy
+only, because a comment needs an account.
+
+A comment is not linked to a Card. It carries a description of where it was
+made, so another part of the application can use the same table without a
+migration:
+
+| Column | Holds |
+| --- | --- |
+| `id`, `account_id` | A UUIDv4 made in the browser, and the account |
+| `body` | The comment, 1 to 1,000 characters |
+| `surface` | The part of the application, such as `lesson.card` |
+| `path` | The page, such as `/learn/<lessonId>` |
+| `place` | The same in words, such as "How Tokio schedules tasks, Card 2 of 3" |
+| `quote` | The highlighted text, at most 500 characters, or null |
+| `context_json` | The IDs that surface knows: for a Card, the lesson, revision, Concept and Card |
+| `written_at`, `received_at` | When the learner saved it, and when the server got it |
+
+`context_json` has no foreign keys. A comment stays readable after its lesson is
+updated or deleted, because `place` and `quote` say what it was about.
+
+An agent asks for a stretch of time:
+
+```text
+GET /api/v1/comments?since=2026-12-22T00:00:00Z&until=2026-12-23T00:00:00Z
+```
+
+- `until` is optional. Without `since` the server returns the last seven days.
+  `surface` narrows the list.
+- The times compare with `received_at`. A comment written offline arrives later,
+  and an agent that asks for everything since its last visit must still see it.
+- Only the signed-in learner writes a comment. A labeled call that tries gets
+  `403`. An agent can therefore trust that a comment is from the learner, which
+  it cannot do for the text of a lesson.
+- Comments are saved on the device first and sent when there is a connection,
+  like progress.
