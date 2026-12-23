@@ -87,11 +87,11 @@ one more entry there.
 - **Deleted**: A date on a lesson that takes it off the shelf and closes its
   learning URL. Its revisions and progress stay, and the learner can restore it
   from the Deleted tab. Archived is different: an archived lesson can still be
-  opened and studied, and the learner put it away, not an agent.
-
+  opened and studied.
 - **Comment**: Up to 1,000 characters the learner leaves for an agent, with a
   description of where it was made. It belongs to the account and not to a Card,
-  a lesson or any other record, so any part of the application can take one.
+  a lesson or any other record, so any part of the application can take one. The
+  learner can edit it, and deleting it is permanent. Agents only read it.
 
 The design is in `docs/agent-api.md`; it is not built.
 

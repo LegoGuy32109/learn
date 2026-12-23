@@ -51,3 +51,6 @@ operations. The site installs as a PWA: a web app manifest and a service worker 
 precaches the versioned shell, so an opened lesson reopens offline from
 IndexedDB. Library Listings, publication, verification, FSRS scheduling,
 activity tracking, and passkey account creation remain later work.
+
+An API for agents that have no key is designed in `docs/agent-api.md` and not
+built.
