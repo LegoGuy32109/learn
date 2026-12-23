@@ -433,6 +433,31 @@ export interface SettleRequest {
   after?: string;
 }
 
+/** One Question the learner did not get right, in the words they saw. */
+export interface MissReply {
+  /** The answer, which a note can name as evidence. */
+  answerId: string;
+  lessonId: string;
+  /** The titles of the lesson and the Concept. */
+  lesson: string;
+  concept: string;
+  questionId: string;
+  stem: string;
+  /** What the learner chose or typed, or null for "I don't know". */
+  answered: string | null;
+  right: string;
+  /** The misconception that leads to the option they chose, when the lesson names one. */
+  belief: string | null;
+  answeredAt: string;
+  /** Whether they answered a Question of the same Concept right after this. */
+  laterCorrect: boolean;
+}
+
+/** `GET /api/v1/misses`: the last one first, at most 50. */
+export interface MissesReply {
+  misses: MissReply[];
+}
+
 /** `POST /api/v1/memory` and `PUT /api/v1/memory/{note_id}`: one fact about the learner. */
 export interface NoteRequest {
   kind: "goal" | "preference" | "known" | "misconception" | "request";

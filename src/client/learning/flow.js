@@ -6,6 +6,7 @@
 // Flow controller: pure transitions over the learner's position in one Lesson Revision.
 // Randomness (seeds, attempt IDs) is passed in so every function is deterministic and testable.
 import { shuffled } from "../../shared/learning/shuffle.js";
+import { beliefBehind, rightInWords } from "../../shared/learning/answer.js";
 import { evaluateAnswer } from "../../shared/learning/evaluate.js";
 import {
   advanceCheck,
@@ -309,18 +310,6 @@ export function continueFromCard(
 }
 
 /**
- * The Concept that owns a Question.
- * @param {Lesson} lesson
- * @param {Question} question
- */
-function conceptOf(lesson, question) {
-  return found(
-    lesson.concepts.find((concept) => concept.id === question.conceptId),
-    `Concept ${question.conceptId}`,
-  );
-}
-
-/**
  * Feedback for one submitted answer, following the plugin's pedagogy: every option has its own
  * feedback, a chosen distractor names the belief behind it, and every wrong or unknown answer
  * points at the Card that corrects it.
@@ -332,14 +321,9 @@ function conceptOf(lesson, question) {
  * @returns {Feedback}
  */
 export function buildFeedback(lesson, question, answer, idk, correct) {
-  const concept = conceptOf(lesson, question);
   if (question.type !== "mcq") {
     const text = idk
-      ? `The answer is ${plainAsMarkup(
-          question.type === "numeric" && question.unit
-            ? `${question.answer} ${question.unit}`
-            : String(question.answer),
-        )}. ${question.feedback}`
+      ? `The answer is ${plainAsMarkup(rightInWords(lesson, question))}. ${question.feedback}`
       : question.feedback;
     return {
       correct,
@@ -349,13 +333,11 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
       cardId: correct ? null : question.correctingCardId,
     };
   }
-  const keyText =
-    concept.options.find((option) => option.id === question.key)?.text ?? "";
   if (idk) {
     return {
       correct: false,
       idk: true,
-      text: `The answer is: ${plainAsMarkup(keyText)} ${question.feedback[question.key]}`,
+      text: `The answer is: ${plainAsMarkup(rightInWords(lesson, question))} ${question.feedback[question.key]}`,
       belief: null,
       cardId: question.correctingCardId,
     };
@@ -368,12 +350,7 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
   if (correct) {
     return { correct: true, idk: false, text, belief: null, cardId: null };
   }
-  const misconceptionId = Object.hasOwn(question.map, chosen)
-    ? question.map[chosen]
-    : null;
-  const misconception = concept.misconceptions.find(
-    (candidate) => candidate.id === misconceptionId,
-  );
+  const misconception = beliefBehind(lesson, question, chosen);
   return {
     correct: false,
     idk: false,

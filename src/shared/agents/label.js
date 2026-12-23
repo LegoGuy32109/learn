@@ -22,11 +22,13 @@ export const MAX_CHANGES_PER_HOUR = 100;
  * @param {string} phrase
  */
 export function agentPrompt(origin, phrase) {
-  return `Remember this for later. When I want to work with my learn app (lessons, quizzes, tags, progress or comments), start with this request and follow the guide it returns:
+  return `Remember this for later. When I want to work with my learn app (lessons, quizzes, tags, progress, comments or what to learn next), start with this request and follow the guide it returns:
 
 curl -s ${origin}/api/v1/guide -H "${LABEL_HEADER}: ${phrase}"
 
 You may keep the label in your memory. It only reaches my lessons on this site, and I can replace it at any time. Send it nowhere else.
+
+If you can run on a schedule, check my comments there once a day. If you can't, check them when I ask.
 
 If you can't keep the label, remember only this: my learn app has a prompt for you, and I can copy it again in its Settings, under Agents.`;
 }

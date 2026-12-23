@@ -97,7 +97,7 @@ test("the learner reads, edits and deletes what agents noted", async () => {
     ).toBeFocused();
     await press(/^Delete: I know/);
     await expect(page.locator(".ask")).toContainText("earlier wordings");
-    await press("Delete");
+    await page.locator('[data-action="erase"]').click();
     await expect(said).toHaveText("Note deleted.");
     await expect(row(ages.id)).toHaveCount(0);
 

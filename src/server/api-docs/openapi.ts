@@ -1407,6 +1407,48 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           },
         },
       },
+      "/api/v1/misses": {
+        get: {
+          tags: ["memory"],
+          operationId: "listMisses",
+          summary: "The learner's wrong answers, in words",
+          description:
+            "The last one first, at most 50, without those in deleted lessons.",
+          parameters: [
+            {
+              name: "since",
+              in: "query",
+              required: false,
+              description:
+                "ISO 8601, or milliseconds. Without it, the last 30 days.",
+              schema: { type: "string" },
+              example: "2026-12-22T00:00:00Z",
+            },
+          ],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
+          responses: {
+            200: jsonResponse(
+              "The wrong answers.",
+              "#/components/schemas/Misses",
+              "misses",
+            ),
+            401: problems[401],
+            403: problems[403],
+            422: problemResponse(
+              "The time cannot be read.",
+              problem(
+                422,
+                "Invalid time",
+                "Send since as a time, such as 2026-12-22T00:00:00Z.",
+              ),
+            ),
+          },
+        },
+      },
       "/api/v1/memory": {
         get: {
           tags: ["memory"],
@@ -2779,6 +2821,26 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             cursor: null,
           },
         },
+        misses: {
+          summary: "One wrong answer",
+          value: {
+            misses: [
+              {
+                answerId: "5b0e9d47-1c6a-4f82-93d5-7a2c8e4f6b10",
+                lessonId: exampleLessonId,
+                lesson: exampleLesson.title,
+                concept: exampleConcept.title,
+                questionId: exampleLesson.questions[0].id,
+                stem: exampleLesson.questions[0].stem,
+                answered: null,
+                right: exampleConcept.options[0].text,
+                belief: null,
+                answeredAt: "2025-09-21T01:00:00.000Z",
+                laterCorrect: true,
+              },
+            ],
+          },
+        },
         noteRequest: {
           summary: "Something a comment showed",
           value: {
@@ -3242,6 +3304,59 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               description: "The learner's name for the label it used.",
             },
             createdAt: { type: "integer" },
+          },
+        },
+        Misses: {
+          type: "object",
+          required: ["misses"],
+          additionalProperties: false,
+          properties: {
+            misses: {
+              type: "array",
+              items: {
+                type: "object",
+                required: [
+                  "answerId",
+                  "lessonId",
+                  "lesson",
+                  "concept",
+                  "questionId",
+                  "stem",
+                  "answered",
+                  "right",
+                  "belief",
+                  "answeredAt",
+                  "laterCorrect",
+                ],
+                properties: {
+                  answerId: {
+                    type: "string",
+                    description: "A note can name it as evidence.",
+                  },
+                  lessonId: { type: "string", format: "uuid" },
+                  lesson: { type: "string" },
+                  concept: { type: "string" },
+                  questionId: { type: "string", format: "uuid" },
+                  stem: { type: "string" },
+                  answered: {
+                    type: ["string", "null"],
+                    description: "Null for I don't know.",
+                  },
+                  right: { type: "string" },
+                  belief: {
+                    type: ["string", "null"],
+                    description:
+                      "The misconception that leads to the option they chose.",
+                  },
+                  answeredAt: { type: "string", format: "date-time" },
+                  laterCorrect: {
+                    type: "boolean",
+                    description:
+                      "Whether they answered a Question of the same Concept right after this.",
+                  },
+                },
+              },
+            },
           },
         },
         Notes: {
