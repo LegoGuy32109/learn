@@ -26,8 +26,10 @@ follows the quiz plugin copied at `docs/reference/quiz-plugin-0.2.0/`.
 - A Card teaches one idea.
 - A Concept always contains at least two Cards. Checks and retention operate on
   Concepts.
-- Progress is pinned to an immutable Lesson Revision.
-- Earned progress never moves backward.
+- Every event names the immutable Lesson Revision it happened on. Progress is
+  what the events of all revisions mean for the one the learner is on.
+- Earned progress never moves backward, except that a correction to an answered
+  Question brings its Concept back.
 - Learning evidence and navigation position are replayable data, not UI-only
   state.
 - Offline learning is a requirement. IndexedDB holds lesson content and
