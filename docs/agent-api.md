@@ -137,3 +137,22 @@ Everything in the first column can be undone.
 
 Adding a lesson to the shelf is not **Publish to Library**, which stays a human
 action. Say "add" for the first and keep "publish" for the second.
+
+### The label works beside tokens, on the same routes
+
+There is one API. The `/api/v1` lesson routes accept the browser session, a
+personal token or the label, tried in that order. The label resolves to the
+account in the server's settings.
+
+- The label lives in the server setting `LEARN_AGENT_LABEL`. Without that setting
+  the label is off, so removing it stops every labeled call at the next deploy,
+  and tokens go on working. That is the switch for abuse.
+- Changing the setting to another word is the smaller step. Each agent's memory
+  note then needs the new word.
+- What a token may do does not change. A token with `lessons:write` still
+  uploads progress; the label never does.
+- Sign-in invites still need a token with `account:owner`.
+
+A new requirement on an existing route, such as naming the revision an update was
+made from, holds for labeled calls only. For a token it is optional, because
+`/api/v1` never refuses a request it accepted before.
