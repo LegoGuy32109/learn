@@ -112,7 +112,7 @@ demo fixture `fixtures/lessons/browser-http-cache.json`; the rules are:
   entries. The statement is written as the belief itself. The Card must be in
   the same Concept. Every misconception must be used by some MCQ distractor.
 - A Card `body` is an array of paragraph strings. Cards are 80 to 200 words
-  after tags are stripped, and should have at least two paragraphs. The heading,
+  after tags are stripped, with the sentences on their Slides, and should have at least two paragraphs. The heading,
   the paragraphs and a Question's `feedback` may hold the markup below.
 - Questions stay at the top level with `conceptId` and `poolId`. Every
   Question carries `reserved` (default `false`) and `correctingCardId` in its
@@ -144,7 +144,7 @@ Color never carries the meaning alone: the text must read the same without it.
 - Tags are spelled exactly as in the table: lower case, double quotes, one space.
   Close each one, the last opened first.
 - There is no script, link, image, `style` or `class`. A link belongs in
-  `sources`.
+  `sources`, and a picture in [Slides](#slides).
 - Write `&lt;` for a literal `<` in front of a letter, as in `Vec&lt;T&gt;`. A `<`
   before a space or a digit needs nothing.
 - The resolver refuses anything else with `card.heading.markup`,
@@ -158,6 +158,82 @@ Color never carries the meaning alone: the text must read the same without it.
 
 Every other text in the document, such as a title, a stem or an option, is plain
 text and shows as typed.
+
+### Slides
+
+A Card can show pictures between its paragraphs: one, or several that the learner
+goes through with arrows, dots or a swipe. Nothing moves. Each slide is a still
+picture in the same place, so what changed is easy to see. The pictures are in the
+optional list `media` at the top of the document:
+
+```json
+"media": [
+  {
+    "at": { "card": "CARD_ID", "after": 1 },
+    "slides": {
+      "box": [320, 120],
+      "svg": "<path d=\"M20 80H300\" stroke=\"line\" stroke-width=\"2\"/><circle id=\"dot\" cx=\"40\" cy=\"80\" r=\"8\" fill=\"blue\"/><text id=\"word\" x=\"160\" y=\"30\" text-anchor=\"middle\">halfway</text>",
+      "steps": [
+        { "say": "The dot starts on the left." },
+        { "say": "Now it is halfway.", "do": [{ "id": "dot", "move": [120, 0] }, { "id": "word", "show": true }] },
+        { "say": "It ends on the right.", "do": [{ "id": "dot", "move": [240, 0] }, { "id": "word", "hide": true }] }
+      ]
+    }
+  }
+]
+```
+
+- `at` is the Card's ID and `after`, the number of its paragraphs that stand above: `0`
+  is the top, under the heading. A Card has at most three sets, and one is usually enough.
+- `box` is the width and height of the drawing: 240 to 400 wide and 40 to 400 high. Use a
+  width of 320, which is about its size on a phone. Text is 13 high unless `font-size` says
+  otherwise, and 11 is the least that reads well.
+- `svg` is the drawing that all slides share, without an outer `<svg>`: at most 8,000
+  characters and 200 elements.
+- `steps` has 1 to 10 slides. One slide is one picture, without arrows.
+- `say` is the sentence under the picture, in plain text of at most 300 characters. It says
+  what the picture shows, for a learner who cannot see it too. The sentences count toward the
+  80 to 200 words of the Card, and the learner can highlight them for a comment.
+- `do` lists what is different from the slide before. It stays that way on the slides after.
+
+A drawing holds these elements and attributes and no others. Colors are names, and the
+application picks the shade for the light and the dark theme.
+
+| | |
+| --- | --- |
+| Elements | `g`, `path`, `line`, `polyline`, `polygon`, `rect`, `circle`, `ellipse`, `text`, `tspan` |
+| Place and size | `x`, `y`, `x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `r`, `rx`, `ry`, `dx`, `dy`, `width`, `height`, `d`, `points`, `transform` with `translate`, `rotate` and `scale` |
+| Look | `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `opacity`, `font-size` from 9 to 60, `font-weight` (`normal`, `bold`, `400`, `600`), `text-anchor` |
+| `id` | Names a part, so a slide can change it. Each ID once. A `<g>` with an ID is one part |
+| Colors | `ink` for text and main lines, `soft` for less, `line` for axes and grids, `paper` for the ground; `red`, `orange`, `green`, `blue`, `purple`; `yellow`, which is pale and only for a fill; `black` and `white`, which stay the same in both themes; `none` |
+
+- Every value is a plain number, a list of numbers, a color or a word. `d` takes all path
+  letters, in both cases.
+- As in any SVG, a part takes its `fill`, `stroke` and text attributes from the `<g>` around
+  it, unless it has its own. With no `fill` anywhere it is filled with `ink`, so give a curve
+  `fill="none"`. With no `stroke` it has no outline, and `stroke-width` is 1 unless given.
+- A letter is about 0.6 of `font-size` wide.
+
+A change names a part and one or more of these:
+
+| Change | What it does |
+| --- | --- |
+| `"show": true`, `"hide": true` | A part whose first change is `show` is hidden until then |
+| `"move": [x, y]` | Stands that far from where it was drawn |
+| `"turn": [degrees, x, y]` | Turned clockwise around the point x, y |
+| `"scale": [factor, x, y]` | Larger or smaller, with the point x, y staying in place |
+| `"fill"`, `"stroke"` | Another color |
+
+`move`, `turn` and `scale` are measured from the drawing as it is written, and not from the
+slide before. The points are in the drawing as written too. When a part has more than one,
+it is scaled, then turned, then moved. The first slide can have a `do` like any other. A
+color on a `<g>` changes the parts in it that have no color of their own.
+
+- The resolver refuses anything else, and an entry in `media` with a property it does not
+  know. It cannot see what a picture means: a valid drawing can still be wrong, so work out
+  where each part stands on every slide before you send it.
+- An installed copy of the application from before Slides shows the Card's text alone, until
+  it updates.
 
 Concept, Card, Pool and Question IDs are UUIDv4. Sources and provenance are
 unchanged.
@@ -587,7 +663,7 @@ of the application can take one without a new table:
 | `path` | The page, such as `/learn/{lesson_id}` |
 | `place` | The same in words: the lesson, the Concept and "Card 2 of 3" |
 | `quote` | The highlighted text, at most 500 characters, or null |
-| `context` | What that surface needs to find the place again. For a Card: `lessonId`, `revisionId`, `conceptId`, `cardId`, `paragraph` (0 is the heading) and `start`, the position in it |
+| `context` | What that surface needs to find the place again. For a Card: `lessonId`, `revisionId`, `conceptId`, `cardId`, `paragraph` (0 is the heading, and a sentence on a slide counts as one) and `start`, the position in it |
 | `writtenAt`, `changedAt` | When the learner wrote it, and when anything in the thread last changed |
 | `replies`, `settledAt`, `settledBy`, `readAt` | The thread. `settledBy` is an agent's name, or null for the learner |
 

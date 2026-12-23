@@ -11,6 +11,7 @@ import { expect, test } from "bun:test";
 import { ok as assert } from "node:assert/strict";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
+import { BROKEN_SLIDES, broken, onFirstCard } from "../support/slides.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import openapiMetaSchema from "./support/openapi-3.1-schema.json" with { type: "json" };
 import {
@@ -155,6 +156,9 @@ function mutatedDocuments(): unknown[] {
       Reflect.deleteProperty(short, "answer");
       Reflect.deleteProperty(short, "feedback");
     }),
+    ...BROKEN_SLIDES.map(([, , change]) =>
+      broken(authoredLesson(demo.title), change),
+    ),
   ];
 }
 
@@ -207,6 +211,22 @@ test("codes the catalog marks schema: true are rejected by the JSON Schema in th
     assert(
       !validate(await fixture(entry.file)),
       `${entry.file}: catalog says the schema catches ${catalog.code} but it accepted the fixture`,
+    );
+  }
+});
+
+test("the resolver names each mistake in Slides, and the JSON Schema refuses the ones the catalog says it does", async () => {
+  const validate = validator().compile(lessonSchema);
+  const whole = onFirstCard(authoredLesson(demo.title));
+  expect((await resolveLesson(whole)).diagnostics).toStrictEqual([]);
+  assert(validate(whole), JSON.stringify(validate.errors));
+  for (const [code, schema, change] of BROKEN_SLIDES) {
+    const input = broken(authoredLesson(demo.title), change);
+    const { diagnostics } = await resolveLesson(input);
+    expect(diagnostics.map((one) => one.code)).toStrictEqual([code]);
+    expect(validate(input), code).toStrictEqual(!schema);
+    expect(DIAGNOSTICS.find((one) => one.code === code)?.schema).toStrictEqual(
+      schema,
     );
   }
 });

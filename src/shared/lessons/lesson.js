@@ -2,6 +2,7 @@
 /** @typedef {import("./types.d.ts").Lesson} Lesson */
 /** @typedef {import("./types.d.ts").Question} Question */
 /** @typedef {import("./types.d.ts").Card} Card */
+/** @typedef {import("./types.d.ts").Slides} Slides */
 
 /**
  * Structural invariants of the bundled demo.
@@ -80,3 +81,28 @@ export const question = (lesson, id) =>
  */
 export const card = (lesson, id) =>
   lesson.concepts.flatMap((c) => c.cards).find((c) => c.id === id);
+
+/**
+ * A Card in reading order: its paragraphs, and the Slides between them. An entry this copy of the
+ * application does not know is left out, so a newer lesson still opens.
+ * @param {Pick<Lesson, "media">} lesson
+ * @param {Card} card
+ * @returns {({ text: string } | { slides: Slides })[]}
+ */
+export function cardFlow(lesson, card) {
+  const here = (lesson.media ?? []).filter(
+    ({ at, slides }) => at?.card === card.id && slides?.svg && slides.steps,
+  );
+  /** @param {number} after */
+  const slidesAfter = (after) =>
+    here
+      .filter(({ at }) => at.after === after)
+      .map(({ slides }) => ({ slides }));
+  return [
+    ...slidesAfter(0),
+    ...card.body.flatMap((text, index) => [
+      { text },
+      ...slidesAfter(index + 1),
+    ]),
+  ];
+}

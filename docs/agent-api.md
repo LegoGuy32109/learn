@@ -13,8 +13,7 @@ update reaches a started lesson by itself, and agents reply to comments. The sec
 `docs/api-v1.md`, "Threads". Until the first is, this document says how it works.
 
 `docs/card-media.md` is the design after that, and is being built. It adds sound and
-pictures to lessons, so it will change "A Card holds text, simple
-formatting and named colors" below.
+pictures to lessons.
 
 ## Purpose
 
@@ -108,7 +107,8 @@ no agent sees them.
 ### A Card holds text, simple formatting and named colors
 
 Built. The rule is part of `lesson/v1`, so it holds for a token as well as the
-label: `docs/api-v1.md`, "Markup in Cards and feedback".
+label: `docs/api-v1.md`, "Markup in Cards and feedback". Since then a Card can also
+show drawings, which the server checks the same way: "Slides" there.
 
 ### Delete is real for agents, and the learner can restore
 

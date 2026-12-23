@@ -13,6 +13,7 @@ import { createCommentSync } from "../../src/client/comments/sync.js";
 import { threadOf, unread } from "../../src/client/comments/thread.js";
 import { CHECK, escape, icon } from "../../src/client/ui/controls.js";
 import { MAX_COMMENT } from "../../src/shared/comments/comment.js";
+import { cardFlow } from "../../src/shared/lessons/lesson.js";
 import { renderMarkup } from "../../src/shared/lessons/markup.js";
 import { counted, threadSheet } from "./thread.js";
 
@@ -93,17 +94,33 @@ function texts(parts) {
 /** @type {WeakMap<Card, string[]>} */
 const read = new WeakMap();
 
-/** A Card's text as the reader sees it, for one that is not on screen. @param {Card} card */
-function readParts(card) {
-  const known = read.get(card);
-  if (known) return known;
-  const parts = [card.heading, ...card.body].map((source) => {
-    const template = document.createElement("template");
-    template.innerHTML = renderMarkup(source);
-    return template.content.textContent ?? "";
-  });
-  read.set(card, parts);
-  return parts;
+/** An authored text as the reader sees it. @param {string} source */
+function shown(source) {
+  const template = document.createElement("template");
+  template.innerHTML = renderMarkup(source);
+  return template.content.textContent ?? "";
+}
+
+/**
+ * A Card's text as the reader sees it, for one that is not on screen: `data-part` in `cardParts`.
+ * @param {Lesson} lesson
+ * @returns {(card: Card) => string[]}
+ */
+function readParts(lesson) {
+  return (card) => {
+    const known = read.get(card);
+    if (known) return known;
+    const parts = [
+      shown(card.heading),
+      ...cardFlow(lesson, card).flatMap((part) =>
+        "text" in part
+          ? [shown(part.text)]
+          : part.slides.steps.map(({ say }) => say),
+      ),
+    ];
+    read.set(card, parts);
+    return parts;
+  };
 }
 
 /** Take the highlights and what stands under the Card off again. @param {HTMLElement} card */
@@ -169,7 +186,8 @@ function draw() {
     return;
   }
   stale = false;
-  const all = place.write ? placed(place.lesson, standing(), readParts) : [];
+  const { lesson } = place;
+  const all = place.write ? placed(lesson, standing(), readParts(lesson)) : [];
   earlier = new Set(
     all.filter(({ span }) => !span).map(({ record }) => record.id),
   );
@@ -260,6 +278,11 @@ function selected() {
   let end = -1;
   for (const [index, part] of parts.entries()) {
     if (!range.intersectsNode(part)) continue;
+    // Slides that are not showing hold no text the learner saw. What is chosen ends before them.
+    if (part.classList.contains("off")) {
+      if (start < 0) continue;
+      break;
+    }
     const whole = document.createRange();
     whole.selectNodeContents(part);
     const from =
@@ -580,7 +603,7 @@ export const comments = {
    * @param {Lesson} lesson
    */
   listed(lesson) {
-    const all = placed(lesson, standing(), readParts);
+    const all = placed(lesson, standing(), readParts(lesson));
     earlier = new Set(
       all.filter(({ span }) => !span).map(({ record }) => record.id),
     );

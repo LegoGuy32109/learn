@@ -5,6 +5,7 @@ import {
   authoredLesson,
   DEMO_LESSON as lesson,
 } from "../support/demo-lesson.ts";
+import { DOT, onFirstCard } from "../support/slides.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import {
   MAX_DOCUMENT_BYTES,
@@ -323,4 +324,34 @@ test("a document must name its schema: schemaVersion alone is not lesson/v1", as
   expect(result.diagnostics.map((diagnostic) => diagnostic.code)).toStrictEqual(
     ["schema.unsupported"],
   );
+});
+
+test("Slides come back as they were sent, and a lesson without them keeps its fingerprint", async () => {
+  const drawn = await resolveLesson(onFirstCard(structuredClone(lesson)));
+  assert(drawn.valid, JSON.stringify(drawn.diagnostics));
+  expect(drawn.normalizedLesson.media?.[0].slides).toStrictEqual(DOT);
+  const again = await resolveLesson({
+    ...drawn.normalizedLesson,
+    schema: "lesson/v1",
+  });
+  expect(again.fingerprint).toStrictEqual(drawn.fingerprint);
+
+  const plain = await resolveLesson(lesson);
+  const empty = await resolveLesson({ ...lesson, media: [] });
+  assert(plain.valid && empty.valid);
+  expect("media" in empty.normalizedLesson).toBe(false);
+  expect<string>(empty.fingerprint).toStrictEqual(plain.fingerprint);
+  assert(drawn.fingerprint !== plain.fingerprint);
+});
+
+test("the sentences on Slides count toward the words of their Card", async () => {
+  const say = "word ".repeat(55).trim();
+  const long = { ...DOT, steps: [1, 2, 3, 4].map(() => ({ say })) };
+  const result = await resolveLesson(
+    onFirstCard(structuredClone(lesson), long),
+  );
+  expect(result.diagnostics.map(({ code }) => code)).toStrictEqual([
+    "card.words",
+  ]);
+  expect(result.diagnostics[0].message).toContain("sentences on its Slides");
 });

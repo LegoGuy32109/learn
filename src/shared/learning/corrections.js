@@ -3,9 +3,10 @@
 // revision, and the learner goes on with it. Nothing is copied or restarted: the events of every
 // revision stay as they are, and these pure functions decide what each one means for one revision.
 // The browser and the server run the same ones, and the order of the events makes no difference.
+import { cardFlow } from "../lessons/lesson.js";
 import { evaluateAnswer } from "./evaluate.js";
 
-/** What these rules read of a Lesson Revision. @typedef {Pick<import("../lessons/types.d.ts").Lesson, "revisionId" | "concepts" | "questions">} Taught */
+/** What these rules read of a Lesson Revision. @typedef {Pick<import("../lessons/types.d.ts").Lesson, "revisionId" | "concepts" | "questions" | "media">} Taught */
 /** @typedef {import("./types.d.ts").CardSeen} CardSeen */
 /** @typedef {import("./types.d.ts").QuestionAnswered} QuestionAnswered */
 /** @typedef {{ type: string, lessonRevisionId?: unknown }} LearningEvent */
@@ -54,11 +55,16 @@ export function questionWording(lesson, questionId) {
   return JSON.stringify([type, conceptId, spaced(question.stem), answer]);
 }
 
-/** What a Card says, or null when the lesson does not have it. @param {Taught} lesson @param {string} cardId */
+/** What a Card says and shows, or null when the lesson does not have it. @param {Taught} lesson @param {string} cardId */
 export function cardWording(lesson, cardId) {
   for (const concept of lesson.concepts) {
     const card = concept.cards.find(({ id }) => id === cardId);
-    if (card) return JSON.stringify([card.heading, ...card.body].map(spaced));
+    if (card) {
+      const flow = cardFlow(lesson, card).map((part) =>
+        "text" in part ? spaced(part.text) : part.slides,
+      );
+      return JSON.stringify([spaced(card.heading), ...flow]);
+    }
   }
   return null;
 }

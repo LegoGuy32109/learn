@@ -24,7 +24,7 @@ schema is necessary, not sufficient.
 In paths, `<i>` and `<j>` stand for array indexes and `<optionId>` for an option
 ID of the Concept.
 
-## Errors (69)
+## Errors (85)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ ID of the Concept.
 | `card.heading.markup` | error | `/concepts/<i>/cards/<j>/heading` | resolver only | The Card heading holds a tag or attribute outside the markup rule, or a tag without its pair. | Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources. |
 | `card.body.paragraphs` | error | `/concepts/<i>/cards/<j>/body` | schema and resolver | body is not a non-empty array of paragraph strings. | Write body as an array of paragraphs, one string each. |
 | `card.body.markup` | error | `/concepts/<i>/cards/<j>/body/<k>` | resolver only | A Card paragraph holds a tag or attribute outside the markup rule, or a tag without its pair. | Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources. |
-| `card.words` | error | `/concepts/<i>/cards/<j>/body` | resolver only | The Card is under 80 or over 200 words after inline HTML tags are stripped. | Write 80 to 200 words across the Card's paragraphs. |
+| `card.words` | error | `/concepts/<i>/cards/<j>/body` | resolver only | The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count. | Write 80 to 200 words across the Card's paragraphs and the sentences on its Slides. |
 | `misconception.id` | error | `/concepts/<i>/misconceptions/<j>/id` | resolver only | The misconception ID repeats another misconception's ID in the Concept. | Use a short unique slug that names the belief, such as fresh_means_newest. |
 | `misconception.id.invalid` | error | `/concepts/<i>/misconceptions/<j>/id` | schema and resolver | The misconception ID is missing, does not match ^[A-Za-z0-9_-]{1,64}$, or is a reserved name. | Use a short unique slug that names the belief, such as fresh_means_newest. |
 | `misconception.statement` | error | `/concepts/<i>/misconceptions/<j>/statement` | schema and resolver | The statement is missing or blank. | Write the belief itself, as the learner would hold it. |
@@ -87,6 +87,22 @@ ID of the Concept.
 | `lesson.key.longest` | error | `/concepts` | resolver only | The key is the longest option in more than one third of the lesson's MCQs, so length signals the answer. | Rewrite options so the key is the longest in at most one third of MCQs, counted across the whole lesson. |
 | `pool.reserved.missing` | error | `/concepts/<i>/poolId` | resolver only | No Question of this Concept's Pool is reserved for the Wrap-up. | Mark at least one MCQ or short Question of the Pool reserved: true. |
 | `pool.drawable.minimum` | error | `/concepts/<i>/poolId` | resolver only | The Pool has fewer than three drawable (non-reserved) Questions, so the Check cannot ask once and re-ask twice. | Add drawable Questions to the Pool until it has at least three, plus one reserved. |
+| `media.list` | error | `/media` | schema and resolver | media is not an array. | Send a list of entries, or leave media out. |
+| `media.entry` | error | `/media/<i>` | schema and resolver | An entry has no slides, or a property that is not in the contract. | Give each entry at and slides, and nothing else. |
+| `media.at` | error | `/media/<i>/at` | schema and resolver | The place is not { card, after }. | Name the Card's ID, and the number of its paragraphs that stand above: 0 is the top, under the heading. |
+| `media.at.card` | error | `/media/<i>/at/card` | resolver only | No Card in the lesson has this ID. | Copy the id of the Card the Slides belong to. |
+| `media.at.after` | error | `/media/<i>/at/after` | resolver only | after is larger than the number of paragraphs in the Card. | Use the number of paragraphs that stand above, up to all of them. |
+| `media.card.limit` | error | `/media/<i>` | resolver only | The Card already has three sets of Slides. | Join two sets into one with more slides, or move one to another Card. |
+| `slides.shape` | error | `/media/<i>/slides` | schema and resolver | slides is not an object with box, svg and steps, or has another property. | Send box, svg and steps, and nothing else. |
+| `slides.box` | error | `/media/<i>/slides/box` | schema and resolver | box is not [width, height] within the limits. | Use a width of 240 to 400 and a height of 40 to 400. 320 wide fits a phone. |
+| `slides.svg` | error | `/media/<i>/slides/svg` | schema and resolver | The drawing is missing, empty or over 8,000 characters. | Write the drawing as one string, without an outer <svg>. Round the numbers in long paths. |
+| `slides.svg.drawing` | error | `/media/<i>/slides/svg` | resolver only | The drawing holds an element, an attribute or a value outside the lists, a part ID twice, or a tag without its pair. | Follow the message, which names the first five. The lists are in /docs/api-v1.md, under Slides. |
+| `slides.steps` | error | `/media/<i>/slides/steps` | schema and resolver | steps is not a list of 1 to 10 slides. | Write one entry for each slide. A single picture has one. |
+| `slides.step` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | A slide is not an object, or has a property other than say and do. | Give the slide say, and do when something changes. |
+| `slides.step.say` | error | `/media/<i>/slides/steps/<j>/say` | schema and resolver | The slide has no sentence, or one over 300 characters. | Say in one or two plain sentences what this picture shows. |
+| `slides.step.do` | error | `/media/<i>/slides/steps/<j>/do` | schema and resolver | do is not a list, or has more than 60 changes. | List the changes. Put parts that change together in one <g> with an id. |
+| `slides.change` | error | `/media/<i>/slides/steps/<j>/do/<k>` | schema and resolver | A change has no part ID, no change, or one outside show, hide, move, turn, scale, fill and stroke. | Follow the message, which gives the shape of each. |
+| `slides.change.part` | error | `/media/<i>/slides/steps/<j>/do/<k>/id` | resolver only | No part of the drawing has this ID. | Use an id that an element of the drawing has. The message lists them. |
 | `source.type` | error | `/sources/<i>/type` | schema and resolver | The source type is missing or blank. | Name the kind of source, such as specification, documentation, repository, commit or conversation. |
 | `source.title` | error | `/sources/<i>/title` | schema and resolver | The source title is missing or blank. | Give the source a title. |
 | `source.locator` | error | `/sources/<i>/locator` | schema and resolver | The source locator is missing or blank. | Give a URL, path, commit SHA or other way to find the source again. |

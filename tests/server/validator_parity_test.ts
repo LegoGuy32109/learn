@@ -15,7 +15,10 @@ import {
   resolveLesson,
 } from "../../src/shared/authoring/resolver.js";
 import { app } from "../../src/app.ts";
-import { standalone } from "../../src/server/api-docs/generated.ts";
+import {
+  RESOLVER_MODULES,
+  standalone,
+} from "../../src/server/api-docs/generated.ts";
 
 const repo = new URL("../../", import.meta.url);
 
@@ -128,8 +131,8 @@ test("the generated validator matches the committed source", async () => {
   const read = (path: string) => Bun.file(new URL(path, repo)).text();
   const generated = await read("public/tools/lesson-validator.js");
   const source = standalone(
-    await read("src/shared/lessons/markup.js"),
     await read("src/shared/authoring/resolver.js"),
+    await Promise.all(RESOLVER_MODULES.map(read)),
   );
   assert(generated.endsWith(source), "run bun run tools:generate");
   assert(!/^import /m.test(generated), "the download is a single file");

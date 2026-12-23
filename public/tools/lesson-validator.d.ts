@@ -61,6 +61,22 @@ export type DiagnosticCode =
   | "lesson.key.longest"
   | "pool.reserved.missing"
   | "pool.drawable.minimum"
+  | "media.list"
+  | "media.entry"
+  | "media.at"
+  | "media.at.card"
+  | "media.at.after"
+  | "media.card.limit"
+  | "slides.shape"
+  | "slides.box"
+  | "slides.svg"
+  | "slides.svg.drawing"
+  | "slides.steps"
+  | "slides.step"
+  | "slides.step.say"
+  | "slides.step.do"
+  | "slides.change"
+  | "slides.change.part"
   | "source.type"
   | "source.title"
   | "source.locator"
@@ -83,3 +99,5 @@ export declare const CARD_WORDS_MAX: number;
 export declare const OPTION_RATIO_MAX: number;
 export declare const KEY_LONGEST_MAX: number;
 export declare const DRAWABLE_MIN: number;
+export declare const CARD_MEDIA_MAX: number;
+export declare const SAY_MAX: number;
