@@ -17,6 +17,8 @@ export interface Label {
   lastUsedAt: number | null;
   /** How many different lessons calls with this label changed, without the changes that were undone. */
   lessonsChanged: number;
+  /** The same for comments. */
+  threadsChanged: number;
 }
 
 /** A label that does not work anymore, whose changes can still be undone. */
@@ -25,12 +27,14 @@ export interface FormerLabel {
   name: string;
   turnedOffAt: number;
   lessonsChanged: number;
+  threadsChanged: number;
 }
 
 /** One row of the log. */
 export interface LoggedChange extends Omit<ChangeRequest, "changes"> {
   id: number;
   lessonId: string | null;
+  subjectId: string | null;
   before: unknown;
   changedAt: number;
 }
@@ -43,12 +47,16 @@ export interface KnownLabel {
   revoked: boolean;
 }
 
-export type AgentAction = "add" | "update" | "tags" | "archive" | "delete";
+export type LessonAction = "add" | "update" | "tags" | "archive" | "delete";
+export type ThreadAction = "reply" | "settle";
+export type AgentAction = LessonAction | ThreadAction;
 
-/** One lesson a labeled call is about to change, and what it was before. */
+/** One lesson or comment a labeled call is about to change, and what it was before. */
 export interface PlannedChange {
   /** Null while a new lesson has no ID yet; `settle` fills it in. */
   lessonId: string | null;
+  /** The comment, when the change is not about a lesson. */
+  subjectId?: string;
   before: unknown;
 }
 
@@ -118,6 +126,7 @@ function rowLabel(row: Row): Label {
     createdAt: Number(row.created_at),
     lastUsedAt: row.last_used_at == null ? null : Number(row.last_used_at),
     lessonsChanged: Number(row.lessons_changed),
+    threadsChanged: Number(row.threads_changed),
   };
 }
 
@@ -129,7 +138,7 @@ export class TursoAgentRepository implements AgentRepository {
 
   async labels(accountId: string): Promise<Label[]> {
     const result = await this.db.execute({
-      sql: "SELECT l.id, l.name, l.phrase, l.created_at, l.last_used_at, (SELECT COUNT(DISTINCT c.lesson_id) FROM agent_changes c WHERE c.label_id = l.id AND c.undone_at IS NULL) AS lessons_changed FROM agent_labels l WHERE l.account_id = ? AND l.revoked_at IS NULL ORDER BY l.created_at, l.id",
+      sql: "SELECT l.id, l.name, l.phrase, l.created_at, l.last_used_at, (SELECT COUNT(DISTINCT c.lesson_id) FROM agent_changes c WHERE c.label_id = l.id AND c.undone_at IS NULL) AS lessons_changed, (SELECT COUNT(DISTINCT c.subject_id) FROM agent_changes c WHERE c.label_id = l.id AND c.undone_at IS NULL) AS threads_changed FROM agent_labels l WHERE l.account_id = ? AND l.revoked_at IS NULL ORDER BY l.created_at, l.id",
       args: [accountId],
     });
     return result.rows.map(rowLabel);
@@ -137,7 +146,7 @@ export class TursoAgentRepository implements AgentRepository {
 
   async formerLabels(accountId: string): Promise<FormerLabel[]> {
     const result = await this.db.execute({
-      sql: "SELECT l.id, l.name, l.revoked_at, COUNT(DISTINCT c.lesson_id) AS lessons_changed FROM agent_labels l JOIN agent_changes c ON c.label_id = l.id AND c.undone_at IS NULL WHERE l.account_id = ? AND l.revoked_at IS NOT NULL GROUP BY l.id HAVING lessons_changed > 0 ORDER BY l.revoked_at DESC, l.id",
+      sql: "SELECT l.id, l.name, l.revoked_at, COUNT(DISTINCT c.lesson_id) AS lessons_changed, COUNT(DISTINCT c.subject_id) AS threads_changed FROM agent_labels l JOIN agent_changes c ON c.label_id = l.id AND c.undone_at IS NULL WHERE l.account_id = ? AND l.revoked_at IS NOT NULL GROUP BY l.id HAVING lessons_changed > 0 OR threads_changed > 0 ORDER BY l.revoked_at DESC, l.id",
       args: [accountId],
     });
     return result.rows.map((row) => ({
@@ -145,6 +154,7 @@ export class TursoAgentRepository implements AgentRepository {
       name: String(row.name),
       turnedOffAt: Number(row.revoked_at),
       lessonsChanged: Number(row.lessons_changed),
+      threadsChanged: Number(row.threads_changed),
     }));
   }
 
@@ -154,7 +164,7 @@ export class TursoAgentRepository implements AgentRepository {
     since: number,
   ): Promise<LoggedChange[]> {
     const result = await this.db.execute({
-      sql: "SELECT * FROM agent_changes WHERE account_id = ? AND label_id = ? AND changed_at >= ? AND undone_at IS NULL AND lesson_id IS NOT NULL ORDER BY id",
+      sql: "SELECT * FROM agent_changes WHERE account_id = ? AND label_id = ? AND changed_at >= ? AND undone_at IS NULL AND (lesson_id IS NOT NULL OR subject_id IS NOT NULL) ORDER BY id",
       args: [accountId, labelId, since],
     });
     return result.rows.map((row) => ({
@@ -163,7 +173,8 @@ export class TursoAgentRepository implements AgentRepository {
       labelId: String(row.label_id),
       agent: String(row.agent),
       action: String(row.action) as AgentAction,
-      lessonId: String(row.lesson_id),
+      lessonId: row.lesson_id == null ? null : String(row.lesson_id),
+      subjectId: row.subject_id == null ? null : String(row.subject_id),
       before: JSON.parse(String(row.before_json)),
       address: row.address == null ? null : String(row.address),
       userAgent: row.user_agent == null ? null : String(row.user_agent),
@@ -198,6 +209,7 @@ export class TursoAgentRepository implements AgentRepository {
       createdAt: now,
       lastUsedAt: null,
       lessonsChanged: 0,
+      threadsChanged: 0,
     };
   }
 
@@ -264,7 +276,7 @@ export class TursoAgentRepository implements AgentRepository {
     const count = change.changes.length;
     // One statement, so the count and the rows it allows are one step in the database.
     const result = await this.db.execute({
-      sql: "INSERT INTO agent_changes(account_id, label_id, agent, action, lesson_id, before_json, address, user_agent, changed_at) SELECT ?, ?, ?, ?, json_extract(value, '$.lessonId'), json_extract(value, '$.before'), ?, ?, ? FROM json_each(?) WHERE (SELECT COUNT(*) FROM agent_changes WHERE account_id = ? AND changed_at > ?) + ? <= ? RETURNING id",
+      sql: "INSERT INTO agent_changes(account_id, label_id, agent, action, lesson_id, subject_id, before_json, address, user_agent, changed_at) SELECT ?, ?, ?, ?, json_extract(value, '$.lessonId'), json_extract(value, '$.subjectId'), json_extract(value, '$.before'), ?, ?, ? FROM json_each(?) WHERE (SELECT COUNT(*) FROM agent_changes WHERE account_id = ? AND changed_at > ?) + ? <= ? RETURNING id",
       args: [
         change.accountId,
         change.labelId,
@@ -274,8 +286,9 @@ export class TursoAgentRepository implements AgentRepository {
         change.userAgent,
         now,
         JSON.stringify(
-          change.changes.map(({ lessonId, before }) => ({
+          change.changes.map(({ lessonId, subjectId = null, before }) => ({
             lessonId,
+            subjectId,
             before: JSON.stringify(before),
           })),
         ),
@@ -312,7 +325,7 @@ export class TursoAgentRepository implements AgentRepository {
   }
 }
 
-interface MemoryLabel extends Omit<Label, "lessonsChanged"> {
+interface MemoryLabel extends Omit<Label, "lessonsChanged" | "threadsChanged"> {
   accountId: string;
   revokedAt: number | null;
 }
@@ -347,6 +360,20 @@ export class MemoryAgentRepository
     }
   }
 
+  /** What the learner calls a label, working or not. */
+  labelName(id: string): string | null {
+    return this.all.find((label) => label.id === id)?.name ?? null;
+  }
+
+  /** The comment is gone, so the log says nothing of it anymore. */
+  forgetSubject(id: string): void {
+    for (const row of this.log) {
+      if (row.subjectId === id) {
+        Object.assign(row, { subjectId: null, before: {} });
+      }
+    }
+  }
+
   private working(accountId: string): MemoryLabel[] {
     return this.all.filter(
       (label) => label.accountId === accountId && label.revokedAt === null,
@@ -355,15 +382,19 @@ export class MemoryAgentRepository
 
   private shown(label: MemoryLabel): Label {
     const { accountId: _accountId, revokedAt: _revokedAt, ...rest } = label;
-    return { ...rest, lessonsChanged: this.lessonsChanged(label.id) };
+    return { ...rest, ...this.changed(label.id) };
   }
 
-  private lessonsChanged(labelId: string): number {
+  private changed(labelId: string) {
     const standing = this.log.filter(
-      (row) =>
-        row.labelId === labelId && row.lessonId && !this.undone.has(row.id),
+      (row) => row.labelId === labelId && !this.undone.has(row.id),
     );
-    return new Set(standing.map((row) => row.lessonId)).size;
+    const count = (of: "lessonId" | "subjectId") =>
+      new Set(standing.flatMap((row) => row[of] ?? [])).size;
+    return {
+      lessonsChanged: count("lessonId"),
+      threadsChanged: count("subjectId"),
+    };
   }
 
   formerLabels(accountId: string): Promise<FormerLabel[]> {
@@ -376,9 +407,12 @@ export class MemoryAgentRepository
           id,
           name,
           turnedOffAt: revokedAt!,
-          lessonsChanged: this.lessonsChanged(id),
+          ...this.changed(id),
         }))
-        .filter(({ lessonsChanged }) => lessonsChanged > 0)
+        .filter(
+          ({ lessonsChanged, threadsChanged }) =>
+            lessonsChanged + threadsChanged > 0,
+        )
         .sort((a, b) => b.turnedOffAt - a.turnedOffAt),
     );
   }
@@ -393,7 +427,7 @@ export class MemoryAgentRepository
         (row) =>
           row.accountId === accountId &&
           row.labelId === labelId &&
-          row.lessonId !== null &&
+          (row.lessonId !== null || row.subjectId !== null) &&
           row.changedAt >= since &&
           !this.undone.has(row.id),
       ),
@@ -482,6 +516,7 @@ export class MemoryAgentRepository
     }
     const rows = changes.map((planned) => ({
       ...change,
+      subjectId: null,
       ...planned,
       id: this.nextId++,
       changedAt: now,

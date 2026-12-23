@@ -14,6 +14,7 @@ import {
   icon,
   stateName,
 } from "../../src/client/ui/controls.js";
+import { comments } from "./comments.js";
 import { move } from "./shelf.js";
 import { openTags, tagText } from "./tags.js";
 import { startLearning } from "./learn.js";
@@ -58,7 +59,7 @@ export function renderOverview(root, session, progress, nav) {
   root.innerHTML = `<section class="page overview"><div class="topbar">${backButton(
     "shelf",
     "Back to shelf",
-  )}${archiveButton(nav)}</div>${intro}${facts}${notice}${actions}</section>`;
+  )}${archiveButton(nav)}</div>${intro}${facts}${threads(lesson)}${notice}${actions}</section>`;
   bind(
     root,
     (action) => handle(action, session, nav),
@@ -93,6 +94,21 @@ function conceptList(lesson, progress) {
     )}</span>${words}</li>`;
   });
   return `<ol class="concepts">${items.join("")}</ol>`;
+}
+
+/** The comments with new replies, and those whose Card is gone. @param {import("../../src/shared/lessons/types.d.ts").Lesson} lesson */
+function threads(lesson) {
+  const listed = comments.listed(lesson);
+  if (!listed.length) return "";
+  const rows = listed.map(
+    ({ id, body, fresh, gone }) =>
+      `<li><button class="thread" data-action="thread:${escape(id)}"><span class="what">${escape(
+        body,
+      )}</span>${fresh || (gone ? '<span class="how">About a card that is gone</span>' : "")}</button></li>`,
+  );
+  return `<section class="facts" aria-label="Comments"><div class="factshead"><strong>Comments</strong></div><ul class="threads">${rows.join(
+    "",
+  )}</ul></section>`;
 }
 
 /** The lesson's tags, and the way to change them while the server can take it. @param {Nav} nav */
@@ -153,6 +169,9 @@ function revisionChoice(nav, continueLabel, drillLabel) {
  * @param {Nav} nav
  */
 async function handle(action, session, nav) {
+  if (action.startsWith("thread:")) {
+    return comments.open([action.slice("thread:".length)]);
+  }
   if (action === "archive" && nav.entry) {
     const { lessonId } = nav.entry;
     await nav.show("shelf", "/");

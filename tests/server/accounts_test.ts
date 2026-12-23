@@ -77,6 +77,14 @@ async function fill(app: AgentApp, account: string) {
     writtenAt: clock.now,
   });
   expect(comment.status).toBe(201);
+  const { id } = await readJson<{ id: string }>(comment);
+  const reply = await app.call(
+    "POST",
+    `/api/v1/comments/${id}/replies`,
+    label,
+    { after: id, body: "It means this." },
+  );
+  expect(reply.status).toBe(201);
   const invite = await app.call("POST", "/api/v1/sign-in-invites", cookie);
   const { path } = await readJson<{ path: string }>(invite);
   const token = path.slice("/sign-in/".length);
@@ -241,6 +249,7 @@ describe.each(STORAGES)("over %s", (storage) => {
         since: 0,
         until: Number.MAX_SAFE_INTEGER,
         surface: null,
+        waiting: false,
         after: null,
         limit: 10,
       }),

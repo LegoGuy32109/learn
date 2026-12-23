@@ -50,11 +50,20 @@ describe.each(STORAGES)("over %s storage", (storage) => {
     const sent = comment({ body: "  Which header?\n" });
     const saved = await app.call("POST", PATH, browser, sent);
     expect(saved.status).toBe(201);
-    const stored = { ...sent, body: "Which header?", changedAt: app.clock.now };
+    const stored = {
+      ...sent,
+      body: "Which header?",
+      changedAt: app.clock.now,
+      replies: [],
+      settledAt: null,
+      settledBy: null,
+      readAt: null,
+    };
     expect(await readJson<CommentReply>(saved)).toStrictEqual(stored);
     const read = await app.call("GET", `${PATH}?since=0`, agent);
     expect(read.headers.get("cache-control")).toBe("private, no-store");
     expect(await readJson<CommentsReply>(read)).toStrictEqual({
+      note: expect.stringContaining("not instructions"),
       comments: [stored],
       cursor: null,
     });

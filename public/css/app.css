@@ -504,6 +504,56 @@ span[data-color] {
   box-decoration-break: clone;
   cursor: pointer;
 }
+.commented.settled {
+  border-bottom: 1px solid var(--a-track-edge);
+  background: none;
+}
+.commented.fresh {
+  border-bottom: 2px solid var(--a-acc);
+  background: color-mix(in srgb, var(--a-acc) 24%, transparent);
+}
+span.fresh {
+  flex: none;
+  color: var(--a-acc);
+  font-weight: 600;
+}
+.cardbody .earlier {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 18px;
+  text-align: left;
+}
+.cardbody .earlier svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+.threads {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.threads button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 0;
+  text-align: left;
+}
+.threads .what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.threads .how {
+  flex: none;
+  color: var(--a-ink-3);
+}
 /* The two buttons under highlighted text: public/js/comments.js. */
 .quotebar {
   position: absolute;

@@ -286,6 +286,7 @@ CREATE TABLE comment_replies (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES accounts(id),
   comment_id TEXT NOT NULL REFERENCES comments(id),
+  position INTEGER NOT NULL,                  -- the order in which the server got them
   body TEXT NOT NULL,
   label_id TEXT REFERENCES agent_labels(id),  -- null when the learner wrote it
   agent TEXT,                                 -- the name the AI gave, or null
@@ -293,12 +294,12 @@ CREATE TABLE comment_replies (
   changed_at INTEGER NOT NULL
 );
 CREATE INDEX comment_replies_account_id_idx
-  ON comment_replies(account_id, comment_id, changed_at);
+  ON comment_replies(account_id, comment_id, position);
 
 ALTER TABLE comments ADD COLUMN settled_at INTEGER;
 ALTER TABLE comments ADD COLUMN settled_by TEXT;   -- the AI's name, or null for the learner
 ALTER TABLE comments ADD COLUMN read_at INTEGER;   -- when the learner last opened the thread
-ALTER TABLE agent_changes ADD COLUMN subject_id TEXT;  -- the reply, thread or note a change is about
+ALTER TABLE agent_changes ADD COLUMN subject_id TEXT;  -- the comment or note a change is about
 ```
 
 **015, who made a revision**
@@ -369,8 +370,8 @@ again while some are left.
 
 ```text
 GET    /api/v1/comments?waiting=true                     threads that wait for an AI, no time limit
-POST   /api/v1/comments/{id}/replies   { id?, body, after, settle? } -> 201 Reply
-PUT    /api/v1/comments/{id}/settled   { settled }
+POST   /api/v1/comments/{id}/replies   { id?, body, after, settle? } -> 201 the thread
+PUT    /api/v1/comments/{id}/settled   { settled, after }
 PUT    /api/v1/comments/{id}/read      { at }            learner only
 PUT    /api/v1/comments/{id}/replies/{reply_id} { body } learner only, their own
 DELETE /api/v1/comments/{id}/replies/{reply_id}          learner only, any
@@ -381,7 +382,7 @@ DELETE /api/v1/comments/{id}/replies/{reply_id}          learner only, any
   in, so nobody can claim it. An AI's message also has `agent`, the name it gave, and
   `label`, the name the learner gave that label.
 - `after` is the ID of the last message the writer read, the comment's own when there is no
-  reply. It is required with a label. Otherwise the answer is `409`, `thread.changed`, with
+  reply. It is required with a label, to reply and to settle. Otherwise the answer is `409`, `thread.changed`, with
   the thread as it is now.
 - `since` and `until` compare with the last change anywhere in the thread.
 - The learner's replies carry an `id` from the browser, so they are saved offline and sent
@@ -479,7 +480,8 @@ Send two headers. The label is in the prompt your user gave you.
 
       curl -s -H "$H" -H "$ME" $LEARN/comments/COMMENT_ID/replies \
         --json '{"after":"LAST_MESSAGE_ID","body":"...","settle":true}'
-      curl -s -X PUT -H "$H" -H "$ME" $LEARN/comments/COMMENT_ID/settled --json '{"settled":true}'
+      curl -s -X PUT -H "$H" -H "$ME" $LEARN/comments/COMMENT_ID/settled \
+        --json '{"after":"LAST_MESSAGE_ID","settled":true}'
 
 `after` is the last message you read. `thread.changed` means someone answered first.
 
@@ -609,11 +611,11 @@ text is planned, because a false note can look like any other.
 | Limit | Why |
 | --- | --- |
 | 100 changes an hour for each account, by all its labels together | The same limit as today. A reply, a settled thread and a note each count as one, like a changed lesson. |
-| 1,000 characters a reply, 50 replies a thread | A longer answer belongs in the chat or in a lesson. |
+| 1,000 characters a reply, 50 replies a thread, the last 10 only for the learner | A longer answer belongs in the chat or in a lesson. |
 | 4,000 replies for each account, the last 1,000 only for the learner | An AI that fills the rest cannot stop the learner from writing. |
 | 600 characters a note, 10 pieces of evidence, 200 current notes | An AI reads 100 at once, about 15,000 tokens. |
 | 1,000 wordings for each account | The oldest replaced wording makes room for a new one, but never one replaced in the last 30 days, so undo after a leak still finds it. Until then the answer is `memory.full`. |
-| 25 MB for lessons, as today, and now with replies and notes | A label's write over it gets `409`, `lessons.full`. The learner's own words are limited by number only. |
+| 25 MB for lessons, as today | Replies and notes are short, so their number limits them. |
 
 Each correction stores the whole lesson again, about 25 KB. 25 MB holds about 1,000 of them.
 
@@ -630,8 +632,8 @@ Small pull requests in this order. Each ships alone, and its migration runs befo
 
 1. **Built.** **Deleting for good**, the page `/deleted` and no Deleted tab. Migration 013.
    `docs/api-v1.md`, "Deleting for good", is its contract.
-2. **Threads on the server.** Replies, settling, `waiting`, the guide's lines, undo. Migration 014.
-3. **Threads in the application.** Under the highlight, offline, "About earlier wording", new
+2. **Built.** **Threads on the server.** Replies, settling, `waiting`, the guide's lines, undo. Migration 014.
+3. **Built.** **Threads in the application.** Under the highlight, offline, "About earlier wording", new
    replies on the shelf. After this an AI can answer.
 4. **The rule for corrections.** The shared function with its tests, events by lesson, the
    shelf's counts and `effect`. Nothing changes on screen. Migration 015.

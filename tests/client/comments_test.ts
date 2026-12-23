@@ -4,12 +4,18 @@ import { expect, test } from "bun:test";
 import {
   cardComment,
   cardText,
-  commentsOn,
+  placed,
   findQuote,
   quoteAt,
 } from "../../src/client/comments/place.js";
 import { type CommentRecord, merged } from "../../src/client/comments/store.js";
 import { createCommentSync, RETRY_MS } from "../../src/client/comments/sync.js";
+import {
+  type Step,
+  threadOf,
+  unread,
+  withStep,
+} from "../../src/client/comments/thread.js";
 import { readComment } from "../../src/shared/comments/comment.js";
 import type { CommentRequest } from "../../src/shared/api/v1.d.ts";
 import { DEMO_LESSON } from "../support/demo-lesson.ts";
@@ -97,7 +103,9 @@ test("a comment on a Card passes the server's own check", () => {
 test("a Card shows its own comments, and those of a Card that an update replaced", () => {
   const quote = card.body[0].slice(0, 20);
   const on = (cardId: string, made: CommentRequest) =>
-    commentsOn(lesson, cardId, [{ comment: made }], partsOf).length;
+    placed(lesson, [{ comment: made }], partsOf).filter(
+      (one) => one.cardId === cardId && one.span,
+    ).length;
   expect(on(card.id, comment(quote))).toBe(1);
   expect(on(other.id, comment(quote))).toBe(0);
   expect(on(card.id, comment(quote, "replaced"))).toBe(1);
@@ -306,4 +314,160 @@ test("a guest and an expired session send nothing more", async () => {
   guest.sync.setEnabled(false);
   await guest.sync.sync();
   expect(guest.requests).toHaveLength(0);
+});
+
+const reply = (replyId: string, body = "Still, why?"): Step => ({
+  key: `reply ${replyId}`,
+  kind: "reply",
+  replyId,
+  body,
+  writtenAt: 5,
+});
+const answer = (id: string, writtenAt: number) => ({
+  id,
+  from: "agent" as const,
+  agent: "claude-code",
+  label: "ChatGPT",
+  body: "Because.",
+  writtenAt,
+  changedAt: writtenAt,
+});
+
+test("a thread shows what still has to be sent, and a later step replaces the one it makes pointless", () => {
+  const made = {
+    ...comment("x"),
+    replies: [answer("a", 3)],
+    settledAt: 3,
+    settledBy: "claude-code",
+    readAt: null,
+  };
+  const see = (...steps: Step[]) =>
+    threadOf({
+      comment: made,
+      steps: steps.reduce<Step[]>((all, step) => withStep(all, step), []),
+    });
+  expect(unread(see()).map(({ id }) => id)).toEqual(["a"]);
+  expect(unread(see({ key: "r", kind: "read", at: 3 }))).toEqual([]);
+  // One stored before there were threads.
+  expect(threadOf({ comment: comment("x") }).replies).toEqual([]);
+
+  const replied = see(reply("b"));
+  expect(replied.replies.map(({ from }) => from)).toEqual(["agent", "learner"]);
+  expect([replied.settledAt, replied.settledBy]).toEqual([null, null]);
+  const changed = see(
+    reply("b"),
+    { key: "e", kind: "edit", replyId: "b", body: "Edited" },
+    { key: "s", kind: "settled", settled: true, at: 9 },
+    { key: "d", kind: "remove", replyId: "a" },
+  );
+  expect(changed.replies.map(({ body }) => body)).toEqual(["Edited"]);
+  expect([changed.settledAt, changed.settledBy]).toEqual([9, null]);
+
+  const settle = (settled: boolean, key: string): Step => ({
+    key,
+    kind: "settled",
+    settled,
+    at: 9,
+  });
+  expect(withStep([settle(true, "1")], settle(false, "2"))).toEqual([
+    settle(false, "2"),
+  ]);
+  // A reply the server refused was never there, so it is changed or dropped here.
+  const refused = [{ ...reply("b"), problem: "The thread is full." }];
+  expect(withStep(refused, { key: "d", kind: "remove", replyId: "b" })).toEqual(
+    [],
+  );
+  expect(
+    withStep(refused, { key: "e", kind: "edit", replyId: "b", body: "Short" }),
+  ).toEqual([{ ...reply("b", "Short"), key: "e", problem: "" }]);
+});
+
+test("what the learner did in a thread is sent after the comment, in order and once", async () => {
+  const served = {
+    ...comment("x"),
+    replies: [answer("a", 3)],
+    settledAt: null,
+  };
+  const { put, records, requests, sync } = world(({ method, path }) =>
+    method === "DELETE" || path.endsWith("/read")
+      ? { status: 204 }
+      : { status: 200, body: served },
+  );
+  const record = put({
+    steps: [
+      reply("b"),
+      { key: "s", kind: "settled", settled: true, at: 9 },
+      { key: "d", kind: "remove", replyId: "a" },
+      { key: "r", kind: "read", at: 3 },
+    ],
+  });
+  await sync.push();
+  const at = `/api/v1/comments/${record.id}`;
+  expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+    "POST /api/v1/comments",
+    `POST ${at}/replies`,
+    `PUT ${at}/settled`,
+    `DELETE ${at}/replies/a`,
+    `PUT ${at}/read`,
+  ]);
+  expect(requests[1].body).toEqual({
+    id: "b",
+    body: "Still, why?",
+    writtenAt: 5,
+  });
+  const now = records.get(record.id)!;
+  expect(now.steps).toEqual([]);
+  // What has no answer with the thread in it is already applied here.
+  expect(now.comment.replies).toEqual([]);
+  expect(now.comment.readAt).toBe(3);
+  await sync.push();
+  expect(requests).toHaveLength(5);
+});
+
+test("a reply waits without a connection, survives the server's list, and a refused one keeps its text", async () => {
+  let status = 0;
+  const { put, records, requests, sync } = world(({ method }) =>
+    method === "GET"
+      ? { status: 200, body: { comments: [served], cursor: null } }
+      : { status, body: { detail: "The thread is full." } },
+  );
+  const record = put({ sent: true, change: null, steps: [reply("b")] });
+  const served = { ...record.comment, replies: [answer("a", 3)] };
+  await sync.sync();
+  expect(records.get(record.id)?.steps).toHaveLength(1);
+  const { put: news } = merged([...records.values()], [served]);
+  expect(threadOf(news[0]).replies.map(({ id }) => id)).toEqual(["a", "b"]);
+
+  status = 409;
+  await sync.sync();
+  expect(records.get(record.id)?.steps).toEqual([
+    { ...reply("b"), problem: "The thread is full." },
+  ]);
+  const sent = requests.filter(({ method }) => method === "POST").length;
+  await sync.push();
+  expect(requests.filter(({ method }) => method === "POST")).toHaveLength(sent);
+
+  // Deleted on another device: the thread is gone here too.
+  status = 404;
+  records.set(record.id, {
+    ...records.get(record.id)!,
+    steps: [{ key: "s", kind: "settled", settled: true, at: 9 }],
+  });
+  await sync.push();
+  expect(records.has(record.id)).toBe(false);
+});
+
+test("an edited comment keeps its new text when the server's list brings a reply", () => {
+  const made = comment("x");
+  const edited: CommentRecord = {
+    id: made.id,
+    comment: { ...made, body: "Newer" },
+    sent: true,
+    change: "save",
+    problem: null,
+  };
+  const { put } = merged([edited], [{ ...made, replies: [answer("a", 3)] }]);
+  expect(put[0].comment.body).toBe("Newer");
+  expect(put[0].comment.replies).toHaveLength(1);
+  expect(put[0].change).toBe("save");
 });

@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import type {
   AgentLabelsReply,
+  CommentReply,
   CommentsReply,
   EraseReply,
   Problem,
@@ -81,7 +82,15 @@ async function fill(app: AgentApp, account: string, title: string) {
   const { progress } = app.dependencies;
   const scope = { lessonId, lessonRevisionId: revisionId, epoch: 0 };
   await progress.push(account, "navigation", scope, [event(revisionId)], 1);
-  expect((await comment(app, cookie, lessonId)).status).toBe(201);
+  const written = await comment(app, cookie, lessonId);
+  const { id } = await readJson<CommentReply>(written);
+  const replied = await app.call(
+    "POST",
+    `/api/v1/comments/${id}/replies`,
+    label,
+    { after: id, body: "It means this." },
+  );
+  expect(replied.status).toBe(201);
   return { cookie, label, lessonId, revisionId };
 }
 
@@ -161,17 +170,20 @@ describe.each(STORAGES)("over %s storage", (storage) => {
     const { labels } = await readJson<AgentLabelsReply>(
       await app.call("GET", "/api/v1/agent-labels", cookie),
     );
-    expect(labels[0].lessonsChanged).toBe(0);
+    expect(labels[0]).toMatchObject({ lessonsChanged: 0, threadsChanged: 0 });
     const path = `/api/v1/agent-labels/${labels[0].id}`;
     const changes = await app.call("GET", `${path}/changes?since=0`, cookie);
-    expect(await readJson<object>(changes)).toMatchObject({ lessons: [] });
+    expect(await readJson<object>(changes)).toEqual({
+      lessons: [],
+      threads: [],
+    });
     const undo = await app.call("POST", `${path}/undo`, cookie, { since: 0 });
     expect(await readJson<object>(undo)).toMatchObject({ undone: 0, left: 0 });
     // What the label did still counts for the hour.
     const count = app.db
       ? (await app.db.execute("SELECT * FROM agent_changes")).rows
       : (app.dependencies.agents as unknown as { log: unknown[] }).log;
-    expect(count).toHaveLength(3);
+    expect(count).toHaveLength(4);
     expect(JSON.stringify(count)).not.toContain(lessonId);
     expect(JSON.stringify(count)).not.toContain("tokio");
   });

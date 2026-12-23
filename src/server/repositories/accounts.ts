@@ -20,6 +20,7 @@ const REMOVALS = [
   `DELETE FROM progress_streams WHERE account_id = ?1 OR lesson_id IN (${LESSONS})`,
   `DELETE FROM archived_lessons WHERE account_id = ?1 OR lesson_id IN (${LESSONS})`,
   `DELETE FROM lesson_tags WHERE account_id = ?1 OR lesson_id IN (${LESSONS})`,
+  "DELETE FROM comment_replies WHERE account_id = ?1",
   "DELETE FROM comments WHERE account_id = ?1",
   "DELETE FROM agent_changes WHERE account_id = ?1",
   "DELETE FROM agent_labels WHERE account_id = ?1",

@@ -230,7 +230,7 @@ export async function fixtureDependencies(): Promise<Dependencies> {
   const lessons = new FixtureLessonRepository(fixture);
   const progress = new MemoryProgressRepository();
   const agents = new MemoryAgentRepository([FIXTURE_ACCOUNT]);
-  const comments = new MemoryCommentRepository();
+  const comments = new MemoryCommentRepository(agents);
   const erasures = new MemoryErasureRepository(lessons, [
     progress,
     agents,

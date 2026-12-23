@@ -20,6 +20,7 @@ const label = {
   createdAt: Date.UTC(2026, 11, 1, 12),
   lastUsedAt: null as number | null,
   lessonsChanged: 0,
+  threadsChanged: 0,
 };
 const state: LabelsState = {
   labels: [label],
@@ -72,6 +73,9 @@ test("a label says when it was used and how many lessons it changed", () => {
   expect(labelFacts({ ...label, lastUsedAt, lessonsChanged: 4 })).toEndWith(
     "4 lessons changed",
   );
+  expect(labelFacts({ ...label, lastUsedAt, threadsChanged: 2 })).toEndWith(
+    ", 2 comments changed",
+  );
 });
 
 test("a name is text wherever it shows, and the prompt shows only when it is opened", () => {
@@ -98,7 +102,13 @@ test("what a label changed is text too, and an undo asks until nothing is left",
     ...state,
     labels: [],
     former: [
-      { id: "old", name: hostile, turnedOffAt: Date.now(), lessonsChanged: 1 },
+      {
+        id: "old",
+        name: hostile,
+        turnedOffAt: Date.now(),
+        lessonsChanged: 1,
+        threadsChanged: 1,
+      },
     ],
     undo: {
       id: "old",
@@ -113,11 +123,22 @@ test("what a label changed is text too, and an undo asks until nothing is left",
           lastChangedAt: 1,
         },
       ],
+      threads: [
+        {
+          commentId: "c",
+          body: `${hostile} ${"long ".repeat(30)}`,
+          place: hostile,
+          agents: [hostile],
+          actions: ["reply", "settle"],
+          lastChangedAt: 1,
+        },
+      ],
     },
   });
   expect(html).not.toContain("<img");
   expect(html).toContain("tags changed, deleted by");
-  expect(html).toContain("Undo in 1 lesson");
+  expect(html).toContain("replied, settled or opened by");
+  expect(html).toContain("Undo in 1 lesson and 1 comment");
 
   const replies = [
     { undone: 50, failed: 0, left: 12 },

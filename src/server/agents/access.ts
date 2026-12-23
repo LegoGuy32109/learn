@@ -171,8 +171,8 @@ export function callerAddress(request: Request): string | null {
 }
 
 /**
- * Make one change to lessons. For a labeled call it is written to the log first, and refused when the
- * account's agents have changed too many lessons this hour. `changed` names the lesson a new one
+ * Make one change to lessons or a comment. For a labeled call it is written to the log first, and refused when the
+ * account's agents have changed too much this hour. `changed` names the lesson a new one
  * became, or null when the call turned out to change nothing, which then leaves no trace.
  */
 export async function change<T>(
@@ -204,7 +204,7 @@ export async function change<T>(
       429,
       "Too many changes",
       "changes.limit",
-      `Your user's agents can change ${MAX_CHANGES_PER_HOUR} lessons an hour. Nothing was changed. Try again in ${seconds} seconds.${many} You can still read.`,
+      `Your user's agents can make ${MAX_CHANGES_PER_HOUR} changes an hour. Nothing was changed. Try again in ${seconds} seconds.${many} You can still read.`,
       { "retry-after": String(seconds) },
     );
   }

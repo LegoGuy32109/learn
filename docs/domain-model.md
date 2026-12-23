@@ -96,7 +96,11 @@ one more entry there.
 - **Comment**: Up to 1,000 characters the learner leaves for an agent, with a
   description of where it was made. It belongs to the account and not to a Card,
   a lesson or any other record, so any part of the application can take one. The
-  learner can edit it, and deleting it is permanent. Agents only read it.
+  learner can edit it, and deleting it is permanent.
+- **Thread**: A comment with the replies to it, from the learner and their
+  agents. Only the learner starts one. Either side settles it, and a new reply
+  opens it again. It waits for an agent while it is open and the last word is
+  the learner's.
 
 All of these are built: `docs/api-v1.md`.
 

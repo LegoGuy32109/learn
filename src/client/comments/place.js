@@ -5,7 +5,8 @@
 import { MAX_QUOTE } from "../../shared/comments/comment.js";
 import { field } from "../../shared/json.js";
 
-/** @typedef {import("../../shared/api/v1.d.ts").CommentRequest} Comment */
+/** @typedef {import("../../shared/api/v1.d.ts").CommentReply} CommentReply */
+/** What the browser wrote, and from the server on its thread too. @typedef {import("../../shared/api/v1.d.ts").CommentRequest & Partial<CommentReply>} Comment */
 /** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
 /** @typedef {import("../../shared/lessons/types.js").Card} Card */
 /** @typedef {{ start: number, end: number }} Span  Positions in the Card's text */
@@ -78,19 +79,17 @@ function cardsOf(lesson) {
 }
 
 /**
- * The comments on one Card, with where each stands. A Card that an update replaced has a new ID, so
- * its comments move to the first Card that still holds the quote.
+ * Where each comment on a lesson's Cards stands now. A Card that an update replaced has a new ID, so
+ * its comments move to the first Card that still holds the quote. `span` is null when the Card is
+ * still there and the words are not, and `cardId` too when the Card is gone.
  * @template {{ comment: Comment }} T
  * @param {Lesson} lesson
- * @param {string} cardId
  * @param {T[]} records
  * @param {(card: Card) => string[]} partsOf  A Card's parts as the reader sees them
- * @returns {{ record: T, span: Span }[]}
+ * @returns {{ record: T, cardId: string | null, span: Span | null }[]}
  */
-export function commentsOn(lesson, cardId, records, partsOf) {
+export function placed(lesson, records, partsOf) {
   const cards = cardsOf(lesson);
-  const card = cards.find(({ id }) => id === cardId);
-  if (!card) return [];
   return records.flatMap((record) => {
     const { comment } = record;
     if (
@@ -102,8 +101,11 @@ export function commentsOn(lesson, cardId, records, partsOf) {
     const home =
       cards.find(({ id }) => id === comment.context.cardId) ??
       cards.find((candidate) => findQuote(partsOf(candidate), comment));
-    const span = home === card ? findQuote(partsOf(card), comment) : null;
-    return span ? [{ record, span }] : [];
+    return {
+      record,
+      cardId: home?.id ?? null,
+      span: home ? findQuote(partsOf(home), comment) : null,
+    };
   });
 }
 

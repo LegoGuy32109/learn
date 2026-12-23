@@ -271,6 +271,8 @@ export interface AgentLabelReply {
   lastUsedAt: number | null;
   /** How many different lessons calls with this label changed, without the changes that were undone. */
   lessonsChanged: number;
+  /** The same for the comments it replied to, settled or opened again. */
+  threadsChanged: number;
 }
 
 /** A label that was turned off or replaced, whose changes can still be undone. */
@@ -279,6 +281,7 @@ export interface FormerLabelReply {
   name: string;
   turnedOffAt: number;
   lessonsChanged: number;
+  threadsChanged: number;
 }
 
 /** One lesson that calls with a label changed, and how. */
@@ -292,18 +295,30 @@ export interface AgentChangeReply {
   lastChangedAt: number;
 }
 
-/** `GET /api/v1/agent-labels/{label_id}/changes`: the last changed lesson first. */
+/** One comment that calls with a label replied to, settled or opened again. */
+export interface ThreadChangeReply {
+  commentId: string;
+  /** The learner's comment. */
+  body: string;
+  place: string;
+  agents: string[];
+  actions: Array<"reply" | "settle">;
+  lastChangedAt: number;
+}
+
+/** `GET /api/v1/agent-labels/{label_id}/changes`: in each list the last changed first. */
 export interface AgentChangesReply {
   lessons: AgentChangeReply[];
+  threads: ThreadChangeReply[];
 }
 
 /** `POST /api/v1/agent-labels/{label_id}/undo`. */
 export interface UndoReply {
-  /** How many lessons went back to how they were. */
+  /** How many lessons and comments went back to how they were. */
   undone: number;
   /** Lessons that somebody else deleted since, which stay deleted. */
   failed: number;
-  /** Lessons this request did not get to. Send it again while this is not 0. */
+  /** Lessons and comments this request did not get to. Send it again while this is not 0. */
   left: number;
 }
 
@@ -334,14 +349,56 @@ export interface CommentRequest {
   writtenAt: number;
 }
 
-/** A stored comment. */
-export interface CommentReply extends CommentRequest {
-  /** When the server last got a new text for it. */
+/** One reply in a comment's thread. */
+export interface ThreadMessage {
+  id: string;
+  /** Who wrote it, from the way the call signed in. An agent cannot claim to be the learner. */
+  from: "learner" | "agent";
+  /** The name the agent gave itself, and the learner's name for the label it used. Null for the learner. */
+  agent: string | null;
+  label: string | null;
+  body: string;
+  writtenAt: number;
   changedAt: number;
+}
+
+/** A stored comment with its thread. */
+export interface CommentReply extends CommentRequest {
+  /** When anything in the thread last changed: a text, a reply, or whether it is settled. */
+  changedAt: number;
+  /** In the order the server got them. */
+  replies: ThreadMessage[];
+  /** Null while the thread is open. */
+  settledAt: number | null;
+  /** The agent that settled it. Null when the learner did, or nobody. */
+  settledBy: string | null;
+  /** The time of the newest reply the learner has seen. */
+  readAt: number | null;
+}
+
+/** `POST /api/v1/comments/{comment_id}/replies`. The answer is the whole thread. */
+export interface ReplyRequest {
+  /** A UUID the browser made, so sending it again stores it once. An agent leaves it out. */
+  id?: string;
+  body: string;
+  /** The ID of the last message the writer read: a reply's, or the comment's own. An agent must send it. */
+  after?: string;
+  /** Settle the thread with this reply. Without it the reply opens a settled thread again. */
+  settle?: boolean;
+  writtenAt?: number;
+}
+
+/** `PUT /api/v1/comments/{comment_id}/settled`. */
+export interface SettleRequest {
+  settled: boolean;
+  /** As in a reply. An agent must send it. */
+  after?: string;
 }
 
 /** `GET /api/v1/comments`: the oldest change first. */
 export interface CommentsReply {
+  /** For the agent that reads this: which text is the user's word, and which is not. */
+  note: string;
   comments: CommentReply[];
   /** Send it back as `cursor` for the next page. Null on the last page. */
   cursor: string | null;

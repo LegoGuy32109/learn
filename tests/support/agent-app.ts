@@ -104,11 +104,12 @@ export async function agentApp(
       args: [OWNER, prefix, await tokenHash(token), JSON.stringify(scopes)],
     });
   }
+  const memoryAgents = new MemoryAgentRepository(ACCOUNTS, tick);
   const memory = {
     lessons: new FixtureLessonRepository(DEMO_LESSON, "nobody"),
     progress: new MemoryProgressRepository(),
-    agents: new MemoryAgentRepository(ACCOUNTS, tick),
-    comments: new MemoryCommentRepository(tick),
+    agents: memoryAgents,
+    comments: new MemoryCommentRepository(memoryAgents, tick),
   };
   const erasures = new MemoryErasureRepository(memory.lessons, [
     memory.progress,
