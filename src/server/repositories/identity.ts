@@ -83,6 +83,15 @@ export interface IdentityRepository {
     now: number,
   ): Promise<void>;
   recoveryByHash(codeHash: string): Promise<RecoveryCode | null>;
+  /** How many accounts were made after a time. */
+  accountsSince(since: number): Promise<number>;
+  /** Store an account with its first passkey and recovery code, or nothing when `max` were made after `since`. */
+  createAccount(
+    account: Account,
+    credential: PasskeyCredential,
+    codeHash: string,
+    limit: { since: number; max: number },
+  ): Promise<boolean>;
   /** Count one try from an address before the code is looked up. Null when it has had too many wrong ones. */
   startAttempt(address: string, now: number): Promise<string | null>;
   /** The try was right, so it does not count. */
@@ -297,6 +306,53 @@ export class TursoIdentityRepository implements IdentityRepository {
     };
   }
 
+  async accountsSince(since: number): Promise<number> {
+    const result = await this.db.execute({
+      sql: "SELECT COUNT(*) AS made FROM accounts WHERE created_at > ?",
+      args: [since],
+    });
+    return Number(result.rows[0].made);
+  }
+
+  async createAccount(
+    account: Account,
+    credential: PasskeyCredential,
+    codeHash: string,
+    { since, max }: { since: number; max: number },
+  ): Promise<boolean> {
+    const now = credential.createdAt;
+    // Over the limit the first statement adds no account, and then the others find none to add to.
+    const [added] = await this.db.batch(
+      [
+        {
+          sql: "INSERT INTO accounts(id, display_name, created_at) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM accounts WHERE created_at > ?) < ?",
+          args: [account.id, account.displayName, now, since, max],
+        },
+        {
+          sql: "INSERT INTO passkey_credentials(id, account_id, public_key, sign_count, transports_json, name, created_at, last_used_at) SELECT ?, id, ?, ?, ?, ?, ?, ? FROM accounts WHERE id = ?",
+          args: [
+            credential.id,
+            credential.publicKey,
+            credential.signCount,
+            credential.transports == null
+              ? null
+              : JSON.stringify(credential.transports),
+            credential.name,
+            now,
+            credential.lastUsedAt,
+            account.id,
+          ],
+        },
+        {
+          sql: "INSERT INTO recovery_codes(account_id, code_hash, created_at) SELECT id, ?, ? FROM accounts WHERE id = ?",
+          args: [codeHash, now, account.id],
+        },
+      ],
+      "immediate",
+    );
+    return added.rowsAffected === 1;
+  }
+
   async startAttempt(address: string, now: number): Promise<string | null> {
     const id = crypto.randomUUID();
     const since = now - WRONG_CODE_WINDOW_MS;
@@ -411,6 +467,8 @@ export class MemoryIdentityRepository
   implements IdentityRepository, AccountMemory
 {
   private accounts = new Map<string, Account>();
+  /** When each account that signed up here was made. */
+  private made = new Map<string, number>();
   private credentialRows = new Map<string, PasskeyCredential>();
   private invites = new Map<string, Invite>();
   private inviteHashes = new Map<string, string>();
@@ -426,6 +484,7 @@ export class MemoryIdentityRepository
 
   forgetAccount(accountId: string): void {
     this.accounts.delete(accountId);
+    this.made.delete(accountId);
     this.codes.delete(accountId);
     for (const rows of [this.credentialRows, this.invites, this.challenges]) {
       for (const [id, row] of rows) {
@@ -529,6 +588,33 @@ export class MemoryIdentityRepository
       if (hash === codeHash) return Promise.resolve({ accountId, createdAt });
     }
     return Promise.resolve(null);
+  }
+
+  accountsSince(since: number): Promise<number> {
+    return Promise.resolve(
+      [...this.made.values()].filter((at) => at > since).length,
+    );
+  }
+
+  async createAccount(
+    account: Account,
+    credential: PasskeyCredential,
+    hash: string,
+    { since, max }: { since: number; max: number },
+  ): Promise<boolean> {
+    if ((await this.accountsSince(since)) >= max) return false;
+    if (
+      this.credentialRows.has(credential.id) ||
+      this.removed.has(credential.id)
+    ) {
+      throw new Error("credential already exists");
+    }
+    const { createdAt } = credential;
+    this.accounts.set(account.id, account);
+    this.made.set(account.id, createdAt);
+    this.credentialRows.set(credential.id, { ...credential });
+    this.codes.set(account.id, { hash, createdAt });
+    return true;
   }
 
   startAttempt(address: string, now: number): Promise<string | null> {

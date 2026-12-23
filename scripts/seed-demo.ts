@@ -15,7 +15,7 @@ if (!resolved.valid) {
 
 const db = createDb();
 const account = await db.execute(
-  "SELECT id FROM accounts WHERE display_name = 'Josh Hale' LIMIT 1",
+  "SELECT id FROM accounts WHERE display_name = 'Josh Hale' ORDER BY created_at LIMIT 1",
 );
 if (!account.rows.length) {
   throw new Error("Run bun run db:owner before seeding the demo");

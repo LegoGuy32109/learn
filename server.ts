@@ -43,8 +43,7 @@ const app = createApp({
   }),
   // Vercel names the deployment; a local run says `local`.
   revision: process.env.VERCEL_DEPLOYMENT_ID ?? "local",
-  // A visitor who is not signed in sees only a passkey sign-in; the featured lesson is the owner's
-  // newest published revision.
+  // A visitor who is not signed in gets the first page, which makes an account or signs in.
   guests: "closed",
 });
 Bun.serve({

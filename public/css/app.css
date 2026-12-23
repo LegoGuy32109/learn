@@ -631,7 +631,82 @@ span[data-color] {
 .invite .actions {
   margin-top: auto;
 }
-/* The closed page: the way in with a recovery code. */
+/* The first page: what this is, and a new account. */
+.firstpage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.firstpage p,
+.recoverstep p {
+  margin: 0;
+  color: var(--a-ink-2);
+  line-height: 1.5;
+}
+.firstpage .lead {
+  color: var(--a-ink);
+  font-size: calc(var(--a-fs) * 1.18);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.firstpage form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.firstpage .nameline {
+  display: flex;
+  gap: 8px;
+}
+.firstpage input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+  color: var(--a-ink);
+  font: inherit;
+}
+.firstpage .how,
+#first-agent .how {
+  color: var(--a-ink-3);
+  font-size: calc(var(--a-fs) * 0.88);
+}
+.firstpage .go,
+#first-agent .go {
+  flex: none;
+  width: auto;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: calc(var(--a-fs) * 0.92);
+}
+.recoverstep h2 {
+  margin: 0;
+  font-size: calc(var(--a-fs) * 1.18);
+}
+/* The empty shelf: the prompt for the learner's own agent. */
+#first-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+#first-agent ol {
+  margin: 0;
+  padding-left: 1.3em;
+  line-height: 1.6;
+}
+#first-agent .prompt-text {
+  width: 100%;
+  max-height: 40vh;
+  overflow: auto;
+}
+/* The first page: the way in with a recovery code. */
 .recover summary {
   width: fit-content;
   padding: 8px 0;

@@ -230,7 +230,7 @@ export interface RecoveryReply {
 export interface SessionReply {
   signedIn: boolean;
   displayName: string | null;
-  /** After a recovery only: the code that replaces the used one. */
+  /** After a sign-up, the first code. After a recovery, the one that replaces the used one. */
   recoveryCode?: string;
 }
 

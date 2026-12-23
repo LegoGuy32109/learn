@@ -89,7 +89,9 @@ test("two learners share a browser, and one deletes their account", async () => 
     await word.fill("Delete ");
     await yes.click();
     await expect(page.getByText("Your account is deleted.")).toBeVisible();
-    await expect(page.getByText("This site is private.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Create account" }),
+    ).toBeVisible();
     expect(new URL(page.url()).hash).toBe("");
     expect(await identity.account(SAM.id)).toBeNull();
     expect(await context.cookies()).toEqual([]);

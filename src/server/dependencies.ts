@@ -32,8 +32,8 @@ export interface Dependencies {
   revision?: string;
   /**
    * What a visitor who is not signed in gets at `/` and `/learn/*`: the demo lesson (`demo`), or a
-   * private page with only a passkey sign-in (`closed`). Omitted, it is `demo`, which tests use;
-   * server.ts always closes the site.
+   * first page, which makes an account or signs in (`closed`). Omitted, it is `demo`, which tests
+   * use; server.ts always sets `closed`.
    */
   guests?: "demo" | "closed";
 }

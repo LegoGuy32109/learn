@@ -50,9 +50,9 @@ hardens the authoring contract and adds progress synchronization and token
 operations. The site installs as a PWA: a web app manifest and a service worker that
 precaches the versioned shell, so an opened lesson reopens offline from
 IndexedDB. Library Listings, publication, verification, FSRS scheduling,
-activity tracking, and passkey account creation remain later work.
+and activity tracking remain later work.
 
 An agent that has no key works with one account's lessons through a label that the learner
 makes in Settings, and the learner restores what it deletes: see "Labels for agents" in
-`docs/api-v1.md`. The learner leaves comments on Cards for these agents: "Comments" there. Open
-sign-up with a passkey is designed in `docs/agent-api.md` and not built.
+`docs/api-v1.md`. The learner leaves comments on Cards for these agents: "Comments" there. Anyone
+can make an account with a passkey: "Making an account" there.

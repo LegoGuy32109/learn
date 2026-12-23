@@ -10,8 +10,8 @@ export function pageRoutes(dependencies: Dependencies): Route[] {
    * The shell inlines one lesson so the first paint needs no second request: at a learning URL the
    * newest revision of that lesson, and otherwise the account's featured one. The app keeps what it is
    * given, so a signed-in account is only given a lesson of its own.
-   * The browser app still decides which cached revision the learner is pinned to. A closed site
-   * shows a visitor who is not signed in nothing but a passkey sign-in.
+   * The browser app still decides which cached revision the learner is pinned to. A visitor who
+   * is not signed in gets the first page, which holds no lesson.
    */
   const shell = async (request: Request) => {
     const lessonId = new URL(request.url).pathname.match(

@@ -26,7 +26,7 @@ A real label is never written in this repository, a commit or an example. Use
 
 ### Anyone can sign up with a passkey
 
-The site is open. Its first page says what it is and offers **Create account** and
+Built: `docs/api-v1.md`, "Making an account". The site is open. Its first page says what it is and offers **Create account** and
 **Sign in**. Creating an account asks for a display name and a passkey, and
 nothing else: no email and no password.
 
@@ -45,9 +45,9 @@ nothing else: no email and no password.
 
 ### Two ways back in without the passkey
 
-Built: `docs/api-v1.md`, "Devices" and "The recovery code". Left for sign-up: it shows the
-first code and asks the learner to save it, and it says that a learner who has neither a
-device nor the code has lost the account.
+Built: `docs/api-v1.md`, "Devices" and "The recovery code". Sign-up shows the first code and
+asks the learner to save it. It says that a learner who has neither a device nor the code has
+lost the account.
 
 ### An account has a label for each place its agents run
 
@@ -257,18 +257,15 @@ Built: `docs/api-v1.md`, "Labels for agents". No reply ever contains the right l
 
 ## Routes
 
-What is left to build. The routes that take a label today are in `docs/api-v1.md`.
-
-| Route | Today | With this design |
-| --- | --- | --- |
-| `POST /api/v1/accounts` | None | New, public: starts the passkey sign-up |
-| `DELETE /api/v1/account` | None | Built, session only |
+All are built, and `docs/api-v1.md` describes them. A sign-up takes two calls,
+`POST /api/v1/accounts/options` and `POST /api/v1/accounts`, like every other passkey.
 
 ## The prompt for an agent
 
 Built: `agentPrompt` in `src/shared/agents/label.js`, shown for each label in Settings
-with a copy button. With sign-up (step 10) the
-empty shelf makes the first label and shows its prompt.
+with a copy button. Sign-up makes the first label, and the empty shelf shows its prompt. The
+shelf makes no label by itself, because a learner who turned all of them off would get a new
+one without asking.
 
 The last paragraph matters: a careful agent refuses to keep or send something
 that looks like a secret unless its user says that it may.
@@ -292,8 +289,8 @@ allow. There `learn.joshhale.me` has to be on the list first.
 8. **Built.** Adding and removing devices, and the recovery code.
 9. **Built.** Reads limited to one account, 500 lessons for each account and
    **Delete my account**.
-10. The first page and **Create account**, with the limit of 20 new accounts a day. This
-    opens the site.
+10. **Built.** The first page and **Create account**, with the limit of 20 new accounts a
+    day. This opens the site.
 
 Each step can ship alone. Sign-up comes last, because every step before it also
 protects other people's accounts.

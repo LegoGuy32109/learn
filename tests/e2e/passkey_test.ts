@@ -146,7 +146,9 @@ test("a closed site shows a signed-out phone only the private page, which signs 
     });
 
     await page.goto(`${base}/`);
-    await expect(page.getByText("This site is private.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Create account" }),
+    ).toBeVisible();
     await expect(page.locator("#account-status")).toHaveCount(0);
 
     const minted = await fetch(`${base}/api/v1/sign-in-invites`, {
@@ -164,7 +166,9 @@ test("a closed site shows a signed-out phone only the private page, which signs 
     // Signing out reloads the page itself, and the closed site answers with its private page.
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByText("This site is private.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Create account" }),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: "Sign in with a passkey" }).click();
     await expect(page.locator("#account-status")).toHaveText(
