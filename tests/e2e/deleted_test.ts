@@ -87,9 +87,8 @@ test("lessons an agent deleted wait in Deleted, and the learner brings them back
     await expect(page.locator("#shelf-restored")).toHaveText(
       "2 lessons restored.",
     );
-    await expect(tab("Deleted")).toContainText("0");
-
-    await tab("All").click();
+    // Three lessons and nothing put away need no filters, so the shelf shows them all again.
+    await expect(tab("Deleted")).toHaveCount(0);
     await expect(rows).toHaveCount(3);
     await expect(
       rows.filter({ hasText: String(DEMO_LESSON.title) }),
