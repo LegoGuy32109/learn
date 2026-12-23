@@ -75,11 +75,17 @@ export function document(
  * The single app shell. The browser app owns shelf, overview and learning surfaces inside it.
  * With a lesson, the shell inlines it so the first paint needs no second request. Without one
  * (the `/shell` document the service worker serves offline) the browser app reads the lesson it
- * already cached in IndexedDB. The session never carries a credential.
+ * already cached in IndexedDB. `origin` is who sent that revision and when, for a lesson of the
+ * account's own. The session never carries a credential.
  */
-export function page(lesson: unknown | null, session: PageSession): string {
+export function page(
+  lesson: unknown | null,
+  session: PageSession,
+  origin: { agent: string | null; createdAt: number } | null = null,
+): string {
   const scripts = [
     lesson === null ? "" : `window.__LESSON__=${inlineJson(lesson)};`,
+    origin === null ? "" : `window.__ORIGIN__=${inlineJson(origin)};`,
     `window.__SESSION__=${inlineJson(session)}`,
   ].join("");
   const body = [

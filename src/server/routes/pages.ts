@@ -31,11 +31,15 @@ export function pageRoutes(dependencies: Dependencies): Route[] {
         session?.accountId ?? FIXTURE_OWNER_ID,
       ));
     return html(
-      page(lesson, {
-        signedIn: session != null,
-        displayName: session?.displayName ?? null,
-        accountId: session?.accountId,
-      }),
+      page(
+        lesson,
+        {
+          signedIn: session != null,
+          displayName: session?.displayName ?? null,
+          accountId: session?.accountId,
+        },
+        owned && { agent: owned.agent, createdAt: owned.createdAt },
+      ),
     );
   };
   return [

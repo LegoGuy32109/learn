@@ -117,18 +117,18 @@ function done(request) {
 }
 
 export const localRepository = {
-  /** Store a Lesson Revision once; an existing copy is never replaced. @param {Lesson} lesson @param {Origin} [origin] */
+  /** Store a Lesson Revision once; an existing copy only gains who sent it. @param {Lesson} lesson @param {Origin} [origin] */
   async seed(lesson, origin) {
     const db = await open();
-    const found = await done(
-      objectStore(db, "lessons", "readonly").get(lesson.revisionId),
+    const found = /** @type {LessonRecord | undefined} */ (
+      await done(objectStore(db, "lessons", "readonly").get(lesson.revisionId))
     );
-    if (found) return;
+    if (found && (found.origin || !origin)) return;
     await done(
       objectStore(db, "lessons", "readwrite").put({
         id: lesson.revisionId,
-        lesson,
-        cachedAt: new Date().toISOString(),
+        lesson: found?.lesson ?? lesson,
+        cachedAt: found?.cachedAt ?? new Date().toISOString(),
         ...(origin && { origin }),
       }),
     );
