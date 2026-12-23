@@ -33,7 +33,7 @@ async function walk(size: keyof typeof sizes, scheme: "light" | "dark") {
     for (const { cards } of doc.concepts) { await readCards(page, cards.length); asked = await answerCorrectly(page); await press(page, "Continue"); }
     for (let i = 0; i < 3; i++) { await answerCorrectly(page); await press(page, "Continue"); }
     await page.locator(".lessonhero").waitFor();
-    await expect(page.locator("#sync-status")).not.toContainText("Syncing");
+    await expect.poll(async () => (await (await fetch(`${origin}/api/v1/shelf`, { headers: { "x-learn-label": phrase } })).json()).lessons.find((l: { lessonId: string }) => l.lessonId === first.lessonId).progress?.conceptsLearned).toBe(3);
     doc.questions.find((q) => asked.includes(q.stem))!.stem += " Exactly?";
     doc.concepts[0].cards[0].body[0] = doc.concepts[0].cards[0].body[0].replace("may serve it", "can serve it");
     await send(`/${first.lessonId}/revisions?base=${first.revisionId}`);
