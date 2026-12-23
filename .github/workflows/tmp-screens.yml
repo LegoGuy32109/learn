@@ -1,0 +1,24 @@
+# Temporary, on its own throwaway branch: takes pictures of a lesson draft in the local app and leaves
+# them on a second throwaway branch.
+name: Lesson screens (temporary)
+on:
+  push:
+    branches: [tmp-script-lesson-screens]
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.x }
+      - run: bun install --frozen-lockfile && bunx playwright install --with-deps chromium
+      - run: mkdir -p /tmp/r && (timeout 240 bun tests/tmp-screens/screens.ts /tmp/r > /tmp/r/log.txt 2>&1 || true)
+      - run: |
+          git switch -q --orphan tmp-script-lesson-results
+          cp -r /tmp/r/* .
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Results for ${GITHUB_SHA}"
+          git push -q -f origin tmp-script-lesson-results

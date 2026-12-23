@@ -1,0 +1,770 @@
+{
+  "schema": "lesson/v1",
+  "title": "How cards stop scripts from running",
+  "assumedKnowledge": "You build with TypeScript and React, and you know what innerHTML does.",
+  "concepts": [
+    {
+      "id": "9c9d72ee-6617-4a5c-b3a8-b5b0ad8d7af1",
+      "title": "Where a string becomes code",
+      "statement": "Predict what a browser does with a stored string, from how the page inserts it and what it holds.",
+      "poolId": "8b28d65e-674d-4239-a858-601e11104e80",
+      "options": [
+        {
+          "id": "runs",
+          "text": "The browser builds an element from it, and its code runs."
+        },
+        {
+          "id": "inert",
+          "text": "The browser builds an element from it, but its code never runs."
+        },
+        {
+          "id": "text",
+          "text": "The browser builds no element, and the reader sees the characters."
+        }
+      ],
+      "misconceptions": [
+        {
+          "id": "only_script",
+          "statement": "Only a script tag can run code.",
+          "correctingCardId": "c49c860e-76b4-45e1-9cfd-f48b74875e05"
+        },
+        {
+          "id": "script_runs",
+          "statement": "A script tag put in with innerHTML runs like one in the page's own source.",
+          "correctingCardId": "c49c860e-76b4-45e1-9cfd-f48b74875e05"
+        },
+        {
+          "id": "stays_text",
+          "statement": "A string from the database stays text, however the page inserts it.",
+          "correctingCardId": "50b2bd11-083f-4ad2-b343-4179a2ac2900"
+        },
+        {
+          "id": "jsx_parses",
+          "statement": "JSX reads the HTML in a string that you put in braces.",
+          "correctingCardId": "50b2bd11-083f-4ad2-b343-4179a2ac2900"
+        },
+        {
+          "id": "react_cleans",
+          "statement": "React cleans the HTML you give to dangerouslySetInnerHTML.",
+          "correctingCardId": "48920cf5-7b3d-43dc-a4a5-9ae64ebf8d42"
+        },
+        {
+          "id": "needs_event",
+          "statement": "Code in a link is dead, because nothing on the page triggers it.",
+          "correctingCardId": "48920cf5-7b3d-43dc-a4a5-9ae64ebf8d42"
+        }
+      ],
+      "cards": [
+        {
+          "id": "50b2bd11-083f-4ad2-b343-4179a2ac2900",
+          "heading": "A string is harmless until something parses it as HTML",
+          "body": [
+            "A card is a string in the database, and a string can't do anything. It turns into code only when the browser's HTML parser reads it and builds elements from it. So ask <mark>who parses this string, and as what?</mark>",
+            "<code>el.textContent = s</code> never starts the HTML parser. Whatever <code>s</code> holds, the reader sees those characters. <code>el.innerHTML = s</code> does start it. This app builds each screen as one long HTML string and gives it to <code>innerHTML</code>, so every value inside that string gets parsed too.",
+            "React takes the first road by default. <code>&lt;h1>{title}&lt;/h1></code> escapes the title, so <code>&lt;img src=x onerror=alert(1)></code> shows up as text. You have to write <code>dangerouslySetInnerHTML</code> to get the second road. Template strings work the other way round: a value goes in raw unless the code calls something first."
+          ]
+        },
+        {
+          "id": "c49c860e-76b4-45e1-9cfd-f48b74875e05",
+          "heading": "The script tag is the one that doesn't run",
+          "body": [
+            "Put <code>&lt;script>alert(1)&lt;/script></code> into <code>innerHTML</code> and nothing happens. The HTML standard says that script elements inserted this way don't execute. The element is on the page, but it's inert.",
+            "Now try <code>&lt;img src=x onerror=alert(1)></code>. The image fails to load, the browser fires an error event, and the handler in the attribute runs. No script tag, no tap. MDN uses nearly the same line to warn people about <code>innerHTML</code>.",
+            "Before this change, a card went into <code>innerHTML</code> exactly as it was stored. A bad one could have run code in your signed-in page, though not with the tag most people look for first. A filter that only removes script tags removes the one that was already dead."
+          ]
+        },
+        {
+          "id": "48920cf5-7b3d-43dc-a4a5-9ae64ebf8d42",
+          "heading": "A link can carry code, and React won't clean raw HTML",
+          "body": [
+            "A <code>javascript:</code> URL holds code where an address should be. <code>&lt;a href=\"javascript:alert(1)\">notes&lt;/a></code> looks like any link and runs its code when someone follows it. Nothing happens on load, so a test that only opens the page finds nothing wrong.",
+            "React 19 covers part of this. Give a <code>javascript:</code> URL to <code>href</code> and React swaps it for one that throws an error. But it doesn't look inside the string you pass to <code>dangerouslySetInnerHTML</code>. That string goes to <code>innerHTML</code> with the same results: an <code>onerror</code> runs, and a script tag stays inert.",
+            "Cards here allow no links at all, which settles the question. An address goes in the lesson's sources instead."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dc398945-ee9a-4a93-a5c5-4dc644da06a8",
+      "title": "A list of exact spellings",
+      "statement": "Decide what the card rule does with a piece of text, from its exact spelling.",
+      "poolId": "9b4a9650-0557-4fd9-b3a0-f5848d47b905",
+      "options": [
+        {
+          "id": "tag",
+          "text": "It passes, and the page builds the element that the author wrote."
+        },
+        {
+          "id": "refused",
+          "text": "The server refuses the lesson, and a page would show it as text."
+        },
+        {
+          "id": "text",
+          "text": "The server accepts it as plain text, and the page shows it so."
+        }
+      ],
+      "misconceptions": [
+        {
+          "id": "blocklist",
+          "statement": "The rule lists dangerous tags, so a tag it has never heard of gets through.",
+          "correctingCardId": "2c793710-56cd-48c5-940f-f13be0d1b091"
+        },
+        {
+          "id": "close_enough",
+          "statement": "The rule reads tags the way a browser does, so upper or lower case makes no difference.",
+          "correctingCardId": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc"
+        },
+        {
+          "id": "every_lt",
+          "statement": "Every < counts as the start of a tag.",
+          "correctingCardId": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc"
+        },
+        {
+          "id": "no_attributes",
+          "statement": "The rule refuses every attribute, because attributes are how code gets in.",
+          "correctingCardId": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc"
+        },
+        {
+          "id": "silent_text",
+          "statement": "The server quietly keeps a tag it doesn't know and lets it show as text.",
+          "correctingCardId": "d9939ec6-deac-44cd-b972-1efa26121048"
+        }
+      ],
+      "cards": [
+        {
+          "id": "2c793710-56cd-48c5-940f-f13be0d1b091",
+          "heading": "The rule never asks whether a tag is dangerous",
+          "body": [
+            "There are two ways to write a filter like this. A blocklist names what's bad: <code>script</code>, <code>onerror</code>, <code>javascript:</code>. An allowlist names what's good and turns the rest away. <mark>They differ in what happens when the list has a gap.</mark>",
+            "A blocklist has to know everything a browser accepts. <code>&lt;SCRIPT></code> is a script tag too. <code>&lt;img/src=x/onerror=alert(1)></code> works without a single space. Inside an attribute, <code>java&amp;#115;cript:</code> means <code>javascript:</code>. Miss one and it runs.",
+            "Miss something on an allowlist and a harmless tag gets refused, which somebody notices. If browsers add a new tag next year, nobody has to update this app. Think of a Rust <code>match</code> that names the good cases and sends <code>_</code> to the safe arm."
+          ]
+        },
+        {
+          "id": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc",
+          "heading": "Close to an allowed tag isn't close enough",
+          "body": [
+            "HTML starts a tag only where <code>&lt;</code> is followed by a letter, <code>/</code>, <code>!</code> or <code>?</code>. At each of those places, <code>markup.js</code> tries one regular expression. It knows <code>&lt;code></code>, <code>&lt;em></code>, <code>&lt;strong></code>, a <code>&lt;span></code> with one of six colors, a <code>&lt;mark></code> with or without one, as in <code>&lt;mark data-color=\"blue\"></code>, and the closing tags. Count each color separately and that's 21 strings, the only tags an author can put on the page.",
+            "Everything else fails, even when a browser would accept it: <code>&lt;EM></code>, <code>&lt;em ></code> with a space, <code>&lt;span data-color='red'></code> in single quotes. <code>&lt;em onclick=\"alert(1)\"></code> fails too. Nobody strips the attribute and keeps the tag.",
+            "The <code>&lt;</code> in <code>I &lt;3 Rust</code> isn't a failure. No tag can start there, so it was only ever text and the server takes it."
+          ]
+        },
+        {
+          "id": "d9939ec6-deac-44cd-b972-1efa26121048",
+          "heading": "The page gets new HTML, not cleaned-up HTML",
+          "body": [
+            "<code>pieces()</code> splits a card into four kinds of piece: text, an opening tag, a closing tag, or a refused <code>&lt;</code>. In Rust it would be an enum. <code>renderMarkup()</code> then writes new HTML from that list. It copies an allowed tag, closes any that were left open, and escapes everything else.",
+            "Cleaning is the riskier way. Cut the inner tag out of <code>&lt;scr&lt;script>ipt></code> and what's left joins up into <code>&lt;script></code>. New output built from known pieces has no leftovers to join.",
+            "A tag that isn't on the list is handled twice. The page shows it as the characters that were typed, because a reader can't fix it. The server refuses the whole lesson and names the tag, because the agent that sent it can."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c942a49e-8b13-4c1a-843d-facbd6928aec",
+      "title": "Three characters, three jobs",
+      "statement": "Say which character has to be escaped in a given place, and what goes wrong without it.",
+      "poolId": "a1ba6be6-ca1f-4cdd-9f91-659801443321",
+      "options": [
+        {
+          "id": "lt",
+          "text": "Escaping <, because that's the character that can start a tag."
+        },
+        {
+          "id": "amp",
+          "text": "Escaping &, because that's what can start a character reference."
+        },
+        {
+          "id": "quote",
+          "text": "Escaping \", because that's the character that can end a value."
+        }
+      ],
+      "misconceptions": [
+        {
+          "id": "decoded_tag",
+          "statement": "The browser turns &lt; back into < and then reads it as a tag.",
+          "correctingCardId": "07ca09ba-c442-495b-9198-b5bc6ba3f8e9"
+        },
+        {
+          "id": "amp_harmless",
+          "statement": "A bare & always shows as itself, so it doesn't need escaping.",
+          "correctingCardId": "7339f74f-ed15-4660-8fac-91b460b920b7"
+        },
+        {
+          "id": "lt_enough",
+          "statement": "Escaping < is enough everywhere, because nothing can get in without a tag.",
+          "correctingCardId": "1ab6b0bc-db3f-4c4f-a488-a3fa8f568b69"
+        },
+        {
+          "id": "quote_text",
+          "statement": "A quote mark can break out of ordinary text, as it can out of an attribute.",
+          "correctingCardId": "1ab6b0bc-db3f-4c4f-a488-a3fa8f568b69"
+        },
+        {
+          "id": "ref_ends",
+          "statement": "A reference such as &quot; ends an attribute's value once the browser decodes it.",
+          "correctingCardId": "1ab6b0bc-db3f-4c4f-a488-a3fa8f568b69"
+        }
+      ],
+      "cards": [
+        {
+          "id": "07ca09ba-c442-495b-9198-b5bc6ba3f8e9",
+          "heading": "An escaped &lt; never turns back into a tag",
+          "body": [
+            "<code>&amp;lt;</code> looks fragile. Won't the browser decode it to <code>&lt;</code> and then find a tag? No, because the parser reads the characters once, in order. A raw <code>&lt;</code> makes it look for a tag name. An <code>&amp;</code> makes it read a <em>character reference</em>, and the result goes straight into the text.",
+            "By then the moment to start a tag has passed. So <code>&amp;lt;img src=x onerror=alert(1)&amp;gt;</code> is a sentence about an image, and no image gets built.",
+            "That's why an author may write <code>&amp;lt;</code> in a card. It's how you show the character, and in text it can do nothing more. <mark data-color=\"red\">One mistake undoes it:</mark> reading the finished text back out of the page and giving it to <code>innerHTML</code> again. That's a second parse, and this time the <code>&lt;</code> is raw."
+          ]
+        },
+        {
+          "id": "7339f74f-ed15-4660-8fac-91b460b920b7",
+          "heading": "Escaping &amp; keeps the words true",
+          "body": [
+            "Leave <code>&amp;</code> alone and no code runs, but the text can lie. Take an option that says <code>Write &amp;lt; for less-than</code>. Unescaped, the reader sees <code>Write &lt; for less-than</code>, and the answer on screen is no longer the one in the lesson.",
+            "Order matters too. <code>escape()</code> replaces <code>&amp;</code> first and <code>&lt;</code> after it. Swap them and a plain <code>&lt;</code> becomes <code>&amp;lt;</code>, whose <code>&amp;</code> is then escaped again into <code>&amp;amp;lt;</code>. The reader sees four characters where there should be one.",
+            "Cards are the exception. A complete reference such as <code>&amp;lt;</code> stays as it is there, because the author meant it. An option is plain text with no such deal, so <code>plainAsMarkup()</code> escapes its <code>&amp;</code> before it goes into a feedback text."
+          ]
+        },
+        {
+          "id": "1ab6b0bc-db3f-4c4f-a488-a3fa8f568b69",
+          "heading": "A quote mark matters only inside an attribute",
+          "body": [
+            "Between <code>&lt;p></code> and <code>&lt;/p></code>, a <code>\"</code> is just a quote mark. Inside an attribute it ends the value. The progress bar puts each concept's title in <code>aria-label=\"...\"</code>, and a title of <code>Cache\" onclick=\"alert(1)</code> would close the label and add a handler. There's no <code>&lt;</code> anywhere in it.",
+            "<code>escape()</code> writes the mark as <code>&amp;quot;</code>. The browser decodes that while it is still inside the value, so the label contains a quote mark and carries on.",
+            "It leaves <code>'</code> alone, and that's safe only because these views always write attributes in double quotes. Put a value in single quotes, or in none, and this function isn't enough. React avoids the problem on the client: it sets attributes one by one and never writes them into a string."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a987f733-2348-4b51-8fe5-c11d1c573743",
+      "title": "Two checks, and what neither covers",
+      "statement": "Say which check stops a piece of HTML, and spot the case where neither does.",
+      "poolId": "7221c362-4e85-40f5-95a3-aab6e21c0084",
+      "options": [
+        {
+          "id": "save",
+          "text": "The server refuses the lesson, so it never gets stored."
+        },
+        {
+          "id": "draw",
+          "text": "The browser shows it as text at the moment it draws it."
+        },
+        {
+          "id": "none",
+          "text": "Neither check stops it, and its code then runs on the page."
+        }
+      ],
+      "misconceptions": [
+        {
+          "id": "side_door",
+          "statement": "An agent that calls the API directly gets round the check.",
+          "correctingCardId": "b5df7176-110e-4319-b034-c98135c9788d"
+        },
+        {
+          "id": "browser_only",
+          "statement": "The server stores whatever it's sent, and only the browser makes it safe.",
+          "correctingCardId": "b5df7176-110e-4319-b034-c98135c9788d"
+        },
+        {
+          "id": "stored_clean",
+          "statement": "The server refuses bad lessons, so every stored lesson must be clean.",
+          "correctingCardId": "4e11a870-e51a-4534-a373-568810f1ecb1"
+        },
+        {
+          "id": "unchecked",
+          "statement": "A page can show a text safely only if the server checked it first.",
+          "correctingCardId": "4e11a870-e51a-4534-a373-568810f1ecb1"
+        },
+        {
+          "id": "every_field",
+          "statement": "The card rule covers every text in a lesson, titles included.",
+          "correctingCardId": "1b011aec-f15e-44b9-a0fc-07150fb2968f"
+        },
+        {
+          "id": "automatic",
+          "statement": "A template string escapes the values you put in it, as JSX does.",
+          "correctingCardId": "1b011aec-f15e-44b9-a0fc-07150fb2968f"
+        }
+      ],
+      "cards": [
+        {
+          "id": "b5df7176-110e-4319-b034-c98135c9788d",
+          "heading": "The server's check helps the agent, the browser's protects you",
+          "body": [
+            "When an agent sends a lesson, the server runs <code>markupProblems()</code> on every card heading, paragraph and feedback text. One refused tag and the lesson isn't stored. New lessons and new versions go through the same check, and the API has no way round it.",
+            "The agent gets something useful back: which tag, where it is, and what's allowed instead. It can fix the lesson and send it again. The browser can't offer that. It has a reader waiting, so it shows the text and carries on.",
+            "Both checks split the text with the same function, <code>pieces()</code>. With two parsers, any disagreement would be a gap, where one side reads plain text and the other builds a tag."
+          ]
+        },
+        {
+          "id": "4e11a870-e51a-4534-a373-568810f1ecb1",
+          "heading": "Stored doesn't mean checked",
+          "body": [
+            "The server's check tells you about lessons that went through it. It says nothing about the rest. Rows from before the rule are still in the database, your phone keeps its own copies for offline use, and a script with database access can write a row without asking anyone.",
+            "So <code>renderMarkup()</code> assumes that nothing was checked. It runs each time a card or feedback is drawn, on whatever string turns up. An old card with <code>&lt;img src=x onerror=alert(1)></code> shows those characters, and nobody had to rewrite the row.",
+            "<mark>Put the check that protects the reader last, right before <code>innerHTML</code>.</mark> Every route into the page passes that point, including the ones nobody has thought of."
+          ]
+        },
+        {
+          "id": "1b011aec-f15e-44b9-a0fc-07150fb2968f",
+          "heading": "A title is safe only because a view remembers",
+          "body": [
+            "Titles, options and questions are plain text, so the card rule doesn't look for tags in them. A lesson titled <code>&lt;img src=x onerror=alert(1)></code> is valid, and the server stores it. It's harmless because every view calls <code>escape()</code> on the title.",
+            "A new screen that writes <code>${lesson.title}</code> into its HTML without that call would run the title's code, and neither check would notice. In JSX the same slip does no harm. In Rust you could make an <code>Html</code> type that only the escaping functions can build, and the compiler would find the missing call.",
+            "A further layer would be a Content-Security-Policy header that forbids inline handlers. The app doesn't send one today. OWASP recommends it as an extra defense, never as the main one."
+          ]
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "c1017038-3c19-4226-94d9-684188949294",
+      "conceptId": "9c9d72ee-6617-4a5c-b3a8-b5b0ad8d7af1",
+      "poolId": "8b28d65e-674d-4239-a858-601e11104e80",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A page runs el.innerHTML = card, and card holds <img src=x onerror=alert(1)>. There is no file called x. What happens?",
+      "correctingCardId": "c49c860e-76b4-45e1-9cfd-f48b74875e05",
+      "key": "runs",
+      "map": {
+        "inert": "only_script",
+        "text": "stays_text"
+      },
+      "feedback": {
+        "runs": "Right. The image fails to load, and the handler in <code>onerror</code> runs.",
+        "inert": "That's what happens to a script tag. An <code>onerror</code> handler is live, and the missing file sets it off.",
+        "text": "That would need <code>textContent</code>. <code>innerHTML</code> parses the string and builds the image."
+      }
+    },
+    {
+      "id": "aab015b9-1009-4b36-abe9-8ab6aa3db134",
+      "conceptId": "9c9d72ee-6617-4a5c-b3a8-b5b0ad8d7af1",
+      "poolId": "8b28d65e-674d-4239-a858-601e11104e80",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A page runs el.innerHTML = card, and card holds <script>alert(1)</script>. What happens?",
+      "correctingCardId": "c49c860e-76b4-45e1-9cfd-f48b74875e05",
+      "key": "inert",
+      "map": {
+        "runs": "script_runs",
+        "text": "stays_text"
+      },
+      "feedback": {
+        "runs": "The same tag in the page's own source would run. Inserted through <code>innerHTML</code>, it doesn't execute.",
+        "inert": "Right. The element is there, and the HTML standard says it doesn't execute.",
+        "text": "<code>innerHTML</code> does parse the string, so there is a script element on the page. It just doesn't execute."
+      }
+    },
+    {
+      "id": "2c107f04-c4f9-4034-bb39-6d665c8b517b",
+      "conceptId": "9c9d72ee-6617-4a5c-b3a8-b5b0ad8d7af1",
+      "poolId": "8b28d65e-674d-4239-a858-601e11104e80",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A React component returns <h1>{title}</h1>. The title from the database is <img src=x onerror=alert(1)>. What happens?",
+      "correctingCardId": "50b2bd11-083f-4ad2-b343-4179a2ac2900",
+      "key": "text",
+      "map": {
+        "runs": "jsx_parses",
+        "inert": "jsx_parses"
+      },
+      "feedback": {
+        "runs": "Braces never parse HTML. React escapes the string, so there is no image to fail.",
+        "inert": "There is no element at all. React escapes the string before it reaches the page.",
+        "text": "Right. React escapes what you put in braces, so the heading shows the tag as words."
+      }
+    },
+    {
+      "id": "039bbd57-7e67-4f4a-b736-7b4e62bb1745",
+      "conceptId": "9c9d72ee-6617-4a5c-b3a8-b5b0ad8d7af1",
+      "poolId": "8b28d65e-674d-4239-a858-601e11104e80",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A page runs el.innerHTML = card, and card holds <a href=\"javascript:alert(1)\">notes</a>. The reader taps the link. What happens?",
+      "correctingCardId": "48920cf5-7b3d-43dc-a4a5-9ae64ebf8d42",
+      "key": "runs",
+      "map": {
+        "inert": "needs_event",
+        "text": "stays_text"
+      },
+      "feedback": {
+        "runs": "Right. Following a <code>javascript:</code> URL executes its code. Nothing had to happen before the tap.",
+        "inert": "It does nothing on load, but the tap is the trigger. The browser executes the code in the address.",
+        "text": "<code>innerHTML</code> parsed the string, so there is a real link to tap."
+      }
+    },
+    {
+      "id": "259c4dc1-0b36-4873-8fab-87f303444634",
+      "conceptId": "9c9d72ee-6617-4a5c-b3a8-b5b0ad8d7af1",
+      "poolId": "8b28d65e-674d-4239-a858-601e11104e80",
+      "type": "mcq",
+      "reserved": true,
+      "stem": "A React component that is already on screen passes a card to dangerouslySetInnerHTML. The card holds <script>alert(1)</script>. What happens?",
+      "correctingCardId": "48920cf5-7b3d-43dc-a4a5-9ae64ebf8d42",
+      "key": "inert",
+      "map": {
+        "runs": "script_runs",
+        "text": "react_cleans"
+      },
+      "feedback": {
+        "runs": "React sets <code>innerHTML</code> here, so the same rule holds: an inserted script tag doesn't execute. An <code>onerror</code> would have.",
+        "inert": "Right, and it's luck rather than safety. React didn't check the string, and an <code>onerror</code> in it would have run.",
+        "text": "React only escapes values in braces. This prop hands the string over as HTML."
+      }
+    },
+    {
+      "id": "ab917489-a5c9-40c2-b4cd-2ed7b5058157",
+      "conceptId": "dc398945-ee9a-4a93-a5c5-4dc644da06a8",
+      "poolId": "9b4a9650-0557-4fd9-b3a0-f5848d47b905",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "An agent sends a lesson with a card that says <EM>wait</EM>, in capitals. What does the card rule do?",
+      "correctingCardId": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc",
+      "key": "refused",
+      "map": {
+        "tag": "close_enough",
+        "text": "silent_text"
+      },
+      "feedback": {
+        "tag": "A browser would treat <code>&lt;EM></code> and <code>&lt;em></code> alike. The rule knows one spelling, and it's in lower case.",
+        "refused": "Right. It would be harmless, but it isn't one of the exact spellings, and the rule asks nothing else.",
+        "text": "A page would show it as text, but the lesson doesn't get that far. The server refuses it and names the tag."
+      }
+    },
+    {
+      "id": "bff9b9dd-f51e-4852-83db-f06a32d6260d",
+      "conceptId": "dc398945-ee9a-4a93-a5c5-4dc644da06a8",
+      "poolId": "9b4a9650-0557-4fd9-b3a0-f5848d47b905",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "An agent sends a lesson with a card that says <mark data-color=\"blue\">cache</mark>. What does the card rule do?",
+      "correctingCardId": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc",
+      "key": "tag",
+      "map": {
+        "refused": "no_attributes",
+        "text": "no_attributes"
+      },
+      "feedback": {
+        "tag": "Right. The whole tag, attribute included, is one of the allowed strings.",
+        "refused": "This attribute is part of an allowed spelling. Another attribute, or a color off the list, would be refused.",
+        "text": "It's one of the allowed spellings, color and all, so the page builds a real highlight."
+      }
+    },
+    {
+      "id": "6c11aaa8-3c71-4533-9411-20239a5b5428",
+      "conceptId": "dc398945-ee9a-4a93-a5c5-4dc644da06a8",
+      "poolId": "9b4a9650-0557-4fd9-b3a0-f5848d47b905",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "An agent sends a lesson with a card that says: I <3 Rust. What does the card rule do with the < sign?",
+      "correctingCardId": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc",
+      "key": "text",
+      "map": {
+        "tag": "every_lt",
+        "refused": "every_lt"
+      },
+      "feedback": {
+        "tag": "No browser builds an element from <code>&lt;3</code>. A tag name has to start with a letter.",
+        "refused": "HTML can't start a tag with a digit, so the rule doesn't treat this as one. The lesson is fine.",
+        "text": "Right. A digit can't start a tag, so there's nothing to refuse, and the page still escapes the <code>&lt;</code>."
+      }
+    },
+    {
+      "id": "0e00e262-17c5-4e36-ab40-b0deb2e4a480",
+      "conceptId": "dc398945-ee9a-4a93-a5c5-4dc644da06a8",
+      "poolId": "9b4a9650-0557-4fd9-b3a0-f5848d47b905",
+      "type": "numeric",
+      "reserved": false,
+      "stem": "A card's author can use plain tags, colored spans and highlights. Count each color and each closing tag separately. About how many different tags does the learn app let through?",
+      "correctingCardId": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc",
+      "answer": 21,
+      "tolerance": 4,
+      "unit": "tags",
+      "feedback": "21: three plain tags, six spans, seven marks and five closing tags. The point is that the list is short enough to read, so nothing on it is a surprise."
+    },
+    {
+      "id": "1f568898-11b8-4dd6-aa87-1c4d78c547dc",
+      "conceptId": "dc398945-ee9a-4a93-a5c5-4dc644da06a8",
+      "poolId": "9b4a9650-0557-4fd9-b3a0-f5848d47b905",
+      "type": "mcq",
+      "reserved": true,
+      "stem": "Next year browsers add a <popup> tag that runs code from an attribute named onopen. Nobody updates the learn app, and an agent sends a card with that tag. What does the card rule do?",
+      "correctingCardId": "2c793710-56cd-48c5-940f-f13be0d1b091",
+      "key": "refused",
+      "map": {
+        "tag": "blocklist",
+        "text": "silent_text"
+      },
+      "feedback": {
+        "tag": "That's how a list of bad tags would fail. This list names the good ones, and <code>&lt;popup></code> isn't there.",
+        "refused": "Right. The rule doesn't need to know what the tag does. It isn't on the list.",
+        "text": "A page would show it as text, but the server speaks up first and refuses the lesson."
+      }
+    },
+    {
+      "id": "cbd77092-d6c9-433b-bc90-edaeb6127ea5",
+      "conceptId": "c942a49e-8b13-4c1a-843d-facbd6928aec",
+      "poolId": "a1ba6be6-ca1f-4cdd-9f91-659801443321",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A quiz option holds exactly this text: AT&amp;T is how HTML source spells it. The page puts it between <button> and </button>. Which escape makes the reader see the option as it was written?",
+      "correctingCardId": "7339f74f-ed15-4660-8fac-91b460b920b7",
+      "key": "amp",
+      "map": {
+        "lt": "decoded_tag",
+        "quote": "amp_harmless"
+      },
+      "feedback": {
+        "lt": "There's no <code>&lt;</code> in the option, and nothing here could become a tag. What the browser would decode is the reference that <code>&amp;</code> starts.",
+        "amp": "Right. Without it the reader sees \"AT&amp;T is how HTML source spells it\", which is wrong.",
+        "quote": "The option sits in text, where a quote mark does nothing. What the browser would decode is the reference that <code>&amp;</code> starts."
+      }
+    },
+    {
+      "id": "eb637bab-40d1-4957-9bbe-d5013f62917d",
+      "conceptId": "c942a49e-8b13-4c1a-843d-facbd6928aec",
+      "poolId": "a1ba6be6-ca1f-4cdd-9f91-659801443321",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A view puts a concept's title in aria-label=\"...\". Somebody names a concept: Cache\" onclick=\"alert(1). Which escape keeps the title from adding a click handler?",
+      "correctingCardId": "1ab6b0bc-db3f-4c4f-a488-a3fa8f568b69",
+      "key": "quote",
+      "map": {
+        "lt": "lt_enough",
+        "amp": "ref_ends"
+      },
+      "feedback": {
+        "lt": "This title has no <code>&lt;</code> in it. It gets out of the label without starting a tag.",
+        "amp": "A character reference can't end a value, because the browser decodes it while still inside. The raw mark is what ends it.",
+        "quote": "Right. Written as <code>&amp;quot;</code>, the mark stays part of the label."
+      }
+    },
+    {
+      "id": "e71b33c8-5f0e-443c-a270-df50c0d929b6",
+      "conceptId": "c942a49e-8b13-4c1a-843d-facbd6928aec",
+      "poolId": "a1ba6be6-ca1f-4cdd-9f91-659801443321",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "Feedback goes between <p> and </p>. One old text says: She wrote \"try this\" & pasted <img src=x onerror=alert(1)>. Which escape keeps its code from running?",
+      "correctingCardId": "07ca09ba-c442-495b-9198-b5bc6ba3f8e9",
+      "key": "lt",
+      "map": {
+        "amp": "decoded_tag",
+        "quote": "quote_text"
+      },
+      "feedback": {
+        "lt": "Right. No raw <code>&lt;</code>, no image, and so nothing to fire the handler.",
+        "amp": "A character reference decodes to text and can't start a tag. The raw <code>&lt;</code> is what builds the image.",
+        "quote": "Those marks sit in ordinary text, where they do nothing. They matter only inside an attribute."
+      }
+    },
+    {
+      "id": "a95d1134-ba85-420f-abf8-0ee19fd13d01",
+      "conceptId": "c942a49e-8b13-4c1a-843d-facbd6928aec",
+      "poolId": "a1ba6be6-ca1f-4cdd-9f91-659801443321",
+      "type": "short",
+      "reserved": false,
+      "stem": "A function escapes < first and & second. It gets the single character < and nothing else. What string does it return?",
+      "correctingCardId": "7339f74f-ed15-4660-8fac-91b460b920b7",
+      "answer": "&amp;lt;",
+      "feedback": "<code>&amp;amp;lt;</code>. The first step makes <code>&amp;lt;</code>, and the second escapes the <code>&amp;</code> it just wrote. Escape <code>&amp;</code> first and this can't happen."
+    },
+    {
+      "id": "5dd07c90-d428-4f91-9873-b53a7e64ff54",
+      "conceptId": "c942a49e-8b13-4c1a-843d-facbd6928aec",
+      "poolId": "a1ba6be6-ca1f-4cdd-9f91-659801443321",
+      "type": "mcq",
+      "reserved": true,
+      "stem": "A button carries an option's ID in data-answer=\"...\". An old lesson has an ID with <, & and \" all in it. Which escape decides whether that ID can give the button an extra attribute?",
+      "correctingCardId": "1ab6b0bc-db3f-4c4f-a488-a3fa8f568b69",
+      "key": "quote",
+      "map": {
+        "lt": "lt_enough",
+        "amp": "ref_ends"
+      },
+      "feedback": {
+        "lt": "Inside a quoted value, <code>&lt;</code> is an ordinary character. The mark that closes the value is what lets a new attribute start.",
+        "amp": "A character reference is decoded inside the value and can't close it. A raw quote mark can.",
+        "quote": "Right. Only the closing mark ends the value, and a new attribute can start only after it."
+      }
+    },
+    {
+      "id": "05b7ae15-88e8-4f84-a233-8436fd8f6a2b",
+      "conceptId": "a987f733-2348-4b51-8fe5-c11d1c573743",
+      "poolId": "7221c362-4e85-40f5-95a3-aab6e21c0084",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "The card rule is live. An agent calls the learn API directly with a new lesson, and one card holds <a href=\"javascript:alert(1)\">notes</a>. What becomes of the link?",
+      "correctingCardId": "b5df7176-110e-4319-b034-c98135c9788d",
+      "key": "save",
+      "map": {
+        "draw": "browser_only",
+        "none": "side_door"
+      },
+      "feedback": {
+        "save": "Right. The API runs the check itself, so the agent gets the tag's name back and nothing is stored.",
+        "draw": "The browser would do that, but it never gets the chance. The server checks before it stores.",
+        "none": "The check is in the API, not in the agent's tools, so calling it directly changes nothing."
+      }
+    },
+    {
+      "id": "eb261029-5049-4b49-96ad-83ea64a81278",
+      "conceptId": "a987f733-2348-4b51-8fe5-c11d1c573743",
+      "poolId": "7221c362-4e85-40f5-95a3-aab6e21c0084",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A lesson stored two weeks before the card rule existed has <img src=x onerror=alert(1)> in a card. You open that card now that the rule is live. What becomes of the image?",
+      "correctingCardId": "4e11a870-e51a-4534-a373-568810f1ecb1",
+      "key": "draw",
+      "map": {
+        "save": "stored_clean",
+        "none": "unchecked"
+      },
+      "feedback": {
+        "save": "It was stored before there was a rule, and adding the rule didn't change old rows.",
+        "draw": "Right. <code>renderMarkup()</code> runs on every card it draws, whenever the card was stored.",
+        "none": "The browser doesn't rely on the server's check. It turns the tag into text as it draws the card."
+      }
+    },
+    {
+      "id": "7c3a68c3-099a-475a-b7f9-be7041c81771",
+      "conceptId": "a987f733-2348-4b51-8fe5-c11d1c573743",
+      "poolId": "7221c362-4e85-40f5-95a3-aab6e21c0084",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "Somebody adds a screen to the learn app that writes ${lesson.title} straight into an innerHTML string. One lesson's title is <img src=x onerror=alert(1)>. What becomes of the title's tag?",
+      "correctingCardId": "1b011aec-f15e-44b9-a0fc-07150fb2968f",
+      "key": "none",
+      "map": {
+        "save": "every_field",
+        "draw": "automatic"
+      },
+      "feedback": {
+        "save": "The rule reads card headings, paragraphs and feedback. A title is plain text, so the server accepts this one.",
+        "draw": "That takes a call to <code>escape()</code>, and this screen doesn't make one. A template string inserts the value raw.",
+        "none": "Right. The server doesn't check titles for tags, and the new screen forgot to escape this one."
+      }
+    },
+    {
+      "id": "69b35af5-1888-42d5-88e8-df6f2def0fd2",
+      "conceptId": "a987f733-2348-4b51-8fe5-c11d1c573743",
+      "poolId": "7221c362-4e85-40f5-95a3-aab6e21c0084",
+      "type": "mcq",
+      "reserved": true,
+      "stem": "An import script writes a card straight into the learn app's database and skips the API. The card holds <svg onload=alert(1)>. A reader opens it. What becomes of the tag?",
+      "correctingCardId": "4e11a870-e51a-4534-a373-568810f1ecb1",
+      "key": "draw",
+      "map": {
+        "save": "stored_clean",
+        "none": "unchecked"
+      },
+      "feedback": {
+        "save": "Only the API runs that check, and the script went past it. The card is stored as it is.",
+        "draw": "Right. The browser never asks where a card came from. It treats every one as unchecked.",
+        "none": "Skipping the server's check isn't enough. The browser runs its own on every card it draws."
+      }
+    }
+  ],
+  "sources": [
+    {
+      "type": "repository",
+      "title": "The card rule: pieces, markupProblems and renderMarkup",
+      "locator": "https://github.com/LegoGuy32109/learn/blob/2ae828e6166135f75aeda777230dec8cb67532de/src/shared/lessons/markup.js",
+      "capturedText": null
+    },
+    {
+      "type": "repository",
+      "title": "Where cards and feedback are drawn",
+      "locator": "https://github.com/LegoGuy32109/learn/blob/2ae828e6166135f75aeda777230dec8cb67532de/src/client/learning/views.js",
+      "capturedText": null
+    },
+    {
+      "type": "repository",
+      "title": "Where option text joins a feedback text",
+      "locator": "https://github.com/LegoGuy32109/learn/blob/2ae828e6166135f75aeda777230dec8cb67532de/src/client/learning/flow.js",
+      "capturedText": null
+    },
+    {
+      "type": "repository",
+      "title": "The escape function for plain text",
+      "locator": "https://github.com/LegoGuy32109/learn/blob/2ae828e6166135f75aeda777230dec8cb67532de/src/client/ui/controls.js",
+      "capturedText": null
+    },
+    {
+      "type": "repository",
+      "title": "The server's check before a lesson is stored",
+      "locator": "https://github.com/LegoGuy32109/learn/blob/2ae828e6166135f75aeda777230dec8cb67532de/src/shared/authoring/resolver.js",
+      "capturedText": null
+    },
+    {
+      "type": "repository",
+      "title": "The attack strings the rule is tested with",
+      "locator": "https://github.com/LegoGuy32109/learn/blob/2ae828e6166135f75aeda777230dec8cb67532de/tests/shared/markup_test.ts",
+      "capturedText": null
+    },
+    {
+      "type": "pull request",
+      "title": "Pull request 6, the change this lesson explains",
+      "locator": "https://github.com/LegoGuy32109/learn/pull/6",
+      "capturedText": null
+    },
+    {
+      "type": "documentation",
+      "title": "MDN: Element.innerHTML, security considerations",
+      "locator": "https://developer.mozilla.org/en-US/docs/Web/API/Element/innerHTML",
+      "capturedText": null
+    },
+    {
+      "type": "documentation",
+      "title": "MDN: javascript: URLs",
+      "locator": "https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/javascript",
+      "capturedText": null
+    },
+    {
+      "type": "specification",
+      "title": "HTML standard: scripts inserted with innerHTML",
+      "locator": "https://html.spec.whatwg.org/multipage/scripting.html",
+      "capturedText": null
+    },
+    {
+      "type": "specification",
+      "title": "HTML5 tokenization: how <, & and quotes are read (W3C draft, 2011)",
+      "locator": "https://www.w3.org/TR/2011/WD-html5-20110525/tokenization.html",
+      "capturedText": null
+    },
+    {
+      "type": "documentation",
+      "title": "React: dangerouslySetInnerHTML",
+      "locator": "https://react.dev/reference/react-dom/components/common",
+      "capturedText": null
+    },
+    {
+      "type": "documentation",
+      "title": "React: JSX prevents injection attacks (older docs)",
+      "locator": "https://legacy.reactjs.org/docs/introducing-jsx.html",
+      "capturedText": null
+    },
+    {
+      "type": "documentation",
+      "title": "React 19 release notes",
+      "locator": "https://github.com/react/react/releases/tag/v19.0.0",
+      "capturedText": null
+    },
+    {
+      "type": "documentation",
+      "title": "OWASP: Cross Site Scripting Prevention Cheat Sheet",
+      "locator": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
+      "capturedText": null
+    }
+  ],
+  "provenance": {
+    "status": "provided",
+    "client": "Claude Duet",
+    "harness": "Claude Code",
+    "model": "unknown",
+    "client_version": "unknown",
+    "session_reference": "unknown"
+  }
+}
