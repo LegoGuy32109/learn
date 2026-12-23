@@ -74,6 +74,7 @@ const exampleRevision = {
     revisionId: exampleRevisionId,
   },
   createdAt: 1758412800000,
+  agent: null,
 };
 
 function problem(status: number, title: string, detail: string) {
