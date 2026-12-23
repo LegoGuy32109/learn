@@ -115,7 +115,7 @@ function readParts(lesson) {
       ...cardFlow(lesson, card).flatMap((part) =>
         "text" in part
           ? [shown(part.text)]
-          : part.slides.steps.map(({ say }) => say),
+          : part.slides.steps.map(({ say }) => say ?? ""),
       ),
     ];
     read.set(card, parts);

@@ -107,8 +107,8 @@ no agent sees them.
 ### A Card holds text, simple formatting and named colors
 
 Built. The rule is part of `lesson/v1`, so it holds for a token as well as the
-label: `docs/api-v1.md`, "Markup in Cards and feedback". Since then a Card can also
-show drawings, which the server checks the same way: "Slides" there.
+label: `docs/api-v1.md`, "Markup in Cards and feedback". Since then Cards,
+Questions, feedback and options can also show drawings, which the server checks the same way: "Slides" there.
 
 ### Delete is real for agents, and the learner can restore
 

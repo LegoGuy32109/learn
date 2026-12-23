@@ -577,14 +577,8 @@ span.fresh {
   color: var(--a-ink-3);
 }
 /* Slides on a Card: public/js/slides.js. Every picture stands in the same place at the same size. */
-.slides {
-  margin: 18px 0;
-  padding: 12px;
-  border: 1px solid var(--a-line);
-  border-radius: var(--a-r);
-  background: var(--a-surface);
-  /* Sideways belongs to the slides, and up and down to the page. */
-  touch-action: pan-y pinch-zoom;
+.slides,
+.opt {
   --draw-ink: var(--a-ink);
   --draw-soft: var(--a-ink-3);
   --draw-line: var(--a-track-edge);
@@ -598,20 +592,45 @@ span.fresh {
   --draw-blue: var(--a-text-blue);
   --draw-purple: var(--a-text-purple);
 }
+.slides {
+  margin: 18px 0;
+  padding: 12px;
+  border: 1px solid var(--a-line);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+  /* Sideways belongs to the slides, and up and down to the page. */
+  touch-action: pan-y pinch-zoom;
+}
 .slides:last-child {
   margin-bottom: 0;
 }
-.slides .picture {
+/* In a Question and under feedback the gap of the page keeps the distance. */
+.region > .slides {
+  margin: 0;
+}
+/* An option with a picture, before the answer and after it. */
+.opt .picture {
+  display: block;
+  margin-top: 8px;
+}
+.opt span {
+  display: block;
+}
+.answered .slides {
+  margin: 10px 0 0;
+}
+.picture {
   -webkit-user-select: none;
   user-select: none;
 }
 .slides .picture.off {
   display: none;
 }
+.picture svg,
 .slides svg {
   display: block;
 }
-.slides .picture svg {
+.picture svg {
   width: 100%;
   height: auto;
   max-height: 60vh;

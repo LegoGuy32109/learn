@@ -161,8 +161,9 @@ text and shows as typed.
 
 ### Slides
 
-A Card can show pictures between its paragraphs: one, or several that the learner
-goes through with arrows, dots or a swipe. Nothing moves. Each slide is a still
+A lesson can show pictures: between the paragraphs of a Card, under the text of a Question,
+under its feedback and on its options. A place shows one, or several that the learner goes
+through with arrows, dots or a swipe. Nothing moves. Each slide is a still
 picture in the same place, so what changed is easy to see. The pictures are in the
 optional list `media` at the top of the document:
 
@@ -183,8 +184,15 @@ optional list `media` at the top of the document:
 ]
 ```
 
-- `at` is the Card's ID and `after`, the number of its paragraphs that stand above: `0`
-  is the top, under the heading. A Card has at most three sets, and one is usually enough.
+`at` is one of these places:
+
+| Place | `at` | At most |
+| --- | --- | --- |
+| A Card | `{ "card": ID, "after": 1 }`. `after` is the number of its paragraphs that stand above: `0` is the top, under the heading | 3 sets, and one is usually enough |
+| A Question, under its text | `{ "question": ID }` | 2 sets |
+| The feedback of a Question | `{ "question": ID, "feedback": "sixth" }` with the ID of the option it is about, or `"feedback": true` for a numeric or short Question | 1 set |
+| An option | `{ "concept": ID, "option": "sixth" }` | 1 set of one slide |
+
 - `box` is the width and height of the drawing: 240 to 400 wide and 40 to 400 high. Use a
   width of 320, which is about its size on a phone. Text is 13 high unless `font-size` says
   otherwise, and 11 is the least that reads well.
@@ -192,8 +200,10 @@ optional list `media` at the top of the document:
   characters and 200 elements.
 - `steps` has 1 to 10 slides. One slide is one picture, without arrows.
 - `say` is the sentence under the picture, in plain text of at most 300 characters. It says
-  what the picture shows, for a learner who cannot see it too. The sentences count toward the
-  80 to 200 words of the Card, and the learner can highlight them for a comment.
+  what the picture shows, for a learner who cannot see it too. On a Card the sentences count
+  toward its 80 to 200 words, and the learner can highlight them for a comment.
+- `alt` can stand in place of `say` in a Question and on an option. A screen reader says it, and
+  the learner does not see it. Use it when a sentence would only repeat the Question.
 - `do` lists what is different from the slide before. It stays that way on the slides after.
 
 A drawing holds these elements and attributes and no others. Colors are names, and the
@@ -228,6 +238,21 @@ A change names a part and one or more of these:
 slide before. The points are in the drawing as written too. When a part has more than one,
 it is scaled, then turned, then moved. The first slide can have a `do` like any other. A
 color on a `<g>` changes the parts in it that have no color of their own.
+
+Before the learner answers:
+
+- **Do not show or name the answer** in a Question or on an option: not in `say`, in `alt` or in
+  the text of the drawing. The resolver warns with `media.answer` when it finds the words of the
+  right answer there. It cannot see an answer that is only drawn. The feedback may show it.
+- **An option with a picture shows "Option 1", "Option 2" or "Option 3"** and the picture. Its
+  `text` appears after the answer. So write a stem that works with the pictures alone, such as
+  "Which of these is a minor third?".
+- **All three options of a Concept have a picture, or none has.** They show in every MCQ of that
+  Concept, so every stem of it has to fit them.
+- A changed picture in a Question or on an option is a changed Question: its Concept comes back
+  for a learner who answered it. On a Card and in feedback it changes no progress.
+
+What else to know:
 
 - The resolver refuses anything else, and an entry in `media` with a property it does not
   know. It cannot see what a picture means: a valid drawing can still be wrong, so work out

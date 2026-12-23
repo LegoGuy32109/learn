@@ -24,7 +24,7 @@ schema is necessary, not sufficient.
 In paths, `<i>` and `<j>` stand for array indexes and `<optionId>` for an option
 ID of the Concept.
 
-## Errors (85)
+## Errors (91)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
@@ -89,17 +89,23 @@ ID of the Concept.
 | `pool.drawable.minimum` | error | `/concepts/<i>/poolId` | resolver only | The Pool has fewer than three drawable (non-reserved) Questions, so the Check cannot ask once and re-ask twice. | Add drawable Questions to the Pool until it has at least three, plus one reserved. |
 | `media.list` | error | `/media` | schema and resolver | media is not an array. | Send a list of entries, or leave media out. |
 | `media.entry` | error | `/media/<i>` | schema and resolver | An entry has no slides, or a property that is not in the contract. | Give each entry at and slides, and nothing else. |
-| `media.at` | error | `/media/<i>/at` | schema and resolver | The place is not { card, after }. | Name the Card's ID, and the number of its paragraphs that stand above: 0 is the top, under the heading. |
+| `media.at` | error | `/media/<i>/at` | schema and resolver | The place has none of the four shapes. | Use { card, after }, { question }, { question, feedback } or { concept, option }. |
 | `media.at.card` | error | `/media/<i>/at/card` | resolver only | No Card in the lesson has this ID. | Copy the id of the Card the Slides belong to. |
 | `media.at.after` | error | `/media/<i>/at/after` | resolver only | after is larger than the number of paragraphs in the Card. | Use the number of paragraphs that stand above, up to all of them. |
-| `media.card.limit` | error | `/media/<i>` | resolver only | The Card already has three sets of Slides. | Join two sets into one with more slides, or move one to another Card. |
+| `media.at.question` | error | `/media/<i>/at/question` | resolver only | No Question in the lesson has this ID. | Copy the id of the Question the Slides belong to. |
+| `media.at.feedback` | error | `/media/<i>/at/feedback` | resolver only | The Question has no such feedback. | For an MCQ name the option's ID. For a numeric or short Question write true. |
+| `media.at.option` | error | `/media/<i>/at/option` | resolver only | No Concept with this ID has an option with this ID. | Copy the id of the Concept and of one of its three options. |
+| `media.limit` | error | `/media/<i>` | resolver only | The place already has as many as it can: three on a Card, two in a Question, one in a feedback or an option. | Join two sets into one with more slides, or move one. |
+| `media.option.some` | error | `/media/<i>` | resolver only | Some options of the Concept have a picture and some do not. | Give all three options a picture, or none of them. |
+| `media.option.single` | error | `/media/<i>/slides/steps` | resolver only | An option has several slides. | Keep one slide. Several belong under the text of the Question. |
 | `slides.shape` | error | `/media/<i>/slides` | schema and resolver | slides is not an object with box, svg and steps, or has another property. | Send box, svg and steps, and nothing else. |
 | `slides.box` | error | `/media/<i>/slides/box` | schema and resolver | box is not [width, height] within the limits. | Use a width of 240 to 400 and a height of 40 to 400. 320 wide fits a phone. |
 | `slides.svg` | error | `/media/<i>/slides/svg` | schema and resolver | The drawing is missing, empty or over 8,000 characters. | Write the drawing as one string, without an outer <svg>. Round the numbers in long paths. |
 | `slides.svg.drawing` | error | `/media/<i>/slides/svg` | resolver only | The drawing holds an element, an attribute or a value outside the lists, a part ID twice, or a tag without its pair. | Follow the message, which names the first five. The lists are in /docs/api-v1.md, under Slides. |
 | `slides.steps` | error | `/media/<i>/slides/steps` | schema and resolver | steps is not a list of 1 to 10 slides. | Write one entry for each slide. A single picture has one. |
-| `slides.step` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | A slide is not an object, or has a property other than say and do. | Give the slide say, and do when something changes. |
-| `slides.step.say` | error | `/media/<i>/slides/steps/<j>/say` | schema and resolver | The slide has no sentence, or one over 300 characters. | Say in one or two plain sentences what this picture shows. |
+| `slides.step` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | A slide is not an object, or has a property other than say, alt and do. | Give the slide say or alt, and do when something changes. |
+| `slides.step.say` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | The slide has no words, or more than 300 characters. | Say in one or two plain sentences what this picture shows. |
+| `slides.step.alt` | error | `/media/<i>/slides/steps/<j>/alt` | resolver only | The slide has alt on a Card or in a feedback, or has both say and alt. | Use say there. In a Question or an option use one of the two. |
 | `slides.step.do` | error | `/media/<i>/slides/steps/<j>/do` | schema and resolver | do is not a list, or has more than 60 changes. | List the changes. Put parts that change together in one <g> with an id. |
 | `slides.change` | error | `/media/<i>/slides/steps/<j>/do/<k>` | schema and resolver | A change has no part ID, no change, or one outside show, hide, move, turn, scale, fill and stroke. | Follow the message, which gives the shape of each. |
 | `slides.change.part` | error | `/media/<i>/slides/steps/<j>/do/<k>/id` | resolver only | No part of the drawing has this ID. | Use an id that an element of the drawing has. The message lists them. |
@@ -114,8 +120,9 @@ ID of the Concept.
 | `provenance.client_version` | error | `/provenance/client_version` | schema and resolver | status is provided but client_version is missing or blank. | Give the client version, or use unknown. |
 | `provenance.session_reference` | error | `/provenance/session_reference` | schema and resolver | status is provided but session_reference is missing or blank. | Give an opaque session reference, or use unknown. |
 
-## Warnings (1)
+## Warnings (2)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
 | `card.paragraphs.single` | warning | `/concepts/<i>/cards/<j>/body` | resolver only | The Card has one paragraph, so the clamped corrective view has nothing to expand. | Split the Card into at least two paragraphs. The first is shown after a wrong answer. |
+| `media.answer` | warning | `/media/<i>` | resolver only | Words that show before the learner answers name the right answer, or an option that has a picture. | Say what the picture shows without the answer. Leave it when the word is part of the question. |

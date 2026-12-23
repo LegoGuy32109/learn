@@ -182,6 +182,9 @@ multiple-choice Question of it.
 - `text` often names the answer, such as "Minor sixth". So an option with a Sound or a picture shows
   "Option 1", "Option 2" and "Option 3" in the order on the screen, and `text` appears after the
   answer. *Proposal.*
+- After the answer, the feedback shows the picture of the option the learner chose, with its text.
+  After **I don't know** it shows the right one. A wrong answer does not show the right one,
+  because the learner gets another try. *Proposal.*
 - All three options have one or none does. *Proposal.*
 
 ### Continue shows only at the bottom of a Card that scrolls
@@ -213,7 +216,7 @@ the author to compare the two.
 
 ### Giving the answer away
 
-From step 3 on, the guide tells agents not to show or name the answer before the learner has
+The guide tells agents not to show or name the answer before the learner has
 answered.
 
 The server can see words that show before the answer: the right option or an accepted answer in
@@ -266,9 +269,9 @@ that exists today changes.
    dots, swipes, comments on the sentence, **Corrected**, and the fade at the bottom edge. The
    guide, `docs/api-v1.md` and the validator that agents download say how to write them. After this
    an AI can put drawings on a Card.
-3. **Slides in Questions and feedback.** A single picture in a Question is the first use. The rule
+3. **Built.** **Slides in Questions and feedback.** A single picture in a Question is the first use. The rule
    for corrections reads pictures from here on, and so do the warnings about giving the answer away.
-4. **Slides in options.** "Option 1" to "Option 3" until the answer.
+4. **Built.** **Slides in options.** "Option 1" to "Option 3" until the answer.
 5. **Sound on a Card, with or without its staff.** The checker for notes with its reading back,
    abcjs kept on the device with the lesson, and the player.
 6. **Sound in Questions, feedback and options.** With it, the Question that plays first and shows its

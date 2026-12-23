@@ -509,8 +509,8 @@
       "severity": "error",
       "path": "/media/<i>/at",
       "schema": true,
-      "meaning": "The place is not { card, after }.",
-      "fix": "Name the Card's ID, and the number of its paragraphs that stand above: 0 is the top, under the heading."
+      "meaning": "The place has none of the four shapes.",
+      "fix": "Use { card, after }, { question }, { question, feedback } or { concept, option }."
     },
     {
       "code": "media.at.card",
@@ -529,12 +529,60 @@
       "fix": "Use the number of paragraphs that stand above, up to all of them."
     },
     {
-      "code": "media.card.limit",
+      "code": "media.at.question",
+      "severity": "error",
+      "path": "/media/<i>/at/question",
+      "schema": false,
+      "meaning": "No Question in the lesson has this ID.",
+      "fix": "Copy the id of the Question the Slides belong to."
+    },
+    {
+      "code": "media.at.feedback",
+      "severity": "error",
+      "path": "/media/<i>/at/feedback",
+      "schema": false,
+      "meaning": "The Question has no such feedback.",
+      "fix": "For an MCQ name the option's ID. For a numeric or short Question write true."
+    },
+    {
+      "code": "media.at.option",
+      "severity": "error",
+      "path": "/media/<i>/at/option",
+      "schema": false,
+      "meaning": "No Concept with this ID has an option with this ID.",
+      "fix": "Copy the id of the Concept and of one of its three options."
+    },
+    {
+      "code": "media.limit",
       "severity": "error",
       "path": "/media/<i>",
       "schema": false,
-      "meaning": "The Card already has three sets of Slides.",
-      "fix": "Join two sets into one with more slides, or move one to another Card."
+      "meaning": "The place already has as many as it can: three on a Card, two in a Question, one in a feedback or an option.",
+      "fix": "Join two sets into one with more slides, or move one."
+    },
+    {
+      "code": "media.option.some",
+      "severity": "error",
+      "path": "/media/<i>",
+      "schema": false,
+      "meaning": "Some options of the Concept have a picture and some do not.",
+      "fix": "Give all three options a picture, or none of them."
+    },
+    {
+      "code": "media.option.single",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps",
+      "schema": false,
+      "meaning": "An option has several slides.",
+      "fix": "Keep one slide. Several belong under the text of the Question."
+    },
+    {
+      "code": "media.answer",
+      "severity": "warning",
+      "path": "/media/<i>",
+      "schema": false,
+      "meaning": "Words that show before the learner answers name the right answer, or an option that has a picture.",
+      "fix": "Say what the picture shows without the answer. Leave it when the word is part of the question."
     },
     {
       "code": "slides.shape",
@@ -581,16 +629,24 @@
       "severity": "error",
       "path": "/media/<i>/slides/steps/<j>",
       "schema": true,
-      "meaning": "A slide is not an object, or has a property other than say and do.",
-      "fix": "Give the slide say, and do when something changes."
+      "meaning": "A slide is not an object, or has a property other than say, alt and do.",
+      "fix": "Give the slide say or alt, and do when something changes."
     },
     {
       "code": "slides.step.say",
       "severity": "error",
-      "path": "/media/<i>/slides/steps/<j>/say",
+      "path": "/media/<i>/slides/steps/<j>",
       "schema": true,
-      "meaning": "The slide has no sentence, or one over 300 characters.",
+      "meaning": "The slide has no words, or more than 300 characters.",
       "fix": "Say in one or two plain sentences what this picture shows."
+    },
+    {
+      "code": "slides.step.alt",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps/<j>/alt",
+      "schema": false,
+      "meaning": "The slide has alt on a Card or in a feedback, or has both say and alt.",
+      "fix": "Use say there. In a Question or an option use one of the two."
     },
     {
       "code": "slides.step.do",

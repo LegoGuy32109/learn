@@ -10,6 +10,7 @@ import {
   CHANGES_ALLOWED,
   DRAWING_CHARACTERS,
   DRAWING_COLORS,
+  drawingWords,
   isChange,
   MAX_CHANGES,
   MAX_STEPS,
@@ -39,7 +40,9 @@ export const CARD_WORDS_MAX = 200;
 export const OPTION_RATIO_MAX = 1.35;
 export const KEY_LONGEST_MAX = 1 / 3;
 export const DRAWABLE_MIN = 3;
+/** The most sets of Slides on a Card, and under the text of a Question. */
 export const CARD_MEDIA_MAX = 3;
+export const QUESTION_MEDIA_MAX = 2;
 export const SAY_MAX = 300;
 const UNBOUND_REFERENCE =
   /\b(the (second|third|other|above|former|latter)|besides the|other than the|this approach|as mentioned|that same|the previous)\b/i;
@@ -789,20 +792,156 @@ function within(value, [least, most]) {
 }
 
 /**
+ * What the places in `media` are checked against.
+ * @typedef {object} Places
+ * @property {Map<string, number>} cards  Card ID -> how many paragraphs it has
+ * @property {Map<string, QuestionFacts>} questions  by Question ID
+ * @property {Map<string, ConceptFacts>} concepts  by Concept ID
+ */
+
+/**
+ * @typedef {object} QuestionFacts
+ * @property {ConceptFacts | undefined} concept
+ * @property {boolean} mcq
+ * @property {string[]} right  Every accepted answer, in words
+ */
+
+/** @param {Record<string, unknown>} question @param {ConceptFacts | undefined} concept @returns {QuestionFacts} */
+function questionFacts(question, concept) {
+  const mcq = question.type === "mcq";
+  const aliases = Array.isArray(question.aliases) ? question.aliases : [];
+  const right = mcq
+    ? [concept?.options.get(String(question.key)) ?? ""]
+    : [question.answer, ...aliases].map(String);
+  return { concept, mcq, right: right.filter(text) };
+}
+
+/** Whether `words` holds one of the answers as whole words. @param {string} words @param {string[]} answers */
+function tells(words, answers) {
+  /** @param {string} value */
+  const plain = (value) =>
+    ` ${value
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{S}]+/gu, " ")
+      .trim()} `;
+  const said = plain(words);
+  return answers.some((answer) => {
+    const whole = plain(answer);
+    return whole.trim() !== "" && said.includes(whole);
+  });
+}
+
+/** Everything a set of Slides says in words. @param {unknown} raw */
+function wordsOfSlides(raw) {
+  const slides = object(raw);
+  const steps = Array.isArray(slides?.steps) ? slides.steps.map(object) : [];
+  const said = steps.flatMap((step) => [step?.say, step?.alt]);
+  const drawn = text(slides?.svg) ? drawingWords(slides.svg) : "";
+  return [...said, drawn].filter(text).join(" . ");
+}
+
+/**
+ * The place an entry names: a key that is the same for two entries at one place, the most that may
+ * stand there, and whether its slides need a sentence. Null when `at` has no known shape.
+ * @param {Report} report
+ * @param {unknown} raw
+ * @param {string} path
+ * @param {Places} places
+ */
+function resolvePlace(report, raw, path, { cards, questions, concepts }) {
+  const at = object(raw) ?? {};
+  const shape = Object.keys(at).sort().join(" ");
+  if (
+    shape === "after card" &&
+    uuid(at.card) &&
+    typeof at.after === "number" &&
+    Number.isInteger(at.after) &&
+    at.after >= 0
+  ) {
+    const paragraphs = cards.get(at.card);
+    if (paragraphs === undefined) {
+      report.error(
+        "media.at.card",
+        `${path}/card`,
+        "No Card in this lesson has this ID.",
+      );
+    } else if (at.after > paragraphs) {
+      report.error(
+        "media.at.after",
+        `${path}/after`,
+        `The Card has ${paragraphs} paragraphs, so after is 0 to ${paragraphs}.`,
+      );
+    }
+    return { key: at.card, most: CARD_MEDIA_MAX, kind: "card" };
+  }
+  if (
+    (shape === "question" ||
+      (shape === "feedback question" &&
+        (at.feedback === true || localId(at.feedback)))) &&
+    uuid(at.question)
+  ) {
+    const question = questions.get(at.question);
+    if (!question) {
+      report.error(
+        "media.at.question",
+        `${path}/question`,
+        "No Question in this lesson has this ID.",
+      );
+    }
+    if (shape === "question") {
+      return { key: at.question, most: QUESTION_MEDIA_MAX, kind: "question" };
+    }
+    const { feedback } = at;
+    const known =
+      feedback === true
+        ? !question?.mcq
+        : question?.mcq && question.concept?.options.has(String(feedback));
+    if (question && !known) {
+      report.error(
+        "media.at.feedback",
+        `${path}/feedback`,
+        question.mcq
+          ? "An MCQ has one feedback for each option: name the option's ID."
+          : "This Question has one feedback: write true.",
+      );
+    }
+    return { key: `${at.question} ${feedback}`, most: 1, kind: "feedback" };
+  }
+  if (shape === "concept option" && uuid(at.concept) && localId(at.option)) {
+    if (!concepts.get(at.concept)?.options.has(at.option)) {
+      report.error(
+        "media.at.option",
+        `${path}/option`,
+        "No Concept in this lesson has this ID with an option of this ID.",
+      );
+    }
+    return { key: `${at.concept} ${at.option}`, most: 1, kind: "option" };
+  }
+  report.error(
+    "media.at",
+    path,
+    "at is one of { card, after }, { question }, { question, feedback } and { concept, option }. after is the number of paragraphs above it, 0 for the top. feedback is the option's ID, or true for a numeric or short Question.",
+  );
+  return null;
+}
+
+/**
  * Validate the list of what stands between the words of a lesson. An entry with a property that is not
- * in the contract is refused, because a picture that is silently left out would be missed by nobody.
+ * in the contract is refused, because nobody would miss a picture that is silently left out.
  * @param {Report} report
  * @param {unknown} media
- * @param {Map<string, number>} cards  Card ID -> how many paragraphs it has
+ * @param {Places} places
  */
-function resolveMedia(report, media, cards) {
+function resolveMedia(report, media, places) {
   if (media === undefined) return;
   if (!Array.isArray(media)) {
     report.error("media.list", "/media", "media must be an array.");
     return;
   }
   /** @type {Map<string, number>} */
-  const onCard = new Map();
+  const counts = new Map();
+  /** Concept ID -> the options with a picture, and the first entry of them. @type {Map<string, { options: Set<unknown>, path: string }>} */
+  const pictured = new Map();
   media.forEach((raw, index) => {
     const path = `/media/${index}`;
     const entry = object(raw);
@@ -814,54 +953,75 @@ function resolveMedia(report, media, cards) {
       );
       return;
     }
-    const at = object(entry.at);
-    if (
-      !at ||
-      !onlyKeys(at, ["card", "after"]) ||
-      !uuid(at.card) ||
-      !Number.isInteger(at.after) ||
-      Number(at.after) < 0
-    ) {
-      report.error(
-        "media.at",
-        `${path}/at`,
-        "at is { card, after }: a Card ID, and the number of paragraphs above it, 0 for the top.",
-      );
-    } else {
-      const paragraphs = cards.get(at.card);
-      if (paragraphs === undefined) {
+    const place = resolvePlace(report, entry.at, `${path}/at`, places);
+    const at = object(entry.at) ?? {};
+    if (place) {
+      const count = (counts.get(place.key) ?? 0) + 1;
+      counts.set(place.key, count);
+      if (count > place.most) {
         report.error(
-          "media.at.card",
-          `${path}/at/card`,
-          "No Card in this lesson has this ID.",
-        );
-      } else if (Number(at.after) > paragraphs) {
-        report.error(
-          "media.at.after",
-          `${path}/at/after`,
-          `The Card has ${paragraphs} paragraphs, so after is 0 to ${paragraphs}.`,
-        );
-      }
-      const count = (onCard.get(at.card) ?? 0) + 1;
-      onCard.set(at.card, count);
-      if (count > CARD_MEDIA_MAX) {
-        report.error(
-          "media.card.limit",
+          "media.limit",
           path,
-          `A Card has at most ${CARD_MEDIA_MAX} of these. One is usually enough.`,
+          `This place has at most ${place.most} of these: ${CARD_MEDIA_MAX} on a Card, ${QUESTION_MEDIA_MAX} in a Question, and 1 in a feedback or an option.`,
         );
       }
     }
-    resolveSlides(report, entry.slides, `${path}/slides`);
+    resolveSlides(report, entry.slides, `${path}/slides`, place?.kind);
+    if (place?.kind === "question") {
+      const right = places.questions.get(String(at.question))?.right ?? [];
+      warnTold(report, entry.slides, right, path);
+    }
+    if (place?.kind === "option") {
+      const concept = places.concepts.get(String(at.concept));
+      warnTold(
+        report,
+        entry.slides,
+        [...(concept?.options.values() ?? [])],
+        path,
+      );
+      const seen = pictured.get(String(at.concept));
+      if (seen) seen.options.add(at.option);
+      else {
+        const options = new Set([at.option]);
+        pictured.set(String(at.concept), { options, path });
+      }
+    }
   });
+  for (const { options, path } of pictured.values()) {
+    if (options.size < OPTION_COUNT) {
+      report.error(
+        "media.option.some",
+        path,
+        `${options.size} of the ${OPTION_COUNT} options of this Concept have a picture. Give all of them one or none, or the picture points at an answer.`,
+      );
+    }
+  }
+}
+
+/**
+ * Words that show before the answer and name it. Only a warning: a word can be there for a good
+ * reason, such as the letter C on a keyboard.
+ * @param {Report} report
+ * @param {unknown} slides
+ * @param {string[]} answers
+ * @param {string} path
+ */
+function warnTold(report, slides, answers, path) {
+  if (!tells(wordsOfSlides(slides), answers)) return;
+  report.warning(
+    "media.answer",
+    path,
+    "The words of these Slides show before the learner answers, and they name an answer. Say what the picture shows without it, unless the word is part of the question.",
+  );
 }
 
 /**
  * @param {Report} report
  * @param {unknown} raw
  * @param {string} path
+ * @param {string} [kind]  Where they stand: card, question, feedback or option
  */
-function resolveSlides(report, raw, path) {
+function resolveSlides(report, raw, path, kind) {
   const slides = object(raw);
   if (!slides || !onlyKeys(slides, ["box", "svg", "steps"])) {
     report.error(
@@ -911,22 +1071,41 @@ function resolveSlides(report, raw, path) {
     );
     return;
   }
+  if (kind === "option" && steps.length > 1) {
+    report.error(
+      "media.option.single",
+      `${path}/steps`,
+      "An option shows one picture, so it has one slide.",
+    );
+  }
+  const spoken = kind === "question" || kind === "option";
   steps.forEach((rawStep, index) => {
     const step = object(rawStep);
     const stepPath = `${path}/steps/${index}`;
-    if (!step || !onlyKeys(step, ["say", "do"])) {
+    if (!step || !onlyKeys(step, ["say", "alt", "do"])) {
       report.error(
         "slides.step",
         stepPath,
-        "A slide is { say, do } and nothing else. do can be left out.",
+        "A slide is { say, do }, or { alt, do } in a Question or an option, and nothing else. do can be left out.",
       );
       return;
     }
-    if (!text(step.say) || step.say.length > SAY_MAX) {
+    const words = step.alt === undefined ? step.say : step.alt;
+    if (step.alt !== undefined && (step.say !== undefined || !spoken)) {
+      report.error(
+        "slides.step.alt",
+        `${stepPath}/alt`,
+        "alt is what a screen reader says for a picture without a sentence. It stands in place of say, and only in a Question or an option.",
+      );
+    } else if (!text(words) || words.length > SAY_MAX) {
       report.error(
         "slides.step.say",
-        `${stepPath}/say`,
-        `say is the sentence under the picture, 1 to ${SAY_MAX} characters.`,
+        stepPath,
+        `say is the sentence under the picture, 1 to ${SAY_MAX} characters.${
+          spoken
+            ? " When the learner should not read one, write alt instead, for a screen reader."
+            : ""
+        }`,
       );
     }
     if (step.do === undefined) return;
@@ -964,13 +1143,16 @@ function resolveSlides(report, raw, path) {
 /** @param {import("../lessons/types.d.ts").MediaInput} entry @returns {import("../lessons/types.d.ts").Media} */
 function normalizeMedia({ at, slides }) {
   return {
-    at: { card: at.card, after: at.after },
+    at: { ...at },
     slides: {
       box: slides.box,
       svg: slides.svg.trim(),
       steps: slides.steps.map((step) => {
-        const say = step.say.trim();
-        return step.do?.length ? { say, do: step.do } : { say };
+        const words =
+          step.alt === undefined
+            ? { say: (step.say ?? "").trim() }
+            : { alt: step.alt.trim() };
+        return step.do?.length ? { ...words, do: step.do } : words;
       }),
     },
   };
@@ -1167,12 +1349,19 @@ export async function resolveLesson(input) {
   });
 
   const questionIds = new Set();
+  /** @type {Map<string, QuestionFacts>} */
+  const byQuestion = new Map();
   let mcqCount = 0;
   let keyLongestCount = 0;
   questions.forEach((raw, index) => {
     const result = resolveQuestion(report, raw, index, byConcept, questionIds);
     if (result.mcq) mcqCount++;
     if (result.keyLongest) keyLongestCount++;
+    const question = object(raw);
+    if (question && typeof question.id === "string") {
+      const concept = byConcept.get(String(question.conceptId));
+      byQuestion.set(question.id, questionFacts(question, concept));
+    }
   });
   if (mcqCount > 0 && keyLongestCount / mcqCount > KEY_LONGEST_MAX) {
     report.error(
@@ -1208,11 +1397,11 @@ export async function resolveLesson(input) {
     }
   }
 
-  resolveMedia(
-    report,
-    source.media,
-    new Map(facts.flatMap(({ cardParagraphs }) => [...cardParagraphs])),
-  );
+  resolveMedia(report, source.media, {
+    cards: new Map(facts.flatMap(({ cardParagraphs }) => [...cardParagraphs])),
+    questions: byQuestion,
+    concepts: byConcept,
+  });
 
   sources.forEach((raw, index) => {
     const record = object(raw) ?? {};
@@ -1389,7 +1578,7 @@ export const lessonSchema = /** @type {const} */ ({
     media: {
       type: "array",
       items: { $ref: "#/$defs/media" },
-      description: `Optional. The Slides that stand between the paragraphs of the Cards, each with its place. Two at one place show in the order of this list. A Card has at most ${CARD_MEDIA_MAX}.`,
+      description: `Optional. Slides, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. Two at one place show in the order of this list. At most ${CARD_MEDIA_MAX} on a Card, ${QUESTION_MEDIA_MAX} in a Question and 1 in a feedback or an option.`,
     },
     provenance: { $ref: "#/$defs/provenance" },
   },
@@ -1517,20 +1706,64 @@ export const lessonSchema = /** @type {const} */ ({
       required: ["at", "slides"],
       properties: {
         at: {
-          type: "object",
-          additionalProperties: false,
-          required: ["card", "after"],
-          properties: {
-            card: { $ref: "#/$defs/uuid", description: "A Card's ID." },
-            after: {
-              type: "integer",
-              minimum: 0,
-              description:
-                "How many of the Card's paragraphs stand above it. 0 is the top, under the heading.",
-            },
-          },
+          description: "Where it shows.",
+          oneOf: [
+            { $ref: "#/$defs/onCard" },
+            { $ref: "#/$defs/inQuestion" },
+            { $ref: "#/$defs/inFeedback" },
+            { $ref: "#/$defs/onOption" },
+          ],
         },
         slides: { $ref: "#/$defs/slides" },
+      },
+    },
+    onCard: {
+      type: "object",
+      additionalProperties: false,
+      required: ["card", "after"],
+      description: "Between the paragraphs of a Card.",
+      properties: {
+        card: { $ref: "#/$defs/uuid", description: "The Card's ID." },
+        after: {
+          type: "integer",
+          minimum: 0,
+          description:
+            "How many of the Card's paragraphs stand above it. 0 is the top, under the heading.",
+        },
+      },
+    },
+    inQuestion: {
+      type: "object",
+      additionalProperties: false,
+      required: ["question"],
+      description: "Under the text of a Question, before the answers.",
+      properties: {
+        question: { $ref: "#/$defs/uuid", description: "The Question's ID." },
+      },
+    },
+    inFeedback: {
+      type: "object",
+      additionalProperties: false,
+      required: ["question", "feedback"],
+      description: "Under the feedback, once the learner has answered.",
+      properties: {
+        question: { $ref: "#/$defs/uuid", description: "The Question's ID." },
+        feedback: {
+          oneOf: [{ const: true }, { $ref: "#/$defs/localId" }],
+          description:
+            "The option the feedback is about, or true for a numeric or short Question.",
+        },
+      },
+    },
+    onOption: {
+      type: "object",
+      additionalProperties: false,
+      required: ["concept", "option"],
+      description:
+        "On one of the three options of a Concept, in every MCQ of it. All three have a picture or none.",
+      properties: {
+        concept: { $ref: "#/$defs/uuid", description: "The Concept's ID." },
+        option: { $ref: "#/$defs/localId", description: "The option's ID." },
       },
     },
     slides: {
@@ -1580,7 +1813,10 @@ export const lessonSchema = /** @type {const} */ ({
     slide: {
       type: "object",
       additionalProperties: false,
-      required: ["say"],
+      oneOf: [
+        { required: ["say"], properties: { say: {} } },
+        { required: ["alt"], properties: { alt: {} } },
+      ],
       properties: {
         say: {
           type: "string",
@@ -1588,7 +1824,15 @@ export const lessonSchema = /** @type {const} */ ({
           maxLength: SAY_MAX,
           pattern: "\\S",
           description:
-            "The sentence under the picture, in plain text. It says in words what the picture shows. It counts toward the words of the Card.",
+            "The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words.",
+        },
+        alt: {
+          type: "string",
+          minLength: 1,
+          maxLength: SAY_MAX,
+          pattern: "\\S",
+          description:
+            "In a Question or an option, in place of say: what a screen reader says for a picture that shows no sentence.",
         },
         do: {
           type: "array",

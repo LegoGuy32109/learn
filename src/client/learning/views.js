@@ -10,8 +10,15 @@
 // Renders the Card, Question, feedback, corrective and summary views of the learning shell.
 import { shuffled } from "../../shared/learning/shuffle.js";
 import { drawSlide } from "../../shared/lessons/drawing.js";
-import { cardFlow, card as findCard } from "../../shared/lessons/lesson.js";
+import {
+  cardFlow,
+  card as findCard,
+  feedbackSlides,
+  optionSlides,
+  questionSlides,
+} from "../../shared/lessons/lesson.js";
 import { renderMarkup } from "../../shared/lessons/markup.js";
+import { answerInWords } from "../../shared/learning/answer.js";
 import { describeOutcome } from "../../shared/learning/drill.js";
 import {
   actionButton,
@@ -56,10 +63,13 @@ export function slidesView(slides) {
   const says = steps
     .map(
       ({ say }, index) =>
-        `<p data-part${index ? ' class="off"' : ""}>${escape(say)}</p>`,
+        `<p data-part${index ? ' class="off"' : ""}>${escape(say ?? "")}</p>`,
     )
     .join("");
-  const picture = `${pictures}<div class="says">${says}</div>`;
+  const spoken = steps.some(({ say }) => say)
+    ? `<div class="says">${says}</div>`
+    : "";
+  const picture = `${pictures}${spoken}`;
   if (steps.length === 1) return `<div class="slides">${picture}</div>`;
   const dots = steps
     .map((_, index) => `<i${index ? "" : ' class="on"'}></i>`)
@@ -113,10 +123,27 @@ export function clampedCardView(lesson, card) {
 }
 
 /**
- * Verdict, option feedback and, for a chosen distractor, the belief behind it.
+ * An option that has a picture, once it is answered: the picture with the words that waited.
+ * @param {Lesson} lesson
+ * @param {Question} question
  * @param {import("./flow.js").Feedback} feedback
  */
-export function feedbackView(feedback) {
+function answeredOption(lesson, question, { about, idk }) {
+  if (typeof about !== "string") return "";
+  const slides = optionSlides(lesson, question.conceptId, about);
+  if (!slides) return "";
+  const label = idk ? "The answer" : "Your answer";
+  const text = answerInWords(lesson, question, about);
+  return `<div class="answered"><p class="eyebrow">${label}</p><p>${escape(text)}</p>${slidesView(slides)}</div>`;
+}
+
+/**
+ * Verdict, option feedback with its Slides and, for a chosen distractor, the belief behind it.
+ * @param {Lesson} lesson
+ * @param {Question | undefined} question
+ * @param {import("./flow.js").Feedback} feedback
+ */
+export function feedbackView(lesson, question, feedback) {
   const className = feedback.correct ? "feedback good" : "feedback";
   const verdict = feedback.correct
     ? "Correct"
@@ -132,7 +159,13 @@ export function feedbackView(feedback) {
   const corrective = feedback.cardId
     ? '<button class="source" data-action="corrective">Review the correcting card</button>'
     : "";
-  return `<div class="${className}"><p class="verdict">${mark}${verdict}</p><p>${renderMarkup(feedback.text)}</p></div>${belief}${corrective}`;
+  const shown =
+    question && feedback.about !== undefined
+      ? feedbackSlides(lesson, question.id, feedback.about)
+          .map(slidesView)
+          .join("") + answeredOption(lesson, question, feedback)
+      : "";
+  return `<div class="${className}"><p class="verdict">${mark}${verdict}</p><p>${renderMarkup(feedback.text)}</p></div>${shown}${belief}${corrective}`;
 }
 
 /**
@@ -163,19 +196,40 @@ export function optionOrder(concept, question, flow) {
 }
 
 /**
+ * What an option shows. Its text often names the answer, so one with a picture has a number until the
+ * learner has answered.
+ * @param {Lesson} lesson
+ * @param {Concept} concept
+ * @param {Concept["options"][number]} option
+ * @param {number} index  Its place on the screen
+ */
+function optionContent(lesson, concept, option, index) {
+  const slides = optionSlides(lesson, concept.id, option.id);
+  if (!slides) return escape(option.text);
+  const [{ say }] = slides.steps;
+  return `<span>Option ${index + 1}</span><span class="picture">${drawSlide(slides, 0)}</span>${
+    say ? `<span>${escape(say)}</span>` : ""
+  }`;
+}
+
+/**
  * The MCQ options, or the typed-answer form. The typed form submits on Enter as well as on the
  * Answer button: `bind` in controls.js turns the form's submit event into the `submit` action.
+ * @param {Lesson} lesson
  * @param {Concept} concept
  * @param {Question} question
  * @param {ShellFlow} flow
  */
-function answerForm(concept, question, flow) {
+function answerForm(lesson, concept, question, flow) {
   if (question.type === "mcq") {
     const options = optionOrder(concept, question, flow);
     const buttons = options.map(
-      (option) =>
-        `<button class="opt" data-answer="${escape(option.id)}">${escape(
-          option.text,
+      (option, index) =>
+        `<button class="opt" data-answer="${escape(option.id)}">${optionContent(
+          lesson,
+          concept,
+          option,
+          index,
         )}</button>`,
     );
     return `<div class="opts">${buttons.join("")}</div>`;
@@ -189,11 +243,12 @@ function answerForm(concept, question, flow) {
 }
 
 /**
+ * @param {Lesson} lesson
  * @param {Concept} concept
  * @param {Question} question
  * @param {ShellFlow} flow
  */
-export function questionView(concept, question, flow) {
+export function questionView(lesson, concept, question, flow) {
   const kind =
     flow.flowKind === "check"
       ? "Concept check"
@@ -203,7 +258,9 @@ export function questionView(concept, question, flow) {
   const from = `${kind} · ${escape(concept?.title || "Review")}`;
   return `<div class="prompt"><p class="from">${from}</p><p class="qhead">${escape(
     question.stem,
-  )}</p></div>${answerForm(concept, question, flow)}`;
+  )}</p></div>${questionSlides(lesson, question.id)
+    .map(slidesView)
+    .join("")}${answerForm(lesson, concept, question, flow)}`;
 }
 
 /**
@@ -266,11 +323,14 @@ export function regionView(lesson, flow, concept, item, corrected) {
     }
     return cardView(lesson, concept, item, flow, corrected);
   }
-  if (flow.feedback) return feedbackView(flow.feedback);
+  if (flow.feedback) {
+    const answered = item && "stem" in item ? item : undefined;
+    return feedbackView(lesson, answered, flow.feedback);
+  }
   if (!item || !("stem" in item)) {
     throw new Error("The question screen has no Question to show");
   }
-  return questionView(concept, item, flow);
+  return questionView(lesson, concept, item, flow);
 }
 
 /**

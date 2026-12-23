@@ -168,7 +168,7 @@ slugs local to their Concept.
 | `concepts` | yes | array of [concept](#concept) (min 1) | Concepts in teaching order. Each owns its Cards, shared option set, misconceptions and one Pool ID. |
 | `questions` | yes | array of [question](#question) (min 4) | All Questions, top level, each naming its Concept and that Concept's Pool. Every Pool needs at least three drawable Questions and one reserved Question. |
 | `sources` | yes | array of [source](#source) (min 1) | Structured sources the lesson was authored from. |
-| `media` | no | array of [media](#media) | Optional. The Slides that stand between the paragraphs of the Cards, each with its place. Two at one place show in the order of this list. A Card has at most 3. |
+| `media` | no | array of [media](#media) | Optional. Slides, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. Two at one place show in the order of this list. At most 3 on a Card, 2 in a Question and 1 in a feedback or an option. |
 | `provenance` | yes | [provenance](#provenance) |  |
 
 Unknown top-level fields are rejected by the schema as likely typos. The
@@ -249,8 +249,51 @@ Unknown fields are rejected by the schema as likely typos.
 
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
-| `at` | yes | object of any |  |
+| `at` | yes | any | Where it shows. |
 | `slides` | yes | [slides](#slides) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### onCard
+
+Between the paragraphs of a Card.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `card` | yes | [uuid](#uuid) | The Card's ID. |
+| `after` | yes | integer | How many of the Card's paragraphs stand above it. 0 is the top, under the heading. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### inQuestion
+
+Under the text of a Question, before the answers.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `question` | yes | [uuid](#uuid) | The Question's ID. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### inFeedback
+
+Under the feedback, once the learner has answered.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `question` | yes | [uuid](#uuid) | The Question's ID. |
+| `feedback` | yes | any | The option the feedback is about, or true for a numeric or short Question. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### onOption
+
+On one of the three options of a Concept, in every MCQ of it. All three have a picture or none.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `concept` | yes | [uuid](#uuid) | The Concept's ID. |
+| `option` | yes | [localId](#localid) | The option's ID. |
 
 Unknown fields are rejected by the schema as likely typos.
 
@@ -270,7 +313,8 @@ Unknown fields are rejected by the schema as likely typos.
 
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
-| `say` | yes | string (non-empty) | The sentence under the picture, in plain text. It says in words what the picture shows. It counts toward the words of the Card. |
+| `say` | no | string (non-empty) | The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words. |
+| `alt` | no | string (non-empty) | In a Question or an option, in place of say: what a screen reader says for a picture that shows no sentence. |
 | `do` | no | array of [change](#change) (max 60) | What changes on this slide. It stays changed on the slides after it. |
 
 Unknown fields are rejected by the schema as likely typos.

@@ -5,7 +5,7 @@ import {
   authoredLesson,
   DEMO_LESSON as lesson,
 } from "../support/demo-lesson.ts";
-import { DOT, onFirstCard } from "../support/slides.ts";
+import { DOT, ofType, onFirstCard } from "../support/slides.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import {
   MAX_DOCUMENT_BYTES,
@@ -354,4 +354,31 @@ test("the sentences on Slides count toward the words of their Card", async () =>
     "card.words",
   ]);
   expect(result.diagnostics[0].message).toContain("sentences on its Slides");
+});
+
+test("words that show before the answer and name it bring a warning", async () => {
+  const told = async (say: string, at: (lesson: AuthoredLesson) => object) => {
+    const input = structuredClone(lesson) as AuthoredLesson;
+    const slides = { ...DOT, steps: [{ say }] };
+    Object.assign(input, { media: [{ at: at(input), slides }] });
+    const { valid, diagnostics } = await resolveLesson(input);
+    assert(valid, JSON.stringify(diagnostics));
+    return diagnostics.map(({ code }) => code);
+  };
+  const short = ofType(lesson, "short");
+  const asked = () => ({ question: short.id });
+  const warned = ["media.answer"];
+  expect(await told(`It is ${short.answer.toUpperCase()}!`, asked)).toEqual(
+    warned,
+  );
+  expect(await told(`It is x${short.answer}x`, asked)).toEqual([]);
+  expect(await told("Nothing here.", asked)).toEqual([]);
+  const after = () => ({ question: short.id, feedback: true });
+  expect(await told(`It is ${short.answer}.`, after)).toEqual([]);
+  const mcq = ofType(lesson, "mcq");
+  const right = lesson.concepts
+    .flatMap(({ options }) => options)
+    .find(({ id }) => id === mcq.key);
+  assert(right);
+  expect(await told(right.text, () => ({ question: mcq.id }))).toEqual(warned);
 });
