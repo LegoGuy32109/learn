@@ -1,5 +1,5 @@
 import type { Client, Row } from "../db.ts";
-import { NotFoundError } from "../errors.ts";
+import { NotFoundError, StaleRevisionError } from "../errors.ts";
 import type {
   RevisionListing,
   RevisionStatus,
@@ -39,6 +39,14 @@ export interface TagChange {
   remove: string[];
 }
 
+/** What an agent's change to a lesson can replace. The change log keeps it. */
+export interface LessonStanding {
+  lessonId: string;
+  revisionId: string;
+  archived: boolean;
+  tags: string[];
+}
+
 export interface LessonRepository {
   /** The newest published revision, or null when nothing is published yet. */
   featured(): Promise<Lesson | null>;
@@ -46,11 +54,20 @@ export interface LessonRepository {
     accountId: string,
     resolved: ResolvedLesson,
   ): Promise<StoredRevision>;
+  /** With `base`, the revision the caller started from, a lesson that has a newer one is left alone. */
   createRevision(
     accountId: string,
     lessonId: string,
     resolved: ResolvedLesson,
+    base?: string,
   ): Promise<StoredRevision>;
+  /** The account's revision with this content, in whichever lesson. */
+  findByFingerprint(
+    accountId: string,
+    fingerprint: string,
+  ): Promise<StoredRevision | null>;
+  /** Those of the named lessons that the account owns, as they are now. */
+  standing(accountId: string, lessonIds: string[]): Promise<LessonStanding[]>;
   getRevision(
     accountId: string,
     lessonId: string,
@@ -171,7 +188,10 @@ export class TursoLessonRepository implements LessonRepository {
     accountId: string,
     resolved: ResolvedLesson,
   ): Promise<StoredRevision> {
-    const duplicate = await this.byFingerprint(accountId, resolved.fingerprint);
+    const duplicate = await this.findByFingerprint(
+      accountId,
+      resolved.fingerprint,
+    );
     if (duplicate) return duplicate;
     const lessonId = crypto.randomUUID();
     return await this.insert(accountId, lessonId, 1, resolved, true);
@@ -181,25 +201,65 @@ export class TursoLessonRepository implements LessonRepository {
     accountId: string,
     lessonId: string,
     resolved: ResolvedLesson,
+    base?: string,
   ): Promise<StoredRevision> {
-    const duplicate = await this.byFingerprint(accountId, resolved.fingerprint);
+    const duplicate = await this.findByFingerprint(
+      accountId,
+      resolved.fingerprint,
+    );
     if (duplicate) return duplicate;
     const lesson = await this.db.execute({
       sql: "SELECT id FROM lessons WHERE id = ? AND owner_account_id = ?",
       args: [lessonId, accountId],
     });
     if (!lesson.rows.length) throw new NotFoundError("Lesson not found");
-    const count = await this.db.execute({
-      sql: "SELECT COALESCE(MAX(revision_number), 0) AS revision_number FROM lesson_revisions WHERE lesson_id = ?",
+    const newest = await this.newestRevision(lessonId);
+    if (base && newest.id !== base) throw new StaleRevisionError(newest.id);
+    try {
+      return await this.insert(
+        accountId,
+        lessonId,
+        newest.number + 1,
+        resolved,
+        false,
+      );
+    } catch (error) {
+      // Two updates can read the same newest revision. The table lets one of them take the number.
+      const latest = await this.newestRevision(lessonId);
+      if (latest.id !== newest.id) throw new StaleRevisionError(latest.id);
+      throw error;
+    }
+  }
+
+  private async newestRevision(
+    lessonId: string,
+  ): Promise<{ id: string; number: number }> {
+    const result = await this.db.execute({
+      sql: "SELECT id, revision_number FROM lesson_revisions WHERE lesson_id = ? ORDER BY revision_number DESC LIMIT 1",
       args: [lessonId],
     });
-    return await this.insert(
-      accountId,
-      lessonId,
-      Number(count.rows[0].revision_number) + 1,
-      resolved,
-      false,
-    );
+    const row = result.rows[0];
+    return { id: String(row.id), number: Number(row.revision_number) };
+  }
+
+  async standing(
+    accountId: string,
+    lessonIds: string[],
+  ): Promise<LessonStanding[]> {
+    const places = lessonIds.map(() => "?").join(", ");
+    const [result, tags] = await Promise.all([
+      this.db.execute({
+        sql: `SELECT l.id, (SELECT r.id FROM lesson_revisions r WHERE r.lesson_id = l.id ORDER BY r.revision_number DESC LIMIT 1) AS revision_id, EXISTS (SELECT 1 FROM archived_lessons a WHERE a.lesson_id = l.id AND a.account_id = l.owner_account_id) AS archived FROM lessons l WHERE l.owner_account_id = ? AND l.id IN (${places})`,
+        args: [accountId, ...lessonIds],
+      }),
+      this.tagsByLesson(accountId),
+    ]);
+    return result.rows.map((row) => ({
+      lessonId: String(row.id),
+      revisionId: String(row.revision_id),
+      archived: Number(row.archived) === 1,
+      tags: tags.get(String(row.id)) ?? [],
+    }));
   }
 
   async getRevision(
@@ -370,7 +430,7 @@ export class TursoLessonRepository implements LessonRepository {
     }));
   }
 
-  private async byFingerprint(
+  async findByFingerprint(
     accountId: string,
     fingerprint: string,
   ): Promise<StoredRevision | null> {
@@ -515,17 +575,39 @@ export class FixtureLessonRepository implements LessonRepository {
     accountId: string,
     lessonId: string,
     resolved: ResolvedLesson,
+    base?: string,
   ): Promise<StoredRevision> {
     const duplicate = this.byFingerprint(accountId, resolved.fingerprint);
     if (duplicate) return Promise.resolve(duplicate);
     if (this.owners.get(lessonId) !== accountId) {
       return Promise.reject(new NotFoundError("Lesson not found"));
     }
-    const numbers = this.revisions
-      .filter((revision) => revision.lessonId === lessonId)
-      .map((revision) => revision.revisionNumber);
+    const newest = this.newest(lessonId);
+    if (newest && base && newest.revisionId !== base) {
+      return Promise.reject(new StaleRevisionError(newest.revisionId));
+    }
     return Promise.resolve(
-      this.insert(lessonId, Math.max(0, ...numbers) + 1, resolved),
+      this.insert(lessonId, (newest?.revisionNumber ?? 0) + 1, resolved),
+    );
+  }
+
+  findByFingerprint(
+    accountId: string,
+    fingerprint: string,
+  ): Promise<StoredRevision | null> {
+    return Promise.resolve(this.byFingerprint(accountId, fingerprint));
+  }
+
+  standing(accountId: string, lessonIds: string[]): Promise<LessonStanding[]> {
+    return Promise.resolve(
+      lessonIds
+        .filter((id) => this.owners.get(id) === accountId)
+        .map((lessonId) => ({
+          lessonId,
+          revisionId: this.newest(lessonId)!.revisionId,
+          archived: this.archived.has(lessonId),
+          tags: this.tagsOf(lessonId),
+        })),
     );
   }
 

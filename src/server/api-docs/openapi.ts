@@ -9,6 +9,14 @@ import {
   DIAGNOSTIC_CODES,
   diagnosticsReference,
 } from "../../shared/authoring/diagnostics.js";
+import {
+  AGENT_HEADER,
+  agentPrompt,
+  LABEL_HEADER,
+  MAX_CHANGES_PER_HOUR,
+  MAX_LABEL_NAME,
+  MAX_LABELS,
+} from "../../shared/agents/label.js";
 import { MAX_LESSON_BYTES } from "../http.ts";
 import { MAX_BATCH_EVENTS } from "../progress/validation.ts";
 import { DEFAULT_PULL_LIMIT, MAX_PULL_LIMIT } from "../routes/progress.ts";
@@ -129,7 +137,7 @@ function problemResponse(
 
 const problems = {
   400: problemResponse(
-    "The body is not JSON.",
+    "The body is not JSON, or a labeled change does not name its agent (`code` is `agent.unnamed`) or its base revision (`base.missing`).",
     problem(
       400,
       "Invalid JSON",
@@ -137,7 +145,7 @@ const problems = {
     ),
   ),
   401: problemResponse(
-    "The bearer token is missing, malformed, unknown, expired or revoked.",
+    "Nothing in the request opens an account: no session, no valid token, and no label (`code` is `label.missing`) or one that does not work (`label.unknown`).",
     problem(
       401,
       "Authentication required",
@@ -145,7 +153,7 @@ const problems = {
     ),
   ),
   403: problemResponse(
-    "The token is valid but lacks the scope the route needs.",
+    "The token lacks the scope the route needs, or a label cannot do this (`code` is `label.forbidden`) or is switched off for the whole site (`label.off`).",
     problem(
       403,
       "Insufficient scope",
@@ -208,6 +216,17 @@ const problems = {
       },
     },
   },
+  429: problemResponse(
+    `The account's agents have changed ${MAX_CHANGES_PER_HOUR} lessons in the last hour. Only labeled calls are limited. \`retry-after\` says how many seconds to wait. Nothing was changed.`,
+    {
+      ...problem(
+        429,
+        "Too many changes",
+        `Your user's agents can change ${MAX_CHANGES_PER_HOUR} lessons an hour. Nothing was changed. Try again in 1200 seconds. You can still read.`,
+      ),
+      code: "changes.limit",
+    },
+  ),
   progressNotFound: problemResponse(
     "The Lesson Revision is unknown to this account: it is neither owned nor published. `code` is `revision.unknown`.",
     {
@@ -228,6 +247,50 @@ const problems = {
       "This deployment has no relying party for this origin.",
     ),
   ),
+};
+
+const staleRevision = problemResponse(
+  "The lesson has a newer revision than base. `code` is `revision.stale` and `latestRevisionId` names it. Nothing was stored.",
+  {
+    ...problem(
+      409,
+      "Stale revision",
+      "This lesson has a newer revision than the one you started from. Read the lesson again, repeat your change on it, and send it with the new base. Nothing was stored.",
+    ),
+    code: "revision.stale",
+    latestRevisionId: exampleRevisionId,
+  },
+);
+
+/** The refusals of the routes only the learner's own browser may use. */
+const learnerOnly = {
+  401: problemResponse(
+    "The browser is not signed in.",
+    problem(401, "Authentication required", "Sign in to manage labels."),
+  ),
+  403: problemResponse("The call came with a label, or from another site.", {
+    ...problem(
+      403,
+      "Not for agents",
+      "A label cannot manage labels. Your user does it in Settings.",
+    ),
+    code: "label.forbidden",
+  }),
+};
+
+const noLabel = problemResponse(
+  "No working label of this account has this ID.",
+  problem(404, "Not found", "No such label works on this account."),
+);
+
+const exampleLabel = {
+  id: "7d1f0a34-9c52-4e0b-8a6d-3b5c7e9f1a20",
+  name: "ChatGPT",
+  phrase: "word-word-word-word-word",
+  prompt: agentPrompt(PUBLIC_ORIGIN, "word-word-word-word-word"),
+  createdAt: 1758412800000,
+  lastUsedAt: null,
+  lessonsChanged: 0,
 };
 
 const lessonBody = {
@@ -275,6 +338,25 @@ const lessonIdParameter = {
   description: "The stable Lesson ID returned by POST /api/v1/lessons.",
   schema: { type: "string", format: "uuid" },
   example: exampleLessonId,
+};
+
+const labelIdParameter = {
+  name: "labelId",
+  in: "path",
+  required: true,
+  description: "A label's ID from GET /api/v1/agent-labels. Not its phrase.",
+  schema: { type: "string", format: "uuid" },
+  example: exampleLabel.id,
+};
+
+const baseParameter = {
+  name: "base",
+  in: "query",
+  required: false,
+  description:
+    "The Lesson Revision ID the change was made from. Required with a label.",
+  schema: { type: "string", format: "uuid" },
+  example: exampleRevisionId,
 };
 
 const revisionIdParameter = {
@@ -444,6 +526,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           "Immutable private Lesson Revisions owned by the token's account.",
       },
       {
+        name: "labels",
+        description:
+          "The phrases an account's agents send in x-learn-label. Only the learner's own browser manages them.",
+      },
+      {
         name: "sign-in",
         description:
           "Phone sign-in: one-time invites, passkey ceremonies and the browser session cookie.",
@@ -481,6 +568,105 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               "#/components/schemas/Capabilities",
               "capabilities",
             ),
+          },
+        },
+      },
+      "/api/v1/guide": {
+        get: {
+          tags: ["discovery"],
+          operationId: "guide",
+          summary: "The one page an agent reads first",
+          description:
+            "Markdown with commands that work as they stand. It needs no label. With one it opens by saying whether the label works and whose account it opens.",
+          security: [{}, { label: [] }],
+          responses: { 200: textResponse("The guide.", "text/markdown") },
+        },
+      },
+      "/api/v1/agent-labels": {
+        get: {
+          tags: ["labels"],
+          operationId: "listLabels",
+          summary: "The labels the account's agents use, oldest first",
+          security: [{ session: [] }],
+          responses: {
+            200: jsonResponse(
+              "The working labels.",
+              "#/components/schemas/AgentLabels",
+              "agentLabels",
+            ),
+            ...learnerOnly,
+          },
+        },
+        post: {
+          tags: ["labels"],
+          operationId: "createLabel",
+          summary: "Make a label for one place the account's agents run",
+          security: [{ session: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": media(
+                "#/components/schemas/AgentLabelRequest",
+                "agentLabelRequest",
+              ),
+            },
+          },
+          responses: {
+            201: jsonResponse(
+              "The new label, with the prompt to paste to an agent.",
+              "#/components/schemas/AgentLabel",
+              "agentLabel",
+            ),
+            400: problems[400],
+            ...learnerOnly,
+            409: problemResponse(
+              "The account has the most labels it can have. `code` is `labels.limit`.",
+              {
+                ...problem(
+                  409,
+                  "Too many labels",
+                  `An account can have ${MAX_LABELS} labels. Turn one off first.`,
+                ),
+                code: "labels.limit",
+              },
+            ),
+            422: problemResponse(
+              "The body gives no usable name.",
+              problem(
+                422,
+                "Invalid label name",
+                `Give the label a name, 1 to ${MAX_LABEL_NAME} characters.`,
+              ),
+            ),
+          },
+        },
+      },
+      "/api/v1/agent-labels/{labelId}": {
+        parameters: [labelIdParameter],
+        put: {
+          tags: ["labels"],
+          operationId: "replaceLabel",
+          summary: "Stop a label's phrase at once and give its name a new one",
+          security: [{ session: [] }],
+          responses: {
+            200: jsonResponse(
+              "The label that took its place.",
+              "#/components/schemas/AgentLabel",
+              "agentLabel",
+            ),
+            ...learnerOnly,
+            404: noLabel,
+          },
+        },
+        delete: {
+          tags: ["labels"],
+          operationId: "turnOffLabel",
+          summary: "Turn a label off for good",
+          security: [{ session: [] }],
+          responses: {
+            204: { description: "It does not work anymore." },
+            ...learnerOnly,
+            404: noLabel,
           },
         },
       },
@@ -691,7 +877,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           tags: ["drafts"],
           operationId: "listRevisions",
           summary: "List the account's Lesson Revisions, newest first",
-          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
           responses: {
             200: jsonResponse(
               "The account's revisions.",
@@ -708,7 +898,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary: "Create a Lesson and its first private draft revision",
           description:
             "The server reruns the resolver. Submitting a document with a fingerprint the account already stored returns that existing revision with 201.",
-          security: [{ bearer: ["lessons:write"] }],
+          security: [{ bearer: ["lessons:write"] }, { label: [], agent: [] }],
           requestBody: lessonBody,
           responses: {
             201: createdRevision,
@@ -717,6 +907,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             403: problems[403],
             413: problems[413],
             422: resolutionFailed,
+            429: problems[429],
           },
         },
       },
@@ -728,7 +919,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             "The account's lessons for the phone shelf, newest first, each with its newest revision and no content",
           description:
             "The browser merges this list with the revisions cached in IndexedDB and marks a lesson Outdated when progress exists on an older revision than latestRevisionId.",
-          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
           responses: {
             200: jsonResponse(
               "The account's lessons.",
@@ -747,7 +942,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary: "Put lessons away from the shelf, or bring them back",
           description:
             "Archiving hides a lesson from the shelf's lists. Its revisions, its progress and its learning URL do not change. Lessons the account does not own are skipped. The same request twice changes nothing.",
-          security: [{ session: [] }, { bearer: ["lessons:write"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:write"] },
+            { label: [], agent: [] },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -770,6 +969,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             403: problems[403],
             404: problems[404],
             413: problems[413],
+            429: problems[429],
             422: problemResponse(
               "The body does not name lessons and a state.",
               problem(
@@ -788,7 +988,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary: "Add tags to lessons and take tags off them",
           description:
             "A tag is a word the account files lessons under. Tags are lower case with hyphens for spaces, so `Tokio` and `#tokio` are both `tokio`. A tag exists while a lesson carries it: adding a new one creates it, and taking it off its last lesson removes it. Rename a tag by removing the old name and adding the new one in one request. Read /api/v1/tags first and reuse a tag that fits. Lessons the account does not own are skipped. The same request twice changes nothing.",
-          security: [{ session: [] }, { bearer: ["lessons:write"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:write"] },
+            { label: [], agent: [] },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -811,6 +1015,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             403: problems[403],
             404: problems[404],
             413: problems[413],
+            429: problems[429],
             422: problemResponse(
               "The body does not name lessons and tags, or names something that cannot be a tag.",
               problem(
@@ -827,7 +1032,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           tags: ["drafts"],
           operationId: "listTags",
           summary: "Every tag the account uses, with its number of lessons",
-          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
           responses: {
             200: jsonResponse(
               "The tags, in order of name.",
@@ -845,7 +1054,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           tags: ["drafts"],
           operationId: "getLatestRevision",
           summary: "Read the newest revision of an owned Lesson",
-          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
           responses: {
             200: jsonResponse(
               "The newest stored revision.",
@@ -864,7 +1077,10 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           tags: ["drafts"],
           operationId: "createRevision",
           summary: "Create another immutable draft revision of an owned Lesson",
-          security: [{ bearer: ["lessons:write"] }],
+          description:
+            "With base, the revision the change was made from, the server stores nothing when the lesson has a newer one and answers 409 with its ID. A labeled call must send base; for a token it is optional.",
+          parameters: [baseParameter],
+          security: [{ bearer: ["lessons:write"] }, { label: [], agent: [] }],
           requestBody: lessonBody,
           responses: {
             201: createdRevision,
@@ -872,8 +1088,10 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             401: problems[401],
             403: problems[403],
             404: problems[404],
+            409: staleRevision,
             413: problems[413],
             422: resolutionFailed,
+            429: problems[429],
           },
         },
       },
@@ -884,7 +1102,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           operationId: "getRevision",
           summary:
             "Read one owned Lesson Revision, the content the phone caches on open",
-          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
           responses: {
             200: jsonResponse(
               "The stored revision.",
@@ -914,7 +1136,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary:
             "Read learning events for one revision and epoch, one page at a time",
           parameters: pullQuery,
-          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
           responses: progressPullResponses,
         },
       },
@@ -936,7 +1162,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary:
             "Read navigation events for one revision and epoch, one page at a time",
           parameters: pullQuery,
-          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
           responses: progressPullResponses,
         },
       },
@@ -949,7 +1179,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           description:
             "No projection is stored. The server selects, from every navigation_checkpointed event in the scope, the checkpoint that depends on the most accepted learning events; a checkpoint with a smaller frontier never replaces one with a larger frontier, however late it arrives. Equal frontiers are broken by the later client occurredAt, then by the greater event id, so every device and the server agree.",
           parameters: progressQuery,
-          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
           responses: {
             200: jsonResponse(
               "The selected checkpoint, or null when none exists, with the size of its accepted frontier.",
@@ -1264,6 +1498,19 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             ],
           },
         },
+        agentLabel: {
+          summary:
+            "A label no agent has used yet. A real phrase is five random words.",
+          value: exampleLabel,
+        },
+        agentLabels: {
+          summary: "One label",
+          value: { labels: [exampleLabel], max: MAX_LABELS },
+        },
+        agentLabelRequest: {
+          summary: "A label for one site",
+          value: { name: "ChatGPT" },
+        },
         shelf: {
           summary: "One account with one lesson on its shelf",
           value: {
@@ -1360,6 +1607,20 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         },
       },
       securitySchemes: {
+        label: {
+          type: "apiKey",
+          in: "header",
+          name: LABEL_HEADER,
+          description:
+            "The phrase from the prompt the agent's user copied from Settings. It reads everything about learning, and adds, updates, tags and archives lessons. It never records progress. Start at /api/v1/guide.",
+        },
+        agent: {
+          type: "apiKey",
+          in: "header",
+          name: AGENT_HEADER,
+          description:
+            "The agent's own name, such as claude-code. Every labeled change needs it. It proves nothing; the change log keeps it.",
+        },
         session: {
           type: "apiKey",
           in: "cookie",
@@ -1376,6 +1637,56 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         },
       },
       schemas: {
+        AgentLabel: {
+          type: "object",
+          required: [
+            "id",
+            "name",
+            "phrase",
+            "prompt",
+            "createdAt",
+            "lastUsedAt",
+            "lessonsChanged",
+          ],
+          additionalProperties: false,
+          properties: {
+            id: { type: "string", format: "uuid" },
+            name: { type: "string", description: "The learner's name for it." },
+            phrase: {
+              type: "string",
+              description: "What an agent sends in x-learn-label.",
+            },
+            prompt: {
+              type: "string",
+              description: "What the learner pastes to an agent.",
+            },
+            createdAt: { type: "integer" },
+            lastUsedAt: { type: ["integer", "null"] },
+            lessonsChanged: {
+              type: "integer",
+              description: "How many different lessons calls with it changed.",
+            },
+          },
+        },
+        AgentLabels: {
+          type: "object",
+          required: ["labels", "max"],
+          additionalProperties: false,
+          properties: {
+            labels: {
+              type: "array",
+              items: { $ref: "#/components/schemas/AgentLabel" },
+            },
+            max: { type: "integer" },
+          },
+        },
+        AgentLabelRequest: {
+          type: "object",
+          required: ["name"],
+          properties: {
+            name: { type: "string", minLength: 1, maxLength: MAX_LABEL_NAME },
+          },
+        },
         Lesson: lessonSchemaComponent(),
         Diagnostic: {
           type: "object",
@@ -1909,6 +2220,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             title: { type: "string" },
             status: { type: "integer" },
             detail: { type: "string" },
+            code: {
+              type: "string",
+              description:
+                "A stable name for the refusal, on those a caller acts on.",
+            },
           },
         },
         Capabilities: {

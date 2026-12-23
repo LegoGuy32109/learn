@@ -1,6 +1,6 @@
 # 1. Agents use a label, not a key
 
-Date: 2026-12-22. Status: accepted, not built.
+Date: 2026-12-22. Status: accepted. Labels are built; sign-up is not.
 
 ## Context
 

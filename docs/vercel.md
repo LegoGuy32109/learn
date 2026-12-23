@@ -85,6 +85,7 @@ ignored `.env.prod` file.
 | `LEARN_SESSION_KEY` | 32 random bytes in base64url (sensitive). Without it every new function instance signs everyone out. |
 | `WEBAUTHN_RP_ID` | `learn.joshhale.me` |
 | `WEBAUTHN_ORIGINS` | `https://learn.joshhale.me` |
+| `LEARN_AGENT_API` | Optional. `off` turns every agent label off; tokens and the browser go on working. |
 
 Do not put `LEARN_OWNER_TOKEN` or `TURSO_API_KEY` on Vercel. Only the scripts on
 this machine use them.
@@ -95,6 +96,13 @@ builds but cannot start. Passkeys do not work on a preview address, because
 they are bound to the configured host.
 
 A changed variable takes effect on the next deployment.
+
+## Rate limit
+
+One firewall rule on the project limits calls to the API: paths that start with `/api/`,
+counted by address in a fixed window of 60 seconds, 300 requests. Past that Vercel refuses
+the call before the function runs. The Hobby plan allows this one rule. The application
+sends up to four requests for each tap, and waits and tries again after a `429`.
 
 ## Deploy
 

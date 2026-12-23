@@ -2,6 +2,7 @@
 // ceremonies, and the browser session they issue. Agents keep using bearer tokens;
 // these routes give a browser the same account through a signed cookie.
 import type { InviteReply, SessionReply } from "../../shared/api/v1.d.ts";
+import { authorize } from "../agents/access.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { crossSite, json, jsonBody, problem } from "../http.ts";
 import { INVITE_PATH_PREFIX, PasskeyError } from "../identity/passkeys.ts";
@@ -58,28 +59,16 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
 
   return [
     route("POST", "/api/v1/sign-in-invites", async (request) => {
-      const result = await dependencies.auth.authenticate(
-        request,
-        INVITE_SCOPE,
-      );
-      if (!result.ok) {
-        if (result.reason === "forbidden") {
-          return problem(
-            403,
-            "Insufficient scope",
-            `Minting an invite needs the ${INVITE_SCOPE} scope.`,
-          );
-        }
-        return problem(
-          401,
-          "Authentication required",
-          "Use a valid, unexpired, unrevoked bearer token.",
-        );
-      }
+      const caller = await authorize(request, dependencies, {
+        scope: INVITE_SCOPE,
+        labels: "none",
+        browser: false,
+      });
+      if (caller instanceof Response) return caller;
       try {
         const minted = await passkeys.mintInvite(
-          result.principal.accountId,
-          result.principal.tokenPrefix ?? null,
+          caller.accountId,
+          caller.tokenPrefix,
         );
         const url = new URL(minted.path, request.url).href;
         return json(

@@ -524,6 +524,12 @@ class MemoryLessons implements LessonRepository {
   tags() {
     return Promise.resolve([]);
   }
+  findByFingerprint() {
+    return Promise.resolve(null);
+  }
+  standing() {
+    return Promise.resolve([]);
+  }
 }
 
 async function draftApp() {
