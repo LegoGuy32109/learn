@@ -400,8 +400,8 @@ GET  /api/v1/progress/learning-events?lesson={id}&epoch={n}    every revision; a
   ["Freshness and age"] }`. It can then tell its user why a Concept came back. `applies` is
   false when the learner stays on the old revision.
 - `progress` of a lesson on the shelf counts by the rule above and gains `toRedo`. Once a
-  correction applies, its `revisionId` names the newest revision, and so does the lesson's row
-  in `progress_streams`, at the same epoch. The server
+  correction applies, its `revisionId` names the newest revision. The lesson's row in
+  `progress_streams` keeps the revision it was started on. The server
   runs the shared function only for lessons with progress on more than the newest revision;
   the others are counted in SQL as today.
 - A `StoredRevision` gains `agent`.
@@ -555,7 +555,7 @@ schedule.
 - **AI replies** are plain text. Nothing in them is a link, a picture or a button. Each shows
   the name the AI gave and the label it used, such as "claude-code, through ChatGPT".
 - **Corrected** is a small mark on the Card. Tapping it shows the old wording, which AI
-  changed it and when. It goes away when the learner chooses Continue on that Card.
+  corrected the lesson last and when. It goes away when the learner chooses Continue on that Card.
 - **Overview.** One line says what a correction did: "Corrected by claude-code. The Questions
   of 1 Concept come back." The Concept says **Redo**. New replies are listed under it.
 - **Deleted lessons**, at `/deleted`: the lessons with who deleted them and when, **Restore** on
@@ -635,9 +635,9 @@ Small pull requests in this order. Each ships alone, and its migration runs befo
 2. **Built.** **Threads on the server.** Replies, settling, `waiting`, the guide's lines, undo. Migration 014.
 3. **Built.** **Threads in the application.** Under the highlight, offline, "About earlier wording", new
    replies on the shelf. After this an AI can answer.
-4. **The rule for corrections.** The shared function with its tests, events by lesson, the
+4. **Built.** **The rule for corrections.** The shared function with its tests, events by lesson, the
    shelf's counts and `effect`. Nothing changes on screen. Migration 015.
-5. **Corrections in the application.** A started lesson moves by itself, **Corrected**, **Redo**
+5. **Built.** **Corrections in the application.** A started lesson moves by itself, **Corrected**, **Redo**
    and the overview's line. The guide says so from here on.
 6. **Memory on the server.** Notes, their limits, the guide's lines, undo. Migration 016.
 7. **The Memory page.**

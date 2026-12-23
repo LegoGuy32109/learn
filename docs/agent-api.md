@@ -120,14 +120,16 @@ Accepted cost: anyone who has the label can delete every lesson of that account.
 learner selects them all on the page of deleted lessons and restores them. Only the learner can
 delete a lesson for good.
 
-### An update is a new revision, and progress stays where it is
+### An update is a new revision, and progress carries over
 
 An agent updates a lesson by sending the whole changed document. The server
 stores it as the next Lesson Revision and never edits an old one.
 
-- The learner stays on the revision they started, marked **Outdated**. Moving to
-  the new one starts it from the beginning, and they choose when. This is what
-  the application does today. It holds for a typo fix too.
+- The learner goes on with the new revision, at the same place. A Concept comes
+  back when a Question they answered in it asks something else, also after a typo
+  fix. `docs/learning-with-your-ai.md`, "Corrections", has the rules.
+- When the new revision lacks a Concept they started, they stay on theirs, marked
+  **Outdated**. Moving then starts the new one from the beginning, and they choose when.
 - A lesson that was not started opens on the new revision.
 - An update names the revision it was made from. When that is no longer the
   newest, the server answers `409` with `code: "revision.stale"` and the newest
@@ -143,7 +145,7 @@ stores it as the next Lesson Revision and never edits an old one.
 | A labeled call can | It cannot |
 | --- | --- |
 | add a lesson, which is on the shelf at once | record an answer, a Card as Seen or any other progress |
-| update a lesson | discard progress or move the learner to a new revision |
+| update a lesson, which moves the learner to it | discard progress |
 | add and remove tags | restore a deleted lesson |
 | archive a lesson and bring it back | create invites, passkeys or tokens |
 | delete a lesson | publish to the Library |
