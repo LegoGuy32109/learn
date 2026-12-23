@@ -281,13 +281,14 @@ application makes the sound itself. Nothing plays before the learner presses the
 - `abc` holds the notes, at most 2,000 characters.
 - `staff` is optional. `"shown"` puts the notes on a staff above the button, and they light up as
   they play. `"after"`, in a Question only, shows the staff and `say` once the learner has answered:
-  use it when the learner should listen first. Without `staff` there is only the button.
+  use it when the learner should listen first. That `say` may name the answer. Without `staff` there is only the button.
 - `say` is an optional sentence under the button, in plain text of at most 300 characters. On a Card
   it counts toward the words, and the learner can highlight it for a comment.
 
 **Compare what you wrote with what the server read.** `POST /api/v1/lesson-resolutions` answers with
 `sounds`: the notes of each voice in order, with `|` between the bars, and how long it plays. C4 is
-the C in the middle of a piano. Notation can be correct and still be the wrong chord.
+the C in the middle of a piano, `[C4 E4 G4]` is a chord, and a repeat is listed once. The names are
+as you spelled them, so B sharp stays `B#4`. Notation can be correct and still be the wrong chord.
 
 ```json
 "sounds": [
@@ -304,7 +305,7 @@ The part of ABC that is accepted:
 | Before the notes, one line each, `K:` last | `M:4/4` the meter, or `M:none`; `L:1/4` the length of a plain letter; `Q:1/4=90` the tempo; `V:1 clef=bass` a voice; `%%score {1 2}` two voices as a piano staff; `K:Eb`, `K:F#m`, `K:Ddor` or `K:none`, with `clef=bass`, `alto` or `tenor` after it if you want one |
 | Notes | `C` to `B` from the middle C up, `c` to `b` an octave higher; `,` lowers and `'` raises by an octave; `^` sharp, `_` flat, `=` natural, `^^` and `__` double |
 | Lengths | `C2` twice as long, `C/2` half, `C3/2`; `>` and `<` between two notes for a dotted pair; `(3CDE` a triplet; `z` a rest |
-| Together | `[CEG]` a chord, `(CDE)` a slur, `C-C` a tie, `{d}c` a grace note |
+| Together | `[CEG]` a chord and `[CEG]2` a longer one, `(CDE)` a slur, `C-C` a tie, `{d}c` a grace note |
 | Bars | <code>&#124;</code>, <code>&#124;]</code>, <code>&#124;&#124;</code>, <code>&#124;:</code> and <code>:&#124;</code> for a repeat, <code>[1</code> and <code>[2</code> for its endings |
 | Words | `"Am"` over a note, `"^any words"` above and `"_any words"` below it, `w: one two` on the next line for a word under each note |
 | Signs | `!fermata!`, `!accent!`, and `!1!` to `!5!` for a finger |
@@ -314,6 +315,13 @@ The part of ABC that is accepted:
   `M:none` the bars are not checked, which suits single chords and intervals.
 - Every bar has to be full. Only the first and the last one can be short, and one at a repeat, an
   ending or a double line. Voices are equally long.
+- A sharp, flat or natural holds until the next bar line, with `M:none` too.
+- Two voices are declared before `K:`, and each is named again before its notes:
+
+  ```json
+  "abc": "M:4/4\nL:1/2\n%%score {1 2}\nV:1\nV:2 clef=bass\nK:G\nV:1\n[CEA] [CFA] |]\nV:2\nA,, D, |]"
+  ```
+
 - A Sound lasts at most 30 seconds, repeats included. The tempo is 40 to 200 quarter notes a minute,
   and 100 without `Q:`. At most 400 notes, at most eight at once, from A0 to C8.
 - There is one plain tone. A lesson cannot choose an instrument, a volume or an effect, and a chord
