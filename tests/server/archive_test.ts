@@ -249,18 +249,20 @@ test("the Turso queries for archiving and progress agree with the in-memory ones
       lessonId: first.lessonId,
       lessonRevisionId: first.revisionId,
       epoch: 1,
-      started: true,
-      cardsSeen: reduced.cardsSeen.size,
-      conceptsLearned: reduced.learnedConcepts.size,
+      revisions: [
+        {
+          revisionId: first.revisionId,
+          cardsSeen: reduced.cardsSeen.size,
+          conceptsLearned: reduced.learnedConcepts.size,
+        },
+      ],
       lastActivityAt: 9,
     },
     {
       lessonId: second.lessonId,
       lessonRevisionId: second.revisionId,
       epoch: 2,
-      started: false,
-      cardsSeen: 0,
-      conceptsLearned: 0,
+      revisions: [],
       lastActivityAt: null,
     },
   ]);

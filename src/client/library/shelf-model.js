@@ -1,9 +1,11 @@
 // @ts-check
 // The Mine shelf as pure data: what the server says the account owns, merged with what this device
-// has cached, each Lesson pinned to one revision with its progress derived from local evidence.
+// has cached, each Lesson pinned to one revision with its progress derived from local evidence. The
+// evidence of every revision counts for the pinned one, as the rule for corrections says.
 // No DOM, no IndexedDB, no fetch here, so every rule is unit-tested under Bun.
+import { applies, carry } from "../../shared/learning/corrections.js";
 import { reduceProgress } from "../../shared/learning/progress.js";
-import { evidenceFor } from "../learning/session.js";
+import { evidenceFor, evidenceOf } from "../learning/session.js";
 
 /**
  * @typedef {object} RemoteLesson  One entry of `GET /api/v1/shelf`
@@ -34,7 +36,7 @@ import { evidenceFor } from "../learning/session.js";
  * @property {string} revisionId       The revision this device opens: pinned by the stream, else the newest known
  * @property {import("../../shared/lessons/types.d.ts").Lesson|null} lesson  The pinned revision's content when cached on this device
  * @property {number} epoch
- * @property {import("../../shared/learning/progress.js").Progress} progress  Reduced from local evidence for the pinned revision and epoch
+ * @property {import("../../shared/learning/progress.js").Progress} progress  Reduced from local evidence, as it counts for the pinned revision and epoch
  * @property {LessonState} state       What the card shows: the further of this device's progress and the server's counts
  * @property {number} conceptsLearned  The same, counted in Concepts
  * @property {string[]} conceptTitles  In order, so a search finds a lesson by what it teaches
@@ -44,7 +46,7 @@ import { evidenceFor } from "../learning/session.js";
  * @property {string[]} tags           The words it is filed under, in order
  * @property {number} lastActivityAt   When a learning event last happened, or 0 for never
  * @property {string|null} latestRevisionId  The server's newest revision, when the server answered
- * @property {boolean} outdated        Progress exists on an older revision than the server's newest
+ * @property {boolean} outdated        The server's newest revision is another lesson than the one the learner started, so they stay
  * @property {number} updatedAt        Sort key, newest first
  */
 
@@ -115,18 +117,33 @@ export function buildShelf({
     const cachedPinned =
       revisions.find((revision) => revision.lesson.revisionId === pinned)
         ?.lesson ?? null;
+    const contents = new Map(
+      revisions.map(({ lesson }) => [lesson.revisionId, lesson]),
+    );
+    const evidence = evidenceOf(learningEvents, contents, epoch);
     const progress = cachedPinned
-      ? reduceProgress(cachedPinned, evidenceFor(learningEvents, pinned, epoch))
+      ? reduceProgress(
+          cachedPinned,
+          carry(cachedPinned, contents, evidence).events,
+        )
       : NOT_STARTED;
-    const counted =
-      known && known.revisionId === pinned && known.epoch === epoch
-        ? known
-        : null;
-    const state = further(progress.state, countedState(counted, server));
     const latestRevisionId = server?.latestRevisionId ?? null;
+    const behind = latestRevisionId !== null && latestRevisionId !== pinned;
+    const here = known?.epoch === epoch ? known : null;
+    // The server has counted for the newest revision already, and this device moves there on opening.
+    const corrected =
+      behind && here?.started === true && here.revisionId === latestRevisionId;
+    const counted = corrected || here?.revisionId === pinned ? here : null;
+    const state = corrected
+      ? countedState(counted, server)
+      : further(progress.state, countedState(counted, server));
+    const newest = contents.get(latestRevisionId ?? "");
+    const another = newest
+      ? !applies(newest, contents, evidence)
+      : here?.started === true && here.revisionId !== latestRevisionId;
     const outdated =
-      latestRevisionId !== null &&
-      latestRevisionId !== pinned &&
+      behind &&
+      another &&
       !server?.sameAsLatest?.includes(pinned) &&
       state !== "not_started";
     const source = cachedPinned ?? revisions.at(-1)?.lesson ?? null;
@@ -145,7 +162,7 @@ export function buildShelf({
       progress,
       state,
       conceptsLearned: Math.max(
-        progress.learnedConcepts.size,
+        corrected ? 0 : progress.learnedConcepts.size,
         counted?.conceptsLearned ?? 0,
       ),
       conceptTitles:
@@ -158,9 +175,7 @@ export function buildShelf({
       tags: server?.tags ?? [],
       lastActivityAt: Math.max(
         counted?.lastActivityAt ?? 0,
-        ...evidenceFor(learningEvents, pinned, epoch).map(
-          (event) => Date.parse(event.occurredAt) || 0,
-        ),
+        ...evidence.map((event) => Date.parse(event.occurredAt) || 0),
       ),
       latestRevisionId,
       outdated,
@@ -180,7 +195,7 @@ export function buildShelf({
 /** @type {LessonState[]} */
 const ORDER = ["not_started", "in_progress", "seen", "learned"];
 
-/** Progress never moves backward, so of two views the further one is right. @param {LessonState} a @param {LessonState} b */
+/** On one revision progress never moves backward, so of two views the further one is right. @param {LessonState} a @param {LessonState} b */
 function further(a, b) {
   return ORDER.indexOf(a) >= ORDER.indexOf(b) ? a : b;
 }
@@ -237,6 +252,20 @@ function pinnedRevision(revisions, stream, server, learningEvents) {
     (a, b) => (Date.parse(b.cachedAt) || 0) - (Date.parse(a.cachedAt) || 0),
   )[0];
   return newest.lesson.revisionId;
+}
+
+/**
+ * The revision to move to on opening, or null to stay. `lesson` is the server's newest, and `contents`
+ * holds every revision with evidence here.
+ * @param {ShelfEntry} entry
+ * @param {import("../../shared/lessons/types.d.ts").Lesson} lesson
+ * @param {ReadonlyMap<string, import("../../shared/lessons/types.d.ts").Lesson>} contents
+ * @param {import("../learning/session.js").RecordedEvent[]} learningEvents
+ */
+export function correctedTo(entry, lesson, contents, learningEvents) {
+  if (lesson.revisionId === entry.revisionId) return null;
+  const evidence = evidenceOf(learningEvents, contents, entry.epoch);
+  return applies(lesson, contents, evidence) ? lesson : null;
 }
 
 /**

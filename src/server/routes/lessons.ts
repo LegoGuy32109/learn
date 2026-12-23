@@ -7,6 +7,8 @@ import type {
   LessonDeletedReply,
   LessonsReply,
   RestoreReply,
+  RevisedReply,
+  RevisionReply,
   ShelfReply,
   TagsChangedReply,
   TagsReply,
@@ -24,7 +26,7 @@ import {
 import type { Dependencies } from "../dependencies.ts";
 import { DeletedLessonError } from "../errors.ts";
 import { crossSite, json, jsonBody, problem } from "../http.ts";
-import type { ProgressSummary } from "../repositories/progress.ts";
+import { effectOf, shelfProgress } from "../progress/standing.ts";
 import type { PlannedChange } from "../repositories/agents.ts";
 import type {
   LessonStanding,
@@ -143,16 +145,19 @@ function tagRequest(
   return { lessonIds, ...change };
 }
 
-/** A lesson's progress as the shelf reports it. */
-function shelfProgress(summary: ProgressSummary | undefined) {
-  if (!summary) return null;
-  const { lessonId: _lessonId, lessonRevisionId, ...counted } = summary;
-  return { revisionId: lessonRevisionId, ...counted };
-}
-
-function created(stored: StoredRevision): Response {
+function created(stored: RevisionReply | RevisedReply): Response {
   const location = `/api/v1/lessons/${stored.lessonId}/revisions/${stored.revisionId}`;
   return json(stored, 201, { location });
+}
+
+/** The reply to an update, with what it means for a learner who had started the lesson. */
+async function revised(
+  dependencies: Dependencies,
+  accountId: string,
+  stored: StoredRevision,
+): Promise<Response> {
+  const effect = await effectOf(dependencies, accountId, stored);
+  return created({ ...stored, effect } satisfies RevisedReply);
 }
 
 /** The answer to a read of a lesson that is not on the shelf: deleted, or not the account's at all. */
@@ -201,7 +206,7 @@ async function alreadyStored(
   caller: Caller,
   resolved: ResolvedLesson,
   lessonId?: string,
-): Promise<Response | null> {
+): Promise<StoredRevision | null> {
   if (!caller.label) return null;
   const stored = await lessons.findByFingerprint(
     caller.accountId,
@@ -216,7 +221,7 @@ async function alreadyStored(
     const newest = await lessons.latestRevision(caller.accountId, lessonId);
     if (newest && newest.revisionId !== stored.revisionId) return null;
   }
-  return created(stored);
+  return stored;
 }
 
 export function lessonRoutes(dependencies: Dependencies): Route[] {
@@ -239,18 +244,18 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     route("GET", "/api/v1/shelf", async (request) => {
       const accountId = await reader(request, dependencies);
       if (accountId instanceof Response) return accountId;
-      const [lessons, deleted, erased, summaries] = await Promise.all([
+      const [lessons, deleted, erased] = await Promise.all([
         dependencies.lessons.shelf(accountId),
         dependencies.lessons.deletedLessons(accountId),
         dependencies.erasures.erased(accountId),
-        dependencies.progress.summaries(accountId),
       ]);
-      const byLesson = new Map(
-        summaries.map((summary) => [summary.lessonId, summary]),
-      );
+      const progress = await shelfProgress(dependencies, accountId, [
+        ...lessons,
+        ...deleted,
+      ]);
       const withProgress = <T extends { lessonId: string }>(lesson: T) => ({
         ...lesson,
-        progress: shelfProgress(byLesson.get(lesson.lessonId)),
+        progress: progress.get(lesson.lessonId) ?? null,
       });
       return privateJson({
         lessons: lessons.map(withProgress),
@@ -403,14 +408,19 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
       const resolved = await resolvedBody(request);
       if (resolved instanceof Response) return resolved;
       const known = await alreadyStored(dependencies, caller, resolved);
-      if (known) return known;
+      if (known) return created(known);
       const stored = await change(
         request,
         dependencies,
         caller,
         "add",
         [{ lessonId: null, before: null }],
-        () => dependencies.lessons.createLesson(caller.accountId, resolved),
+        () =>
+          dependencies.lessons.createLesson(
+            caller.accountId,
+            resolved,
+            caller.label?.agent,
+          ),
         ({ lessonId }) => lessonId,
       );
       return stored instanceof Response ? stored : created(stored);
@@ -439,7 +449,7 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
           resolved,
           lessonId,
         );
-        if (known) return known;
+        if (known) return await revised(dependencies, caller.accountId, known);
         const changes = await planned(
           dependencies,
           caller,
@@ -466,9 +476,12 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
               lessonId,
               resolved,
               base ?? undefined,
+              caller.label?.agent,
             ),
         );
-        return stored instanceof Response ? stored : created(stored);
+        return stored instanceof Response
+          ? stored
+          : await revised(dependencies, caller.accountId, stored);
       },
     ),
 

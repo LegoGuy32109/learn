@@ -147,6 +147,7 @@ function fakeServer() {
     loseResponse?: boolean;
   } | null = null;
   let pageSize = 1000;
+  let newest = REVISION;
   const transport: Transport = {
     push(store, scope, events) {
       calls.push(`push:${store}:${events.length}`);
@@ -231,6 +232,7 @@ function fakeServer() {
         cursor: btoa(String(next)),
         hasMore: next < arrival[store].length,
         stream: { lessonId: LESSON, lessonRevisionId: REVISION, epoch },
+        newest,
       });
     },
   };
@@ -247,6 +249,10 @@ function fakeServer() {
     },
     pageSize(size: number) {
       pageSize = size;
+    },
+    /** An agent sent another revision. */
+    correct(revisionId: string) {
+      newest = revisionId;
     },
   };
 }
@@ -267,16 +273,68 @@ function harness() {
   const server = fakeServer();
   const timers = fakeTimers();
   const states: SyncState[] = [];
+  const held: string[] = [];
+  let refusing: { status: number; message: string } | null = null;
   const client = createSyncClient({
     repository,
     transport: server.transport,
+    hold(_lessonId, revisionIds) {
+      if (!refusing) held.push(...revisionIds);
+      return Promise.resolve(refusing);
+    },
     onStatus: (state) => states.push(state),
     timers,
     random: () => 0.5,
   });
   const statuses = () => states.map((state) => state.status);
-  return { repository, server, timers, client, states, statuses };
+  /** Whether the content of a revision can be loaded. */
+  const refuse = (value: typeof refusing) => {
+    refusing = value;
+  };
+  return {
+    repository,
+    server,
+    timers,
+    client,
+    states,
+    statuses,
+    held,
+    refuse,
+  };
 }
+
+test("an event of another revision is stored once that revision's content is on the device", async () => {
+  const h = harness();
+  h.client.setEnabled(true);
+  let merged = 0;
+  h.client.attach(SCOPE, () => Promise.resolve(void merged++));
+  const theirs = { ...event("card_seen"), lessonRevisionId: "corrected" };
+  h.server.arrival.learning_events.push(theirs);
+  h.refuse({ status: 0, message: "offline" });
+  await h.client.flush();
+  expect(await h.repository.events("learning_events")).toEqual([]);
+  expect(h.statuses().at(-1)).toBe("local");
+  h.refuse(null);
+  await h.timers.run(RETRY_BASE_MS);
+  expect(await h.repository.events("learning_events")).toEqual([theirs]);
+  expect(h.held).toEqual(["corrected"]);
+  expect(merged).toBe(1);
+});
+
+test("a pull says which revision is the newest, and a lesson that was left is not told", async () => {
+  const h = harness();
+  h.client.setEnabled(true);
+  const told: string[] = [];
+  const listen = (id: string) => Promise.resolve(void told.push(id));
+  h.client.attach(SCOPE, null, listen);
+  await h.client.flush();
+  h.server.correct("corrected");
+  await h.client.flush();
+  expect(told).toEqual([REVISION, "corrected"]);
+  h.client.attach(null);
+  await h.client.flush();
+  expect(told).toHaveLength(2);
+});
 
 test("the retry delay doubles from one second and caps at one minute", async () => {
   const h = harness();

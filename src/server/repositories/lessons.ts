@@ -20,6 +20,7 @@ import type {
   Source,
 } from "../../shared/lessons/types.d.ts";
 
+import type { Taught } from "../../shared/learning/corrections.js";
 import type { LessonMemory } from "./erasures.ts";
 
 /** The most lessons one account can have, deleted ones included. */
@@ -63,6 +64,16 @@ export interface StoredRevision {
   fingerprint: string;
   content: Lesson;
   createdAt: number;
+  /** The name the agent gave that sent it with a label, or null. */
+  agent: string | null;
+}
+
+/** What a revision teaches, without its sources. */
+export interface RevisionContent {
+  lessonId: string;
+  revisionId: string;
+  revisionNumber: number;
+  content: Taught;
 }
 
 /**
@@ -116,17 +127,19 @@ export interface LessonRepository {
   createLesson(
     accountId: string,
     resolved: ResolvedLesson,
+    agent?: string | null,
   ): Promise<StoredRevision>;
   /**
    * With `base`, the revision the caller started from, a lesson that has a newer one is left alone,
    * and the content of an earlier revision becomes the newest again. Without it a document the
-   * account sent before answers with the revision it already is.
+   * account sent before answers with the revision it already is. `agent` is who sends it, by name.
    */
   createRevision(
     accountId: string,
     lessonId: string,
     resolved: ResolvedLesson,
     base?: string,
+    agent?: string | null,
   ): Promise<StoredRevision>;
   /** Make an earlier revision's content the newest again. Null when it already is, or is not on the shelf. */
   bringBack(
@@ -194,6 +207,13 @@ export interface LessonRepository {
     accountId: string,
     revisionId: string,
   ): Promise<StoredRevision | null>;
+  /** The newest revision of a lesson of the account, deleted or not. Null when it has no such lesson. */
+  newestOf(accountId: string, lessonId: string): Promise<string | null>;
+  /** What these revisions teach, those of deleted lessons too. */
+  contents(
+    accountId: string,
+    revisionIds: string[],
+  ): Promise<RevisionContent[]>;
 }
 
 /** What a shelf card says about a normalized lesson document, without its content. */
@@ -257,6 +277,7 @@ function rowRevision(row: Row, sources: Source[] = []): StoredRevision {
       revisionId: String(row.id),
     },
     createdAt: Number(row.created_at),
+    agent: row.agent == null ? null : String(row.agent),
   };
 }
 
@@ -285,6 +306,7 @@ export class TursoLessonRepository implements LessonRepository {
   async createLesson(
     accountId: string,
     resolved: ResolvedLesson,
+    agent: string | null = null,
   ): Promise<StoredRevision> {
     const duplicate = await this.findByFingerprint(
       accountId,
@@ -292,7 +314,7 @@ export class TursoLessonRepository implements LessonRepository {
     );
     if (duplicate) return await this.live(accountId, duplicate);
     const lessonId = crypto.randomUUID();
-    return await this.insert(accountId, lessonId, 1, resolved, true);
+    return await this.insert(accountId, lessonId, 1, resolved, agent, true);
   }
 
   async createRevision(
@@ -300,6 +322,7 @@ export class TursoLessonRepository implements LessonRepository {
     lessonId: string,
     resolved: ResolvedLesson,
     base?: string,
+    agent: string | null = null,
   ): Promise<StoredRevision> {
     const duplicate = await this.findByFingerprint(
       accountId,
@@ -323,6 +346,7 @@ export class TursoLessonRepository implements LessonRepository {
         lessonId,
         newest.number + 1,
         resolved,
+        agent,
         false,
         again,
       );
@@ -608,6 +632,36 @@ export class TursoLessonRepository implements LessonRepository {
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
   }
 
+  async newestOf(accountId: string, lessonId: string): Promise<string | null> {
+    const result = await this.db.execute({
+      sql: "SELECT r.id FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.lesson_id = ? AND l.owner_account_id = ? ORDER BY r.revision_number DESC LIMIT 1",
+      args: [lessonId, accountId],
+    });
+    return result.rows.length ? String(result.rows[0].id) : null;
+  }
+
+  async contents(
+    accountId: string,
+    revisionIds: string[],
+  ): Promise<RevisionContent[]> {
+    if (!revisionIds.length) return [];
+    const result = await this.db.execute({
+      sql: `SELECT r.id, r.lesson_id, r.revision_number, r.content_json FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE l.owner_account_id = ? AND r.id IN (${revisionIds
+        .map(() => "?")
+        .join(", ")})`,
+      args: [accountId, ...revisionIds],
+    });
+    return result.rows.map((row) => ({
+      lessonId: String(row.lesson_id),
+      revisionId: String(row.id),
+      revisionNumber: Number(row.revision_number),
+      content: {
+        ...(JSON.parse(String(row.content_json)) as StoredContent),
+        revisionId: String(row.id),
+      },
+    }));
+  }
+
   async listMine(accountId: string): Promise<RevisionListing[]> {
     const result = await this.db.execute({
       sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.fingerprint, r.created_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id WHERE l.owner_account_id = ? AND l.deleted_at IS NULL ORDER BY r.created_at DESC",
@@ -641,6 +695,7 @@ export class TursoLessonRepository implements LessonRepository {
     lessonId: string,
     revisionNumber: number,
     resolved: ResolvedLesson,
+    agent: string | null,
     newLesson: boolean,
     repeated = false,
   ): Promise<StoredRevision> {
@@ -659,7 +714,7 @@ export class TursoLessonRepository implements LessonRepository {
       });
     }
     statements.push({
-      sql: `INSERT INTO lesson_revisions(id, lesson_id, author_account_id, revision_number, status, schema_version, fingerprint, instructional_title, assumed_knowledge, content_json, provenance_json, created_at) SELECT ?, id, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ? FROM lessons WHERE id = ? AND ${STORED} + ? <= ?`,
+      sql: `INSERT INTO lesson_revisions(id, lesson_id, author_account_id, revision_number, status, schema_version, fingerprint, instructional_title, assumed_knowledge, content_json, provenance_json, created_at, agent) SELECT ?, id, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ? FROM lessons WHERE id = ? AND ${STORED} + ? <= ?`,
       args: [
         revisionId,
         accountId,
@@ -673,6 +728,7 @@ export class TursoLessonRepository implements LessonRepository {
         JSON.stringify(content),
         JSON.stringify(provenance),
         now,
+        agent,
         lessonId,
         accountId,
         size,
@@ -716,6 +772,7 @@ export class TursoLessonRepository implements LessonRepository {
       fingerprint: resolved.fingerprint,
       content: { ...content, sources, provenance, lessonId, revisionId },
       createdAt: now,
+      agent,
     };
   }
 
@@ -769,6 +826,7 @@ export class FixtureLessonRepository
       fingerprint: "sha256:fixture",
       content: lesson,
       createdAt: 0,
+      agent: null,
     });
   }
 
@@ -783,6 +841,7 @@ export class FixtureLessonRepository
   createLesson(
     accountId: string,
     resolved: ResolvedLesson,
+    agent: string | null = null,
   ): Promise<StoredRevision> {
     const duplicate = this.byFingerprint(accountId, resolved.fingerprint);
     if (duplicate) return this.live(duplicate);
@@ -794,7 +853,7 @@ export class FixtureLessonRepository
     }
     const lessonId = crypto.randomUUID();
     this.owners.set(lessonId, accountId);
-    return Promise.resolve(this.insert(lessonId, 1, resolved));
+    return Promise.resolve(this.insert(lessonId, 1, resolved, agent));
   }
 
   createRevision(
@@ -802,6 +861,7 @@ export class FixtureLessonRepository
     lessonId: string,
     resolved: ResolvedLesson,
     base?: string,
+    agent: string | null = null,
   ): Promise<StoredRevision> {
     const duplicate = this.byFingerprint(accountId, resolved.fingerprint);
     const again = duplicate?.lessonId === lessonId && base !== undefined;
@@ -821,7 +881,7 @@ export class FixtureLessonRepository
       return Promise.reject(new LessonsFullError(MAX_LESSON_STORAGE));
     }
     return Promise.resolve(
-      this.insert(lessonId, (newest?.revisionNumber ?? 0) + 1, resolved),
+      this.insert(lessonId, (newest?.revisionNumber ?? 0) + 1, resolved, agent),
     );
   }
 
@@ -1049,6 +1109,25 @@ export class FixtureLessonRepository
     );
   }
 
+  newestOf(accountId: string, lessonId: string): Promise<string | null> {
+    return Promise.resolve(
+      this.owners.get(lessonId) === accountId
+        ? (this.newest(lessonId)?.revisionId ?? null)
+        : null,
+    );
+  }
+
+  contents(
+    accountId: string,
+    revisionIds: string[],
+  ): Promise<RevisionContent[]> {
+    return Promise.resolve(
+      this.owned(accountId).filter(({ revisionId }) =>
+        revisionIds.includes(revisionId),
+      ),
+    );
+  }
+
   putAway(accountId: string, lessonId: string): string[] | null {
     if (this.owners.get(lessonId) !== accountId) return null;
     if (!this.archived.has(lessonId) && !this.deleted.has(lessonId))
@@ -1120,6 +1199,7 @@ export class FixtureLessonRepository
     lessonId: string,
     revisionNumber: number,
     resolved: ResolvedLesson,
+    agent: string | null,
   ): StoredRevision {
     const revisionId = crypto.randomUUID();
     // Strictly increasing, so two drafts created in the same millisecond still order newest first.
@@ -1135,6 +1215,7 @@ export class FixtureLessonRepository
       fingerprint: resolved.fingerprint,
       content: { ...resolved.normalizedLesson, lessonId, revisionId },
       createdAt,
+      agent,
     };
     this.revisions.push(stored);
     return stored;

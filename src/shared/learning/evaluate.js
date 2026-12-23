@@ -14,7 +14,7 @@ const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 /**
  * Decide whether a submitted answer is correct. MCQ answers are option IDs from the Concept's
  * shared option set and are compared with the Question's key.
- * @param {import("../lessons/types.d.ts").Lesson} lesson
+ * @param {Pick<import("../lessons/types.d.ts").Lesson, "concepts">} lesson
  * @param {import("../lessons/types.d.ts").Question} question
  * @param {unknown} answer
  */

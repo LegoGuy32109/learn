@@ -27,6 +27,7 @@ import {
   icon,
 } from "../../src/client/ui/controls.js";
 import { comments } from "./comments.js";
+import { openCorrected } from "./corrected.js";
 import { openFlow } from "../../src/client/learning/session.js";
 
 /** @typedef {import("../../src/client/learning/session.js").Session} Session */
@@ -35,7 +36,7 @@ import { openFlow } from "../../src/client/learning/session.js";
 /** @typedef {import("../../src/shared/learning/progress.js").Progress} Progress */
 
 /** A fresh seed and attempt ID for a new Check or Wrap-up attempt. */
-function newAttempt() {
+export function newAttempt() {
   return {
     seed: Math.floor(Math.random() * 2 ** 31),
     attemptId: crypto.randomUUID(),
@@ -71,7 +72,9 @@ export async function startLearning(session, nav) {
   if (!session.hasEvent("lesson_started")) {
     await session.recordEvent("lesson_started");
   }
-  if (!session.flow) session.flow = session.savedCheckpoint || initialFlow();
+  if (!session.flow) {
+    session.flow = session.resume(newAttempt()) ?? initialFlow();
+  }
   await session.saveCheckpoint();
   await nav.show("learn", nav.lessonPath, { replace: true });
 }
@@ -99,6 +102,7 @@ export function renderLearning(root, session, progress, nav) {
     flow,
     concept,
     item,
+    item !== undefined && session.readIn(item.id) !== null,
   )}</main>`;
   const footer = `<footer class="footer">${footerView(flow)}</footer>`;
   const corrects = afterFooterView(lesson, flow);
@@ -136,12 +140,18 @@ function handle(action, session, nav) {
     return submit(session, nav, field.value, false);
   }
   if (action === "idk") return submit(session, nav, null, true);
+  if (action === "corrected") {
+    const card = current(session.lesson, openFlow(session));
+    return card && openCorrected(session, card.id);
+  }
   if (action === "advance") {
-    return commit(
-      session,
-      nav,
-      advance(session.lesson, openFlow(session), newAttempt()),
+    const flow = advance(
+      session.lesson,
+      openFlow(session),
+      newAttempt(),
+      session.standing(),
     );
+    return goOn(session, nav, flow);
   }
   if (action === "corrective") {
     return commit(
@@ -169,7 +179,18 @@ async function commit(session, nav, flow) {
 }
 
 /**
- * Continue marks the Card Seen once and advances.
+ * Leave what is on screen for `flow`, in a corrected lesson if one arrived.
+ * @param {Session} session
+ * @param {Nav} nav
+ * @param {Flow} flow
+ */
+async function goOn(session, nav, flow) {
+  const now = await nav.goOn(session, flow);
+  await commit(now, nav, openFlow(now));
+}
+
+/**
+ * Continue marks the Card Seen once in its wording, and advances.
  * @param {Session} session
  * @param {Nav} nav
  */
@@ -182,13 +203,14 @@ async function continueCard(session, nav) {
     "card_seen",
     (event) => event.cardId === card.id,
   );
-  if (!seen) {
+  if (!seen || session.readIn(card.id)) {
     await session.recordEvent("card_seen", {
       cardId: card.id,
       conceptId: concept.id,
     });
   }
-  await commit(session, nav, continueFromCard(lesson, flow, newAttempt()));
+  const next = continueFromCard(lesson, flow, newAttempt(), session.standing());
+  await goOn(session, nav, next);
 }
 
 /**

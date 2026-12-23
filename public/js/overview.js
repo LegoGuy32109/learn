@@ -2,9 +2,10 @@
 /** @typedef {import("./app.js").Nav} Nav */
 /** @typedef {import("../../src/shared/learning/progress.js").Progress} Progress */
 // Lesson overview surface: title, assumed knowledge, every Concept with how far it got, and the Start
-// or Resume action. The learner can also put the lesson away here. When the server has a newer revision than the one the learner has progress on, the overview
-// says so and offers two actions: continue this revision, or discard progress and start the new one.
-// Discarding always asks for confirmation first.
+// or Resume action. The learner can also put the lesson away here. After a correction it says what
+// changed for the learner. When the server's newest revision is another lesson than the one the
+// learner started, the overview says so and offers two actions: continue this revision, or discard
+// progress and start the new one. Discarding always asks for confirmation first.
 import {
   actionButton,
   backButton,
@@ -28,7 +29,8 @@ import { startDrilling } from "./drill.js";
  */
 export function renderOverview(root, session, progress, nav) {
   const lesson = session.lesson;
-  const label = progress.state === "not_started" ? "Start lesson" : "Resume";
+  const { redo, corrected } = session.carried();
+  const label = startLabel(progress, redo);
   const outdated = nav.entry?.outdated === true;
   const intro = `<div class="intro"><h1>${escape(lesson.title)}</h1><p class="assumes">${escape(
     lesson.assumedKnowledge,
@@ -41,7 +43,9 @@ export function renderOverview(root, session, progress, nav) {
   const facts = `<section class="facts" aria-label="Concepts"><div class="factshead"><strong>${lesson.concepts.length} concepts</strong>${marks}</div>${conceptList(
     lesson,
     progress,
+    redo,
   )}</section>`;
+  const correction = correctionLine(session.origin, redo, corrected);
   const notice = nav.notice
     ? `<p class="notice bad" role="alert">${escape(nav.notice)}</p>`
     : "";
@@ -59,7 +63,7 @@ export function renderOverview(root, session, progress, nav) {
   root.innerHTML = `<section class="page overview"><div class="topbar">${backButton(
     "shelf",
     "Back to shelf",
-  )}${archiveButton(nav)}</div>${intro}${facts}${threads(lesson)}${notice}${actions}</section>`;
+  )}${archiveButton(nav)}</div>${intro}${correction}${facts}${threads(lesson)}${notice}${actions}</section>`;
   bind(
     root,
     (action) => handle(action, session, nav),
@@ -67,12 +71,46 @@ export function renderOverview(root, session, progress, nav) {
   );
 }
 
+/** "1 concept" or "3 concepts". @param {number} count @param {string} noun */
+const counted = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** What the first button says. @param {Progress} progress @param {string[]} redo */
+function startLabel({ state, conceptStates }, redo) {
+  if (state === "not_started") return "Start lesson";
+  // Nothing else is left to do.
+  const finished = conceptStates.every(
+    ({ id, seen, learned }) => seen && (learned || redo.includes(id)),
+  );
+  return redo.length && finished
+    ? `Redo ${counted(redo.length, "concept")}`
+    : "Resume";
+}
+
+/**
+ * What a correction did to what the learner had done, or nothing.
+ * @param {import("../../src/client/learning/session.js").Session["origin"]} origin
+ * @param {string[]} redo
+ * @param {string[]} corrected
+ */
+function correctionLine(origin, redo, corrected) {
+  if (!redo.length && !corrected.length) return "";
+  const by = origin?.agent ? ` by ${escape(origin.agent)}` : "";
+  const cards = corrected.length
+    ? ` ${counted(corrected.length, "card")} you read ${corrected.length === 1 ? "says" : "say"} something else now.`
+    : "";
+  const questions = redo.length
+    ? ` The questions of ${counted(redo.length, "concept")} come back.`
+    : "";
+  return `<div class="notice" id="corrected-notice"><strong>This lesson was corrected${by}.</strong>${cards}${questions}</div>`;
+}
+
 /**
  * Every Concept in order, with a dial that repeats the words a screen reader hears.
  * @param {import("../../src/shared/lessons/types.d.ts").Lesson} lesson
  * @param {Progress} progress
+ * @param {string[]} redo
  */
-function conceptList(lesson, progress) {
+function conceptList(lesson, progress, redo) {
   const items = lesson.concepts.map((concept) => {
     const state = progress.conceptStates.find(({ id }) => id === concept.id);
     const started = concept.cards.some((card) =>
@@ -80,11 +118,13 @@ function conceptList(lesson, progress) {
     );
     const [kind, label] = state?.learned
       ? ["learned", "Learned"]
-      : state?.seen
-        ? ["read", "Read"]
-        : started
-          ? ["part", "Started"]
-          : ["", ""];
+      : redo.includes(concept.id)
+        ? ["part", "Redo"]
+        : state?.seen
+          ? ["read", "Read"]
+          : started
+            ? ["part", "Started"]
+            : ["", ""];
     const mark = kind === "learned" ? icon(CHECK) : "";
     const words = label ? `<span class="how">${label}</span>` : "";
     return `<li><span class="dial ${kind}" style="--part:${
@@ -151,7 +191,7 @@ function revisionChoice(nav, continueLabel, drillLabel) {
     return `${warning}${actions}`;
   }
   const note =
-    '<div class="notice" id="outdated-notice"><strong>A newer revision of this lesson exists.</strong> Your progress belongs to this revision and does not carry over. Continue here, or discard it and start the new revision.</div>';
+    '<div class="notice" id="outdated-notice"><strong>A newer revision of this lesson exists.</strong> It lacks a concept you started, so your progress does not carry over. Continue here, or discard it and start the new revision.</div>';
   const actions = `<div class="actions stack">${actionButton(
     `${continueLabel} this revision`,
     "start",

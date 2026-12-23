@@ -110,18 +110,19 @@ export function changeTags(lessonIds, change) {
 }
 
 /**
- * One immutable Lesson Revision's content, ready to cache.
+ * One immutable Lesson Revision's content, ready to cache, and who sent it.
  * @param {string} lessonId
  * @param {string} revisionId
- * @returns {Promise<Fetched<import("../../shared/lessons/types.d.ts").Lesson>>}
+ * @returns {Promise<Fetched<{ lesson: import("../../shared/lessons/types.d.ts").Lesson, origin: import("../storage/repository.js").Origin }>>}
  */
 export async function fetchRevision(lessonId, revisionId) {
-  /** @type {Fetched<{ content: import("../../shared/lessons/types.d.ts").Lesson }>} */
+  /** @type {Fetched<import("../../shared/api/v1.d.ts").RevisionReply>} */
   const stored = await read(
     `/api/v1/lessons/${encodeURIComponent(lessonId)}/revisions/${encodeURIComponent(
       revisionId,
     )}`,
   );
   if (!stored.ok) return stored;
-  return { ok: true, value: stored.value.content };
+  const { content: lesson, agent, createdAt } = stored.value;
+  return { ok: true, value: { lesson, origin: { agent, createdAt } } };
 }

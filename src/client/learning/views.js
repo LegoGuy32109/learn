@@ -23,7 +23,7 @@ import {
  * `data-part` marks the text of a Card that a comment can be about: the heading, then each paragraph.
  * @param {string[]} body
  */
-function paragraphs(body) {
+export function paragraphs(body) {
   return body
     .map((paragraph) => `<p data-part>${renderMarkup(paragraph)}</p>`)
     .join("");
@@ -33,8 +33,9 @@ function paragraphs(body) {
  * @param {Concept} concept
  * @param {Card} card
  * @param {ShellFlow} flow
+ * @param {boolean} [corrected]  The learner read this Card in another wording
  */
-export function cardView(concept, card, flow) {
+export function cardView(concept, card, flow, corrected = false) {
   const notice =
     flow.screen === "corrective"
       ? '<div class="notice"><span><strong>Correcting card.</strong> Review this idea, then return to the question.</span></div>'
@@ -42,7 +43,10 @@ export function cardView(concept, card, flow) {
   const position = `${escape(concept.title)} · Card ${
     flow.cardIndex + 1
   } of ${concept.cards.length}`;
-  return `${notice}<div class="cardbody" data-card="${escape(card.id)}"><p class="eyebrow">${position}</p><h2 data-part>${renderMarkup(card.heading)}</h2>${paragraphs(
+  const mark = corrected
+    ? '<button class="textbtn corrected" data-action="corrected">Corrected</button>'
+    : "";
+  return `${notice}<div class="cardbody" data-card="${escape(card.id)}"><div class="cardtop"><p class="eyebrow">${position}</p>${mark}</div><h2 data-part>${renderMarkup(card.heading)}</h2>${paragraphs(
     card.body,
   )}</div>`;
 }
@@ -206,14 +210,15 @@ export function summaryView(lesson) {
  * @param {ShellFlow} flow
  * @param {Concept} concept
  * @param {Card | Question | undefined} item
+ * @param {boolean} [corrected]  The Card reads otherwise than when the learner read it
  */
-export function regionView(lesson, flow, concept, item) {
+export function regionView(lesson, flow, concept, item, corrected) {
   if (flow.screen === "summary") return summaryView(lesson);
   if (flow.screen === "card" || flow.screen === "corrective") {
     if (!item || !("heading" in item)) {
       throw new Error(`The ${flow.screen} screen has no Card to show`);
     }
-    return cardView(concept, item, flow);
+    return cardView(concept, item, flow, corrected);
   }
   if (flow.feedback) return feedbackView(flow.feedback);
   if (!item || !("stem" in item)) {

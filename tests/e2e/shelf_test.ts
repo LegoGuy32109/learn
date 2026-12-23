@@ -1,6 +1,7 @@
 // The phone shelf against a database-free server: an agent creates a lesson through the API, the
 // signed-in phone refreshes and sees it, opens it (which caches the revision), completes a Concept
-// offline, opens the learning URL as owner and as guest, sees Outdated after a second revision,
+// offline, opens the learning URL as owner and as guest, sees Outdated after a second revision that
+// lacks the Concept it completed,
 // keeps the old revision, then discards with confirmation and starts the new one from Not started.
 // A guest with no network and nothing cached sees an empty shelf with an explanation.
 import { test } from "bun:test";
@@ -33,6 +34,12 @@ const PHONE = {
 /** What the agent on the laptop sends: the fixture with another title and no server-assigned IDs. */
 function document(title: string) {
   return JSON.stringify(authoredLesson(title));
+}
+
+/** The same with another first Concept. For a learner who started that one it is another lesson. */
+function anotherLesson(title: string) {
+  const [{ id }] = fixture.concepts;
+  return document(title).replaceAll(`"${id}"`, `"${crypto.randomUUID()}"`);
 }
 
 async function readStore<S extends StoreName>(
@@ -196,7 +203,7 @@ test("phone shelf lists the account's lessons, caches on open, works offline, an
     const revised = await readJson<RevisionReply>(
       await agent(
         `/api/v1/lessons/${created.lessonId}/revisions`,
-        document(REVISED),
+        anotherLesson(REVISED),
       ),
     );
     expect(revised.revisionNumber).toBe(2);
