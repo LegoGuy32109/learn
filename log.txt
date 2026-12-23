@@ -1,0 +1,27 @@
+{
+ "result": {
+  "img": "1 IMG src,onerror",
+  "script": "1 SCRIPT ",
+  "upperScript": "1 SCRIPT ",
+  "slashes": "1 IMG src,onerror",
+  "svg": "1 svg onload",
+  "escaped": "0 - ",
+  "heart": "0 - ",
+  "upperEm": "1 EM ",
+  "spaceEm": "1 EM ",
+  "link": "1 A href",
+  "refLink": "1 A href",
+  "label": "1 I aria-label,onclick",
+  "labelEscaped": "1 I aria-label"
+ },
+ "ran": [
+  "label",
+  "link",
+  "refLink",
+  "img",
+  "slashes",
+  "twice"
+ ]
+}
+cut: <script>
+done
