@@ -26,7 +26,7 @@ export function openTags(lessonIds, nav) {
   const what =
     lessonIds.length === 1 ? "this lesson" : `${lessonIds.length} lessons`;
   const sheet = document.createElement("dialog");
-  sheet.className = "tagsheet";
+  sheet.className = "sheet tagsheet";
   sheet.setAttribute("aria-labelledby", "tags-title");
   sheet.innerHTML = `<header><h2 id="tags-title">Tags for ${what}</h2><button class="iconbtn" type="button" value="close" aria-label="Close">${icon(
     CLOSE,

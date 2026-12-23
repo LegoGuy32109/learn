@@ -170,13 +170,23 @@ function evidence(
   ];
 }
 
-/** The database-free application's dependencies, with a made-up library, and the demo lesson last, on the fixture account's shelf. */
-export async function madeUpLibrary(count: number): Promise<Dependencies> {
+/**
+ * The database-free application's dependencies, with a made-up library, and the demo lesson last, on
+ * the fixture account's shelf unless somebody else owns it.
+ */
+export async function madeUpLibrary(
+  count: number,
+  demoOwner: string = FIXTURE_ACCOUNT.id,
+): Promise<Dependencies> {
   const dependencies = await fixtureDependencies();
   const start = Date.now();
   let now = start - 400 * DAY;
   const account = FIXTURE_ACCOUNT.id;
-  const lessons = new FixtureLessonRepository(DEMO_LESSON, account, () => now);
+  const lessons = new FixtureLessonRepository(
+    DEMO_LESSON,
+    demoOwner,
+    () => now,
+  );
   for (const lesson of madeUpLessons(count).reverse()) {
     now = start - lesson.age * DAY - 3_600_000;
     const document = authoredLesson(lesson.title);

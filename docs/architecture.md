@@ -118,6 +118,16 @@ a lesson that was never opened on the device asks for a connection. Signing out
 drops it. The list carries counts of the account's synchronized events, so a new
 device shows each lesson's state before it has replayed anything.
 
+A lesson can be on a device and not on the server's list, for example after the
+account moved to another database. The server cannot archive it, so Archive
+offers to delete it from the device instead, after a question, and erases the
+revision, its events, outbox entries, cursors, projections and pin in one
+transaction. The browser asks the server for the list again before the question
+and before the delete. Without an answer nothing is deleted, because a lesson
+the server does have could still hold progress that was never uploaded. The
+server inlines a lesson for a signed-in account only from that account's shelf,
+so a deleted lesson does not come back with the next page.
+
 The shell is one versioned unit. `src/server/build.ts` hashes every static
 file the browser needs (stylesheets, entry modules, `src/client`, `src/shared`,
 icons, manifest) together with the lesson-free HTML shell at `/shell`. The

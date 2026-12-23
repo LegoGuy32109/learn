@@ -172,7 +172,7 @@
 }
 .filter::after,
 .selectbar .go::after,
-.tagsheet .go::after {
+.sheet .go::after {
   content: "";
   position: absolute;
   inset: -7px -3px;
@@ -450,7 +450,7 @@
 }
 
 .selectbar .go,
-.tagsheet .go {
+.sheet .go {
   position: relative;
   min-height: 38px;
   padding-block: 0;
@@ -462,8 +462,8 @@
   padding-inline: 16px;
 }
 
-/* --- the tag sheet --- */
-.tagsheet {
+/* --- a sheet: at the bottom of a phone, in the middle of a wide screen --- */
+.sheet {
   width: min(440px, 100%);
   max-width: none;
   max-height: min(620px, 82dvh);
@@ -474,24 +474,26 @@
   background: var(--a-surface);
   color: var(--a-ink);
 }
-.tagsheet[open] {
+.sheet[open] {
   display: flex;
   flex-direction: column;
 }
-.tagsheet::backdrop {
+.sheet::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
+.sheet h2 {
+  margin: 0;
+  font-size: calc(var(--a-fs) * 1.1);
+  font-weight: 600;
+}
+
+/* --- the tag sheet --- */
 .tagsheet header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 12px 6px 18px;
-}
-.tagsheet h2 {
-  margin: 0;
-  font-size: calc(var(--a-fs) * 1.1);
-  font-weight: 600;
 }
 .tagsheet .iconbtn {
   border-color: transparent;
@@ -565,6 +567,42 @@
   background: var(--a-acc);
   border-color: var(--a-acc);
   color: var(--a-acc-ink);
+}
+
+/* --- the question before a lesson is deleted for good --- */
+.erasesheet .ask {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+#erase-why {
+  min-height: 0;
+  overflow-y: auto;
+  color: var(--a-ink-2);
+  line-height: 1.5;
+}
+#erase-why ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--a-ink);
+  font-weight: 500;
+}
+#erase-why li + li {
+  margin-top: 6px;
+}
+#erase-why p {
+  margin: 10px 0 0;
+}
+.erasesheet .answers {
+  display: flex;
+  gap: 10px;
+}
+/* Every state of the button is mixed from the accent, so this one swaps the accent. */
+.go.bad {
+  --a-acc: var(--a-bad);
 }
 
 /* --- nothing to show, and not yet loaded --- */
@@ -677,7 +715,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .tagsheet {
+  .sheet {
     margin: auto;
     border-radius: calc(var(--a-r) + 6px);
   }

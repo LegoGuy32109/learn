@@ -28,15 +28,14 @@ const OWNER = "owner-token";
 const WRITER_ONLY = "writer-token";
 const STRANGER = "stranger-token";
 
-async function harness(guests?: "demo" | "closed") {
+async function harness(
+  guests?: "demo" | "closed",
+  owner: string = FIXTURE_ACCOUNT.id,
+) {
   let now = Date.parse("2026-09-21T12:00:00Z");
   const dependencies = {
     ...(await fixtureDependencies()),
-    lessons: new FixtureLessonRepository(
-      fixture,
-      FIXTURE_ACCOUNT.id,
-      () => now,
-    ),
+    lessons: new FixtureLessonRepository(fixture, owner, () => now),
     auth: stubAuthenticator({
       [OWNER]: {
         accountId: FIXTURE_ACCOUNT.id,
@@ -202,6 +201,17 @@ test("the learning URL inlines the owner's newest revision for the signed-in own
 
   const home = await h.call("/", { headers: await h.cookie() });
   expect(await home.text()).toContain(fixture.title);
+});
+
+test("a signed-in account is never handed a featured lesson it does not own, because the app would keep it", async () => {
+  const h = await harness("closed", "someone-else");
+  for (const path of ["/", "/settings", `/learn/${fixture.lessonId}`]) {
+    const html = await (
+      await h.call(path, { headers: await h.cookie() })
+    ).text();
+    expect(html).toContain('"signedIn":true');
+    expect(html.includes("__LESSON__")).toStrictEqual(false);
+  }
 });
 
 test("a closed site shows a visitor who is not signed in no lesson, and the owner their lessons", async () => {

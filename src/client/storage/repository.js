@@ -15,6 +15,7 @@ import {
   isProgressStream,
   PROJECTION_VERSION,
   readable,
+  tracesOf,
   upcastEvent,
   upcastOutboxEntry,
 } from "./records.js";
@@ -268,5 +269,27 @@ export const localRepository = {
   async saveStream(stream) {
     const db = await open();
     await done(objectStore(db, "progress_streams", "readwrite").put(stream));
+  },
+  /**
+   * Erase one Lesson from this device: its revisions, evidence, queued uploads, cursors, projections
+   * and pin. One transaction, so nothing is left half gone. Events are otherwise never deleted; the
+   * caller has the learner's word and knows the server never had this Lesson.
+   * @param {string} lessonId
+   */
+  async forget(lessonId) {
+    const db = await open();
+    const transaction = db.transaction(STORES, "readwrite");
+    const contents = Object.fromEntries(
+      await Promise.all(
+        STORES.map(async (name) => [
+          name,
+          await done(transaction.objectStore(name).getAll()),
+        ]),
+      ),
+    );
+    for (const [name, ids] of Object.entries(tracesOf(lessonId, contents))) {
+      for (const id of ids) transaction.objectStore(name).delete(id);
+    }
+    await committed(transaction);
   },
 };
