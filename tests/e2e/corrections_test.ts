@@ -13,7 +13,7 @@ import {
   fixtureDependencies,
 } from "../../src/app.ts";
 import { newPhrase } from "../../src/server/agents/phrase.ts";
-import type { RevisedReply, ShelfReply } from "../../src/shared/api/v1.d.ts";
+import type { RevisedReply } from "../../src/shared/api/v1.d.ts";
 import {
   type AuthoredLesson,
   authoredLesson,
@@ -34,8 +34,8 @@ interface World {
   origin: string;
   /** A phone where the learner is signed in, on the lesson's overview. */
   phone(): Promise<{ page: Page; context: BrowserContext }>;
-  /** Until the server counts this many learned Concepts: an agent reads and corrects only what is there. */
-  counted(concepts: number): Promise<void>;
+  /** Until the server has this many answers: an agent's correction counts only what is there. */
+  answered(answers: number): Promise<void>;
   /** The agent changes the newest revision and sends it. */
   correct(change: (lesson: AuthoredLesson) => void): Promise<RevisedReply>;
 }
@@ -84,15 +84,20 @@ async function world(work: (world: World) => Promise<void>) {
         await expect(page.locator(".overview h1")).toBeVisible();
         return { page, context };
       },
-      async counted(concepts) {
+      async answered(answers) {
         await expect
           .poll(async () => {
-            const answer = await fetch(`${origin}/api/v1/shelf`, { headers });
-            const { lessons } = await readJson<ShelfReply>(answer);
-            return lessons.find((it) => it.lessonId === newest.lessonId)
-              ?.progress?.conceptsLearned;
+            const pulled = await fetch(
+              `${origin}/api/v1/progress/learning-events?lesson=${newest.lessonId}&epoch=0`,
+              { headers },
+            );
+            const { events } = await readJson<{
+              events: Array<{ type: string }>;
+            }>(pulled);
+            return events.filter(({ type }) => type === "question_answered")
+              .length;
           })
-          .toBe(concepts);
+          .toBe(answers);
       },
       async correct(change) {
         change(document);
@@ -156,12 +161,12 @@ const arrived = (page: Page, count: number) =>
     .toBe(count);
 
 test("a correction waits for Continue, keeps the place, and brings a Concept back before the Wrap-up", async () => {
-  await world(async ({ phone, counted, correct }) => {
+  await world(async ({ phone, answered, correct }) => {
     const { page } = await phone();
     await press(page, "Start lesson");
     const asked = await learn(page, one.cards.length);
     await expect(heading(page)).toHaveText(two.cards[0].heading);
-    await counted(1);
+    await answered(1);
 
     const { effect } = await correct((lesson) => {
       lesson.title = "The corrected title";
@@ -232,7 +237,7 @@ test("a correction waits for Continue, keeps the place, and brings a Concept bac
 });
 
 test("a finished lesson says what came back, on every device, and is learned again after that Concept", async () => {
-  await world(async ({ origin, phone, counted, correct }) => {
+  await world(async ({ origin, phone, correct }) => {
     const { page, context } = await phone();
     await press(page, "Start lesson");
     let asked = "";
@@ -246,7 +251,6 @@ test("a finished lesson says what came back, on every device, and is learned aga
     await expect(page.locator(".lessonhero h1")).toHaveText("Learned");
     await press(page, "Back to shelf");
     await expect(page.locator(".lesson").first()).toContainText("Learned");
-    await counted(3);
 
     await correct((lesson) => {
       lesson.questions.find((it) => asked.includes(it.stem))!.stem +=

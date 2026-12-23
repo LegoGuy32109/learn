@@ -91,12 +91,17 @@ const showSync = mountSyncStatus(document.querySelector("#sync-status"), {
 let synced = { status: "hidden", remote: null, message: null, outbox: 0 };
 /** The shelf is being fetched, which the learner sees as syncing too. */
 let fetching = false;
+/** The last reading of the server's list, so that a second one can wait for it. */
+let loading = Promise.resolve();
 const sync = createSyncClient({
   repository: localRepository,
   transport: createTransport(),
   onStatus: (next) => {
+    const sent =
+      synced.outbox > 0 && next.outbox === 0 && next.status === "synced";
     synced = next;
     if (!fetching || next.status === "hidden") showSync(next);
+    if (sent) countAgain();
   },
   hold: holdRevisions,
 });
@@ -173,7 +178,29 @@ async function keptShelf() {
 }
 
 /** Ask the server for the account's lessons, then rebuild. An unreachable server keeps the last known list. */
-async function loadShelf() {
+function loadShelf() {
+  loading = readShelf();
+  return loading;
+}
+
+/**
+ * The server has this device's last events now, and its list may be older than that. How far a lesson
+ * with a newer revision got is known from its counts alone, so the shelf asks for them again.
+ */
+async function countAgain() {
+  await loading;
+  const behind = state.shelf.some(
+    (entry) =>
+      entry.state !== "not_started" &&
+      entry.latestRevisionId !== null &&
+      entry.latestRevisionId !== entry.revisionId,
+  );
+  if (state.surface !== "shelf" || !behind) return;
+  await loadShelf();
+  if (state.surface === "shelf") await render();
+}
+
+async function readShelf() {
   if (!nav.account.signedIn) {
     if (!state.away) state.remote = null;
     state.remoteStatus = state.away ? "offline" : "guest";
