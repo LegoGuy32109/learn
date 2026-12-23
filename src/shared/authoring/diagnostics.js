@@ -10,7 +10,7 @@
  * @typedef {object} DiagnosticEntry
  * @property {string} code               Stable code. Never renamed; retired codes are removed.
  * @property {"error" | "warning"} severity
- * @property {string} path               Where the JSON Pointer points. `<i>` marks an array index.
+ * @property {string} path               Where the JSON Pointer points. `<i>`, `<j>` and `<k>` mark array indexes.
  * @property {string} meaning            What the resolver found.
  * @property {string} fix                What the author changes.
  * @property {boolean} schema            True when the JSON Schema alone also rejects the document.
@@ -189,12 +189,30 @@ export const DIAGNOSTICS = [
     fix: "Give the Card a heading that states its one idea.",
   },
   {
+    code: "card.heading.markup",
+    severity: "error",
+    path: "/concepts/<i>/cards/<j>/heading",
+    schema: false,
+    meaning:
+      "The Card heading holds a tag or attribute outside the markup rule, or a tag without its pair.",
+    fix: 'Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
+  },
+  {
     code: "card.body.paragraphs",
     severity: "error",
     path: "/concepts/<i>/cards/<j>/body",
     schema: true,
     meaning: "body is not a non-empty array of paragraph strings.",
     fix: "Write body as an array of paragraphs, one string each.",
+  },
+  {
+    code: "card.body.markup",
+    severity: "error",
+    path: "/concepts/<i>/cards/<j>/body/<k>",
+    schema: false,
+    meaning:
+      "A Card paragraph holds a tag or attribute outside the markup rule, or a tag without its pair.",
+    fix: 'Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
   },
   {
     code: "card.words",
@@ -335,6 +353,15 @@ export const DIAGNOSTICS = [
     meaning: "A numeric or short Question has no feedback string.",
     fix: "Write one or two sentences shown after any answer.",
   },
+  {
+    code: "question.feedback.markup",
+    severity: "error",
+    path: "/questions/<i>/feedback",
+    schema: false,
+    meaning:
+      "The feedback of a numeric or short Question holds a tag or attribute outside the markup rule, or a tag without its pair.",
+    fix: 'Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
+  },
 
   // MCQ.
   {
@@ -379,6 +406,15 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning: "feedback has a key that is not an option ID of the Concept.",
     fix: "Remove the entry or correct the option ID.",
+  },
+  {
+    code: "mcq.feedback.markup",
+    severity: "error",
+    path: "/questions/<i>/feedback/<optionId>",
+    schema: false,
+    meaning:
+      "The feedback of an MCQ option holds a tag or attribute outside the markup rule, or a tag without its pair.",
+    fix: 'Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
   },
   {
     code: "mcq.map.missing",

@@ -59,6 +59,11 @@
   gap: 18px;
   padding-top: 24px;
 }
+/* A long name or a tag shown as text breaks instead of widening the page. */
+.region,
+.corrects {
+  overflow-wrap: break-word;
+}
 .lessonhero h1 {
   font-size: calc(var(--a-fs) * 1.8);
   line-height: 1.12;
@@ -276,13 +281,57 @@
 .cardbody p + p {
   margin-top: 12px;
 }
-.cardbody code,
+.region code,
 .corrects code {
   font-family: var(--a-mono);
   font-size: 0.92em;
   background: var(--a-codebg);
   padding: 1px 5px;
   border-radius: 4px;
+}
+/* The markup an author may use: src/shared/lessons/markup.js. */
+[data-color="red"] {
+  --named-text: var(--a-text-red);
+  --named-mark: var(--a-mark-red);
+}
+[data-color="orange"] {
+  --named-text: var(--a-text-orange);
+  --named-mark: var(--a-mark-orange);
+}
+[data-color="yellow"] {
+  --named-text: var(--a-text-yellow);
+  --named-mark: var(--a-mark-yellow);
+}
+[data-color="green"] {
+  --named-text: var(--a-text-green);
+  --named-mark: var(--a-mark-green);
+}
+[data-color="blue"] {
+  --named-text: var(--a-text-blue);
+  --named-mark: var(--a-mark-blue);
+}
+[data-color="purple"] {
+  --named-text: var(--a-text-purple);
+  --named-mark: var(--a-mark-purple);
+}
+mark:not([data-color]) {
+  --named-mark: var(--a-mark-yellow);
+}
+span[data-color] {
+  color: var(--named-text);
+}
+.region mark,
+.corrects mark {
+  color: inherit;
+  background: var(--named-mark);
+  padding: 1px 3px;
+  border-radius: 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.region mark code,
+.corrects mark code {
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .belief {
   padding: 12px 14px;

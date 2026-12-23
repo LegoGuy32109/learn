@@ -33,6 +33,15 @@ const STORES = ["learning_events", "navigation_events"];
 /** @typedef {{ lessonId: string, lessonRevisionId: string, epoch: number }} Scope */
 
 /**
+ * Whether the same request can succeed later: no network, a server error, or too many requests from
+ * this address (429, which the firewall sends before the application runs). Anything else is final.
+ * @param {import("./transport.js").Failure} failure
+ */
+function isTransient({ status }) {
+  return status === 0 || status === 429 || status >= 500;
+}
+
+/**
  * The slice of the storage repository a cycle needs. `localRepository` satisfies it; tests pass a map.
  * @typedef {object} SyncStore
  * @property {() => Promise<import("../storage/repository.js").OutboxEntry[]>} outbox
@@ -116,7 +125,7 @@ export function createSyncClient({
 
   /**
    * Upload every outbox entry, grouped by stream, revision and epoch, in bounded batches. `failure`
-   * is transient (no network, server error) and worth a retry; `refused` is permanent and is not.
+   * is transient (see `isTransient`) and worth a retry; `refused` is permanent and is not.
    * @returns {Promise<{ failure: import("./transport.js").Failure|null, refused: import("./transport.js").Failure|null, stale: boolean }>}
    */
   async function drainOutbox() {
@@ -155,7 +164,7 @@ export function createSyncClient({
           await repository.acknowledge(batch.map((entry) => entry.id));
           continue;
         }
-        if (result.status === 0 || result.status >= 500) {
+        if (isTransient(result)) {
           return { failure: result, refused, stale };
         }
         if (result.status === 401) {
@@ -244,10 +253,9 @@ export function createSyncClient({
           merged = pulled.merged;
         }
         const remaining = (await repository.outbox()).length;
-        // Only no network and a server error are worth a retry; any other refusal is permanent.
-        if (failure && (failure.status === 0 || failure.status >= 500)) {
+        if (failure && isTransient(failure)) {
           setState({
-            status: failure.status === 0 ? "local" : "failed",
+            status: failure.status >= 500 ? "failed" : "local",
             message: failure.message,
             outbox: remaining,
           });
@@ -340,7 +348,7 @@ export function createSyncClient({
     async announce(announced) {
       if (!enabled) return;
       const result = await transport.push("learning_events", announced, []);
-      if (!result.ok && (result.status === 0 || result.status >= 500)) {
+      if (!result.ok && isTransient(result)) {
         scheduleRetry();
       }
     },

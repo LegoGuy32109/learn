@@ -5,6 +5,7 @@
 // Diagnostics carry a stable code, a JSON Pointer path and a severity. Errors make the
 // document invalid. Warnings return with `valid: true`. Diagnostics are sorted by path,
 // then code, so the same document always produces the same output.
+import { MARKUP_ALLOWED, markupProblems } from "../lessons/markup.js";
 
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -211,6 +212,22 @@ class Report {
 }
 
 /**
+ * What is wrong with the markup in one authored text, and the fix, or null.
+ * @param {unknown} value
+ */
+function markupMessage(value) {
+  if (typeof value !== "string") return null;
+  const { refused, unpaired } = markupProblems(value);
+  if (refused.length) {
+    return `${refused.slice(0, 5).join(" ")} is not allowed here. Use only ${MARKUP_ALLOWED}, spelled exactly so. For a literal < write &lt;, and put a link in sources.`;
+  }
+  if (unpaired.length) {
+    return `${unpaired.slice(0, 5).join(" ")} has no matching tag. Close every tag, the last opened first.`;
+  }
+  return null;
+}
+
+/**
  * @typedef {object} ConceptFacts
  * @property {string} id
  * @property {string} poolId
@@ -353,6 +370,10 @@ function resolveConcept(report, raw, index, lesson) {
         "Card heading is required.",
       );
     }
+    const headingMarkup = markupMessage(card.heading);
+    if (headingMarkup) {
+      report.error("card.heading.markup", `${cardPath}/heading`, headingMarkup);
+    }
     const body =
       Array.isArray(card.body) && card.body.length > 0 && card.body.every(text)
         ? /** @type {string[]} */ (card.body)
@@ -366,6 +387,16 @@ function resolveConcept(report, raw, index, lesson) {
       return;
     }
     paragraphs.push(...body);
+    body.forEach((paragraph, paragraphIndex) => {
+      const markup = markupMessage(paragraph);
+      if (markup) {
+        report.error(
+          "card.body.markup",
+          `${cardPath}/body/${paragraphIndex}`,
+          markup,
+        );
+      }
+    });
     const words = wordCount(body.join(" "));
     if (words < CARD_WORDS_MIN || words > CARD_WORDS_MAX) {
       report.error(
@@ -442,6 +473,20 @@ function resolveConcept(report, raw, index, lesson) {
     drawable: 0,
     reserved: 0,
   };
+}
+
+/**
+ * The one feedback text of a numeric or short Question.
+ * @param {Report} report
+ * @param {unknown} feedback
+ * @param {string} path
+ */
+function resolveFeedback(report, feedback, path) {
+  if (!text(feedback)) {
+    report.error("question.feedback", path, "Feedback is required.");
+  }
+  const markup = markupMessage(feedback);
+  if (markup) report.error("question.feedback.markup", path, markup);
 }
 
 /**
@@ -568,6 +613,14 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
           "Every option needs feedback, including the key.",
         );
       }
+      const markup = markupMessage(own(feedback, optionId));
+      if (markup) {
+        report.error(
+          "mcq.feedback.markup",
+          `${path}/feedback/${optionId}`,
+          markup,
+        );
+      }
       if (optionId === key) continue;
       const misconceptionId = own(map, optionId);
       if (misconceptionId === undefined) {
@@ -660,13 +713,7 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
         "Unit must be a string when present.",
       );
     }
-    if (!text(question.feedback)) {
-      report.error(
-        "question.feedback",
-        `${path}/feedback`,
-        "Feedback is required.",
-      );
-    }
+    resolveFeedback(report, question.feedback, `${path}/feedback`);
     return result;
   }
 
@@ -688,13 +735,7 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
         "Aliases must be an array of non-empty strings when present.",
       );
     }
-    if (!text(question.feedback)) {
-      report.error(
-        "question.feedback",
-        `${path}/feedback`,
-        "Feedback is required.",
-      );
-    }
+    resolveFeedback(report, question.feedback, `${path}/feedback`);
   }
   return result;
 }
@@ -1205,13 +1246,16 @@ export const lessonSchema = /** @type {const} */ ({
       required: ["id", "heading", "body"],
       properties: {
         id: { $ref: "#/$defs/uuid" },
-        heading: { $ref: "#/$defs/text" },
+        heading: {
+          $ref: "#/$defs/text",
+          description: "The Card's one idea. It takes the same markup as body.",
+        },
         body: {
           type: "array",
           minItems: 1,
           items: { $ref: "#/$defs/text" },
           description:
-            "Paragraphs. Inline HTML such as <code> and <em> is allowed. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first.",
+            'Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first.',
         },
       },
     },
@@ -1289,7 +1333,7 @@ export const lessonSchema = /** @type {const} */ ({
           propertyNames: { $ref: "#/$defs/localId" },
           additionalProperties: { $ref: "#/$defs/text" },
           description:
-            "One sentence or two per option, including the key, keyed by option ID.",
+            "One sentence or two per option, including the key, keyed by option ID. It takes the same markup as a Card.",
         },
       },
     },
@@ -1319,7 +1363,8 @@ export const lessonSchema = /** @type {const} */ ({
         },
         feedback: {
           $ref: "#/$defs/text",
-          description: "Shown after any answer.",
+          description:
+            "Shown after any answer. It takes the same markup as a Card.",
         },
       },
     },
@@ -1340,7 +1385,8 @@ export const lessonSchema = /** @type {const} */ ({
         },
         feedback: {
           $ref: "#/$defs/text",
-          description: "Shown after any answer.",
+          description:
+            "Shown after any answer. It takes the same markup as a Card.",
         },
       },
     },

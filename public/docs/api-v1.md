@@ -110,9 +110,9 @@ demo fixture `fixtures/lessons/browser-http-cache.json`; the rules are:
 - A Concept owns `misconceptions`: `{ id, statement, correctingCardId }`
   entries. The statement is written as the belief itself. The Card must be in
   the same Concept. Every misconception must be used by some MCQ distractor.
-- A Card `body` is an array of paragraph strings. Inline HTML such as
-  `<code>` and `<em>` is allowed. Cards are 80 to 200 words after tags are
-  stripped, and should have at least two paragraphs.
+- A Card `body` is an array of paragraph strings. Cards are 80 to 200 words
+  after tags are stripped, and should have at least two paragraphs. The heading,
+  the paragraphs and a Question's `feedback` may hold the markup below.
 - Questions stay at the top level with `conceptId` and `poolId`. Every
   Question carries `reserved` (default `false`) and `correctingCardId` in its
   Concept. A Check never draws a reserved Question; the Wrap-up draws reserved
@@ -124,6 +124,39 @@ demo fixture `fixtures/lessons/browser-http-cache.json`; the rules are:
   and `feedback`. Its answer must appear in a Card of its Concept. It is never
   reserved.
 - A short Question has `answer`, optional `aliases` and `feedback`.
+
+### Markup in Cards and feedback
+
+A Card's heading and paragraphs, and every `feedback` text, may use these tags
+and no others:
+
+| Markup | For |
+| --- | --- |
+| `<code>`, `<em>`, `<strong>` | Code, italics and bold, without attributes |
+| `<span data-color="red">` | Colored text |
+| `<mark data-color="yellow">` | A background highlight; plain `<mark>` is yellow |
+
+The colors are `red`, `orange`, `yellow`, `green`, `blue` and `purple`. The
+application owns the shade of each, one for the light theme and one for the dark.
+Color never carries the meaning alone: the text must read the same without it.
+
+- Tags are spelled exactly as in the table: lower case, double quotes, one space.
+  Close each one, the last opened first.
+- There is no script, link, image, `style` or `class`. A link belongs in
+  `sources`.
+- Write `&lt;` for a literal `<` in front of a letter, as in `Vec&lt;T&gt;`. A `<`
+  before a space or a digit needs nothing.
+- The resolver refuses anything else with `card.heading.markup`,
+  `card.body.markup`, `mcq.feedback.markup` or `question.feedback.markup`. The
+  message names the tag. It never cleans a document silently. The rule holds for
+  every caller since December 2026, and it is the one exception to "never refuse
+  a request shape the server accepted before", because a script in a Card would
+  run in the learner's signed-in browser.
+- The browser shows only this markup, whatever the database holds. In a revision
+  stored before the rule, any other tag shows as the text it is.
+
+Every other text in the document, such as a title, a stem or an option, is plain
+text and shows as typed.
 
 Concept, Card, Pool and Question IDs are UUIDv4. Sources and provenance are
 unchanged.

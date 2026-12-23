@@ -12,6 +12,7 @@ import {
   advanceWrapUp,
 } from "../../shared/learning/transitions.js";
 import { poolQuestions } from "../../shared/lessons/lesson.js";
+import { plainAsMarkup } from "../../shared/lessons/markup.js";
 
 /**
  * @typedef {object} Flow
@@ -47,7 +48,7 @@ import { poolQuestions } from "../../shared/lessons/lesson.js";
  * @typedef {object} Feedback
  * @property {boolean} correct
  * @property {boolean} idk
- * @property {string} text
+ * @property {string} text  Authored text: feedback may hold the markup in `markup.js`
  * @property {string|null} belief
  * @property {string|null} cardId
  */
@@ -268,11 +269,11 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
   const concept = conceptOf(lesson, question);
   if (question.type !== "mcq") {
     const text = idk
-      ? `The answer is ${question.answer}${
+      ? `The answer is ${plainAsMarkup(
           question.type === "numeric" && question.unit
-            ? ` ${question.unit}`
-            : ""
-        }. ${question.feedback}`
+            ? `${question.answer} ${question.unit}`
+            : String(question.answer),
+        )}. ${question.feedback}`
       : question.feedback;
     return {
       correct,
@@ -288,7 +289,7 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
     return {
       correct: false,
       idk: true,
-      text: `The answer is: ${keyText} ${question.feedback[question.key]}`,
+      text: `The answer is: ${plainAsMarkup(keyText)} ${question.feedback[question.key]}`,
       belief: null,
       cardId: question.correctingCardId,
     };

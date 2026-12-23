@@ -382,13 +382,20 @@ Target **${CARD_WORDS_MIN} to ${CARD_WORDS_MAX} words**, two to four paragraphs.
 reading time. It is the least room a Card needs for a claim, its mechanism and
 one concrete instance, which is what lets it correct a wrong answer. Shorter is
 better above the floor: never pad to reach it, and cut anything that does not
-teach. The count is taken after inline HTML tags such as \`<code>\` and
-\`<em>\` are stripped.
+teach. The count is taken after the markup tags are stripped.
 
 A Card is \`{ "id", "heading", "body" }\` where \`body\` is an array of paragraph
 strings. Write at least two paragraphs: after a wrong answer the app shows the
 correcting Card clamped to its first paragraph, so a single-paragraph Card has
 nothing to expand (\`card.paragraphs.single\`).
+
+The heading, the paragraphs and every \`feedback\` text may use this markup and
+no other: \`<code>\`, \`<em>\`, \`<strong>\`, \`<span data-color="red">\` for colored
+text and \`<mark data-color="yellow">\` for a highlight. The colors are red,
+orange, yellow, green, blue and purple. Close every tag. Use color to point at
+one thing, never to carry a meaning the words leave out. Write \`&lt;\` for a
+literal \`<\`, as in \`Vec&lt;T&gt;\`, and put a link in \`sources\`. The resolver
+refuses everything else (\`card.body.markup\`).
 
 Structure that reliably lands in range:
 

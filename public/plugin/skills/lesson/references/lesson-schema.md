@@ -239,8 +239,8 @@ Unknown fields are rejected by the schema as likely typos.
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
 | `id` | yes | [uuid](#uuid) |  |
-| `heading` | yes | [text](#text) |  |
-| `body` | yes | array of [text](#text) (min 1) | Paragraphs. Inline HTML such as <code> and <em> is allowed. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first. |
+| `heading` | yes | [text](#text) | The Card's one idea. It takes the same markup as body. |
+| `body` | yes | array of [text](#text) (min 1) | Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first. |
 
 Unknown fields are rejected by the schema as likely typos.
 
@@ -271,7 +271,7 @@ The `type` selects exactly one variant: [mcq](#mcq), [numeric](#numeric), [short
 | `type` | yes | `"mcq"` |  |
 | `key` | yes | [localId](#localid) | The option ID of the correct option in the Concept's shared set. |
 | `map` | yes | object of [localId](#localid) (min 2, max 2 entries) | One entry per distractor: the option ID maps to the ID of the misconception choosing it reveals. The key is not in the map. |
-| `feedback` | yes | object of [text](#text) (min 3, max 3 entries) | One sentence or two per option, including the key, keyed by option ID. |
+| `feedback` | yes | object of [text](#text) (min 3, max 3 entries) | One sentence or two per option, including the key, keyed by option ID. It takes the same markup as a Card. |
 
 ### numeric
 
@@ -282,7 +282,7 @@ The `type` selects exactly one variant: [mcq](#mcq), [numeric](#numeric), [short
 | `answer` | yes | number | The number, which must appear in a Card of the Question's Concept. |
 | `tolerance` | yes | number (> 0) | Accepted distance from the answer. Set it from the claim, not the decimal. Zero is not allowed. |
 | `unit` | no | string | Optional unit shown beside the input. |
-| `feedback` | yes | [text](#text) | Shown after any answer. |
+| `feedback` | yes | [text](#text) | Shown after any answer. It takes the same markup as a Card. |
 
 ### short
 
@@ -291,7 +291,7 @@ The `type` selects exactly one variant: [mcq](#mcq), [numeric](#numeric), [short
 | `type` | yes | `"short"` |  |
 | `answer` | yes | [text](#text) | The canonical answer. Matching ignores case and surrounding whitespace. |
 | `aliases` | no | array of [text](#text) | Optional other accepted spellings. |
-| `feedback` | yes | [text](#text) | Shown after any answer. |
+| `feedback` | yes | [text](#text) | Shown after any answer. It takes the same markup as a Card. |
 
 ### source
 

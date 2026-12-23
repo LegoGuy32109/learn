@@ -531,7 +531,7 @@ test("every diagnostic emitted at runtime is listed with its severity, and every
   for (const entry of DIAGNOSTICS) {
     const shape = entry.path
       .replaceAll(/<optionId>/g, "[A-Za-z0-9_-]+")
-      .replaceAll(/<[ij]>/g, "\\d+");
+      .replaceAll(/<[ijk]>/g, "\\d+");
     assert(
       new RegExp(`^${shape}$`).test(seen.get(entry.code)!),
       `${entry.code}: emitted path ${seen.get(

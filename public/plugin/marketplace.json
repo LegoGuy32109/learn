@@ -8,7 +8,7 @@
     {
       "name": "learn-lesson",
       "description": "Turn the work an agent just did into a retrieval-practice lesson on learn.joshhale.me: author lesson.json, attack the draft, validate it with the site's own validator and create a private draft with a bearer token.",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "author": {
         "name": "Josh Hale"
       },
@@ -17,7 +17,7 @@
       "source": {
         "source": "archive",
         "url": "https://learn.joshhale.me/plugin/learn-lesson-plugin.zip",
-        "sha256": "b83ca5860d10f4575bc874cee0414bf39635670bddb7d8379b8860532274ce29"
+        "sha256": "62dfe93c29a85509354ca86e8e6a14c2443faae342e10dbd80c6608c64660254"
       }
     }
   ]

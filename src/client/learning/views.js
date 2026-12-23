@@ -8,6 +8,7 @@
 // Renders the Card, Question, feedback, corrective and summary views of the learning shell.
 import { shuffled } from "../../shared/learning/shuffle.js";
 import { card as findCard } from "../../shared/lessons/lesson.js";
+import { renderMarkup } from "../../shared/lessons/markup.js";
 import { describeOutcome } from "../../shared/learning/drill.js";
 import {
   actionButton,
@@ -18,11 +19,11 @@ import {
 } from "../ui/controls.js";
 
 /**
- * Card paragraphs. Card bodies are authored as paragraph arrays with trusted inline HTML.
+ * Card paragraphs. An agent wrote them, so only the markup in `markup.js` reaches the page as HTML.
  * @param {string[]} body
  */
 function paragraphs(body) {
-  return body.map((paragraph) => `<p>${paragraph}</p>`).join("");
+  return body.map((paragraph) => `<p>${renderMarkup(paragraph)}</p>`).join("");
 }
 
 /**
@@ -38,7 +39,7 @@ export function cardView(concept, card, flow) {
   const position = `${escape(concept.title)} · Card ${
     flow.cardIndex + 1
   } of ${concept.cards.length}`;
-  return `${notice}<div class="cardbody"><p class="eyebrow">${position}</p><h2>${card.heading}</h2>${paragraphs(
+  return `${notice}<div class="cardbody"><p class="eyebrow">${position}</p><h2>${renderMarkup(card.heading)}</h2>${paragraphs(
     card.body,
   )}</div>`;
 }
@@ -55,7 +56,7 @@ export function clampedCardView(card) {
         rest,
       )}</details>`
     : "";
-  return `<aside class="corrects" aria-label="Correcting card"><p class="eyebrow">Corrected by</p><h3>${card.heading}</h3><p>${first}</p>${more}</aside>`;
+  return `<aside class="corrects" aria-label="Correcting card"><p class="eyebrow">Corrected by</p><h3>${renderMarkup(card.heading)}</h3><p>${renderMarkup(first)}</p>${more}</aside>`;
 }
 
 /**
@@ -78,7 +79,7 @@ export function feedbackView(feedback) {
   const corrective = feedback.cardId
     ? '<button class="source" data-action="corrective">Review the correcting card</button>'
     : "";
-  return `<div class="${className}"><p class="verdict">${mark}${verdict}</p><p>${feedback.text}</p></div>${belief}${corrective}`;
+  return `<div class="${className}"><p class="verdict">${mark}${verdict}</p><p>${renderMarkup(feedback.text)}</p></div>${belief}${corrective}`;
 }
 
 /**
@@ -120,7 +121,7 @@ function answerForm(concept, question, flow) {
     const options = optionOrder(concept, question, flow);
     const buttons = options.map(
       (option) =>
-        `<button class="opt" data-answer="${option.id}">${escape(
+        `<button class="opt" data-answer="${escape(option.id)}">${escape(
           option.text,
         )}</button>`,
     );

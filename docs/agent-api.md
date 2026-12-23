@@ -1,9 +1,9 @@
 # Agent API design
 
-Status: agreed on 2026-12-22, not built. Nothing here exists yet, and
-`docs/api-v1.md` stays the contract for what the server does today. When a part
-is built, move its contract there. `docs/adr/0001-label-for-agents.md` says why
-agents use a label.
+Status: agreed on 2026-12-22, being built in the order at the end, which says how
+far it is. `docs/api-v1.md` stays the contract for what the server does today.
+When a part is built, its contract moves there.
+`docs/adr/0001-label-for-agents.md` says why agents use a label.
 
 ## Purpose
 
@@ -103,32 +103,8 @@ no agent sees them.
 
 ### A Card holds text, simple formatting and named colors
 
-A Card's heading and paragraphs, and a Question's feedback, may use:
-
-| Markup | For |
-| --- | --- |
-| `<code>`, `<em>`, `<strong>` | Code, italics and bold, without attributes |
-| `<span data-color="red">` | Colored text |
-| `<mark data-color="yellow">` | A background highlight; plain `<mark>` is yellow |
-
-The colors are `red`, `orange`, `yellow`, `green`, `blue` and `purple`. The app
-owns the exact shade of each, one for the light theme and one for the dark, so
-text stays readable in both. A `style`, a `class` or a hex value is refused.
-Color never carries the meaning alone: the text must read the same without it.
-
-No other markup is allowed: no script, link or image. A link belongs in the
-lesson's `sources`.
-
-- The resolver refuses anything else with a diagnostic that names the tag and
-  the fix, such as writing `&lt;T&gt;` for a literal `<T>`. It never cleans a
-  document silently, so the agent knows what was stored.
-- The rule is part of `lesson/v1`, so it holds for a token as well as the label.
-- The browser shows only this markup whatever the database holds, because older
-  revisions were stored before the rule.
-
-This comes first when the API is built. Today Cards and feedback are shown as raw
-HTML, so a script in one would run in the learner's signed-in browser. Check the
-lessons already in production against the rule before the resolver enforces it.
+Built. The rule is part of `lesson/v1`, so it holds for a token as well as the
+label: `docs/api-v1.md`, "Markup in Cards and feedback".
 
 ### Delete is real for agents, and the learner can restore
 
@@ -237,7 +213,7 @@ document still carries its `provenance`, which names the model that wrote it.
 
 | Limit | Where | What it stops |
 | --- | --- | --- |
-| 100 requests a minute from one address, on every `/api/` path | A Vercel firewall rule, before the function runs | A loop or a flood that would use up the plan's function calls and compute |
+| 300 requests a minute from one address, on every `/api/` path | A Vercel firewall rule, before the function runs | A loop or a flood that would use up the plan's function calls and compute |
 | 100 changed lessons an hour for each account, shared by all its labels | The application, counted from the change log | A stranger who adds or deletes lessons slowly enough to pass the first limit |
 | 500 lessons for each account, deleted ones included | The application | One account that fills the database |
 | 20 new accounts a day, on the whole site | The application | A script that makes accounts |
@@ -253,6 +229,12 @@ document still carries its `provenance`, which names the model that wrote it.
   protection is on by default for that case.
 - The firewall answers in its own words, so its `429` does not carry the
   application's problem document.
+- The limit is 300 and not the 100 first agreed. The application sends up to four
+  requests for each tap while a lesson is open, so a learner who reads fast passes
+  100 a minute.
+- Turn the rule on only after the application treats a `429` as "try again later"
+  (step 1). A copy from before that change takes it as a final refusal and never
+  uploads that progress.
 
 ### Vercel's logs are not the record of changes
 
@@ -470,8 +452,10 @@ allow. There `learn.joshhale.me` has to be on the list first.
 
 ## What to build first
 
-1. The firewall rate limit. It needs no code and protects what is live today.
-2. The Card markup rule in the resolver, and safe rendering in the browser.
+1. **Built.** The Card markup rule in the resolver, safe rendering in the browser,
+   and progress sync that waits and tries again after a `429`.
+2. The firewall rate limit. It needs no code. It comes after step 1 is live and the
+   installed copies have reloaded.
 3. Labels in Settings with their prompts, the agent's name, the change log and the
    hourly limit.
 4. The guide and the error codes. Now one account can use the agent API.

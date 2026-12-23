@@ -196,7 +196,7 @@ test("card word counts strip inline HTML before counting", async () => {
   );
   const tagged = structuredClone(lesson);
   tagged.concepts[0].cards[0].body = tagged.concepts[0].cards[0].body.map(
-    (paragraph: string) => `<em class="x">${paragraph}</em>`,
+    (paragraph: string) => `<mark data-color="blue">${paragraph}</mark>`,
   );
   expect((await resolveLesson(tagged)).diagnostics).toStrictEqual([]);
 });

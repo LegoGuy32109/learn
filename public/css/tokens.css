@@ -44,6 +44,21 @@
   --a-pad: 18px; /* density */
   --a-fs: 17px; /* base size; 16px is the iOS input-zoom floor */
 
+  /* The colors an author may name in a Card, as text and as a highlight. Every text color
+     clears 4.5:1 on every ground, on --a-codebg and on every highlight. */
+  --a-text-red: #942124;
+  --a-text-orange: #7e3f02;
+  --a-text-yellow: #695701;
+  --a-text-green: #006424;
+  --a-text-blue: #005398;
+  --a-text-purple: #663693;
+  --a-mark-red: #fec8c3;
+  --a-mark-orange: #ffcba9;
+  --a-mark-yellow: #f9e188;
+  --a-mark-green: #afe8b6;
+  --a-mark-blue: #bcdbff;
+  --a-mark-purple: #e2ccfe;
+
   color-scheme: light dark;
 }
 
@@ -66,6 +81,18 @@
     --a-award: #f5705a;
     --a-track: #332c22;
     --a-track-edge: #786b56; /* 3.53:1 on --a-bg, 3.25:1 on --a-surface */
+    --a-text-red: #ffa098;
+    --a-text-orange: #f9a870;
+    --a-text-yellow: #d6bd5c;
+    --a-text-green: #86d391;
+    --a-text-blue: #8dc2fe;
+    --a-text-purple: #d0aafc;
+    --a-mark-red: #5f2c29;
+    --a-mark-orange: #5b3111;
+    --a-mark-yellow: #493c00;
+    --a-mark-green: #1d4825;
+    --a-mark-blue: #1d3f63;
+    --a-mark-purple: #46325c;
   }
 }
 
@@ -87,6 +114,18 @@
   --a-award: #f5705a;
   --a-track: #332c22;
   --a-track-edge: #786b56; /* 3.53:1 on --a-bg, 3.25:1 on --a-surface */
+  --a-text-red: #ffa098;
+  --a-text-orange: #f9a870;
+  --a-text-yellow: #d6bd5c;
+  --a-text-green: #86d391;
+  --a-text-blue: #8dc2fe;
+  --a-text-purple: #d0aafc;
+  --a-mark-red: #5f2c29;
+  --a-mark-orange: #5b3111;
+  --a-mark-yellow: #493c00;
+  --a-mark-green: #1d4825;
+  --a-mark-blue: #1d3f63;
+  --a-mark-purple: #46325c;
 }
 
 /* ---------------------------------------------------------------- accents
