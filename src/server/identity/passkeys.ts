@@ -28,6 +28,8 @@ import {
   accountIdFor,
   MAX_ACCOUNT_NAME,
   MAX_NEW_ACCOUNTS,
+  MAX_NEW_ACCOUNTS_PER_NETWORK,
+  networkHash,
   readAccountName,
   SIGN_UP_WINDOW_MS,
 } from "./sign-up.ts";
@@ -43,7 +45,7 @@ const REGISTRATION = {
   authenticatorSelection: {
     residentKey: "required" as const,
     requireResidentKey: true,
-    userVerification: "preferred" as const,
+    userVerification: "required" as const,
   },
   supportedAlgorithmIDs: [-7, -257],
 };
@@ -118,10 +120,14 @@ async function codeHash(code: string): Promise<string> {
   return await sha256Hex(`learn/v1/recovery-code:${readRecoveryCode(code)}`);
 }
 
+const FULL_TODAY = "No more accounts can be made today. Try again tomorrow.";
+
 export class PasskeyService {
   constructor(
     private repository: IdentityRepository,
     private clock: () => number = Date.now,
+    /** Hashes the networks that sign up. Any 32 random bytes that stay the same for a day. */
+    private networkKey: Uint8Array = crypto.getRandomValues(new Uint8Array(32)),
   ) {}
 
   /** Mint a one-time invite for an existing account. The token exists only in the returned value. */
@@ -213,23 +219,17 @@ export class PasskeyService {
         transports: credential.transports as Transports | undefined,
       })),
     });
-    await this.repository.insertChallenge({
-      challenge: options.challenge,
-      accountId: account.id,
-      purpose: "register",
-      expiresAt: this.clock() + CHALLENGE_TTL_MS,
-    });
-    return options;
-  }
-
-  /** Today's new accounts are counted before the passkey is asked for, and again as the account is stored. */
-  private tooManyAccounts(): PasskeyError {
-    return new PasskeyError(
-      429,
-      "Too many new accounts",
-      "No more accounts can be made today. Try again tomorrow.",
-      "accounts.limit",
+    const now = this.clock();
+    await this.repository.insertChallenge(
+      {
+        challenge: options.challenge,
+        accountId: account.id,
+        purpose: "register",
+        expiresAt: now + CHALLENGE_TTL_MS,
+      },
+      now,
     );
+    return options;
   }
 
   private accountName(typed: unknown): string {
@@ -243,12 +243,34 @@ export class PasskeyService {
     );
   }
 
+  /**
+   * Why there is no place for another account today, or null when there is one. Asked before the passkey
+   * is made; the places are counted again as the account is stored.
+   */
+  private async signUpRefusal(
+    network: string,
+    since: number,
+  ): Promise<PasskeyError | null> {
+    const made = await this.repository.signUpsSince(since, network);
+    const limit = (detail: string) =>
+      new PasskeyError(429, "Too many new accounts", detail, "accounts.limit");
+    if (made.network >= MAX_NEW_ACCOUNTS_PER_NETWORK) {
+      return limit(
+        "No more accounts can be made from your network today. Try again tomorrow, or from another network.",
+      );
+    }
+    return made.all >= MAX_NEW_ACCOUNTS ? limit(FULL_TODAY) : null;
+  }
+
   /** Start a sign-up. Nothing is stored for the account until its passkey is here. */
-  async signUpOptions(rp: RelyingParty, typedName: unknown) {
+  async signUpOptions(rp: RelyingParty, typedName: unknown, address: string) {
     const name = this.accountName(typedName);
     const now = this.clock();
-    const today = await this.repository.accountsSince(now - SIGN_UP_WINDOW_MS);
-    if (today >= MAX_NEW_ACCOUNTS) throw this.tooManyAccounts();
+    const refusal = await this.signUpRefusal(
+      await networkHash(this.networkKey, address),
+      now - SIGN_UP_WINDOW_MS,
+    );
+    if (refusal) throw refusal;
     const challenge = crypto.getRandomValues(new Uint8Array(32));
     const id = await accountIdFor(base64Url(challenge));
     const options = await generateRegistrationOptions({
@@ -260,12 +282,15 @@ export class PasskeyService {
       userName: name,
       userDisplayName: name,
     });
-    await this.repository.insertChallenge({
-      challenge: options.challenge,
-      accountId: null,
-      purpose: "register",
-      expiresAt: now + CHALLENGE_TTL_MS,
-    });
+    await this.repository.insertChallenge(
+      {
+        challenge: options.challenge,
+        accountId: null,
+        purpose: "register",
+        expiresAt: now + CHALLENGE_TTL_MS,
+      },
+      now,
+    );
     return options;
   }
 
@@ -274,6 +299,7 @@ export class PasskeyService {
     rp: RelyingParty,
     typedName: unknown,
     credential: unknown,
+    address: string,
     userAgent: string | null = null,
   ): Promise<SignedIn> {
     const displayName = this.accountName(typedName);
@@ -281,6 +307,8 @@ export class PasskeyService {
     const account = { id: await accountIdFor(challenge), displayName };
     const recoveryCode = newRecoveryCode();
     const now = this.clock();
+    const network = await networkHash(this.networkKey, address);
+    const since = now - SIGN_UP_WINDOW_MS;
     const created = await this.repository.createAccount(
       account,
       {
@@ -291,9 +319,24 @@ export class PasskeyService {
         lastUsedAt: null,
       },
       await codeHash(recoveryCode),
-      { since: now - SIGN_UP_WINDOW_MS, max: MAX_NEW_ACCOUNTS },
+      {
+        network,
+        since,
+        max: MAX_NEW_ACCOUNTS,
+        maxPerNetwork: MAX_NEW_ACCOUNTS_PER_NETWORK,
+      },
     );
-    if (!created) throw this.tooManyAccounts();
+    if (!created) {
+      throw (
+        (await this.signUpRefusal(network, since)) ??
+        new PasskeyError(
+          429,
+          "Too many new accounts",
+          FULL_TODAY,
+          "accounts.limit",
+        )
+      );
+    }
     return { account, credentialId: passkey.id, recoveryCode };
   }
 
@@ -351,6 +394,14 @@ export class PasskeyService {
       );
     }
     const info = verification.registrationInfo.credential;
+    if (await this.repository.knowsCredential(info.id)) {
+      throw new PasskeyError(
+        409,
+        "Passkey already in use",
+        "This passkey was registered before. Sign in with it, or make another one.",
+        "passkey.known",
+      );
+    }
     return {
       challenge,
       passkey: {
@@ -474,14 +525,18 @@ export class PasskeyService {
   async authenticationOptions(rp: RelyingParty) {
     const options = await generateAuthenticationOptions({
       rpID: rp.rpId,
-      userVerification: "preferred",
+      userVerification: "required",
     });
-    await this.repository.insertChallenge({
-      challenge: options.challenge,
-      accountId: null,
-      purpose: "authenticate",
-      expiresAt: this.clock() + CHALLENGE_TTL_MS,
-    });
+    const now = this.clock();
+    await this.repository.insertChallenge(
+      {
+        challenge: options.challenge,
+        accountId: null,
+        purpose: "authenticate",
+        expiresAt: now + CHALLENGE_TTL_MS,
+      },
+      now,
+    );
     return options;
   }
 

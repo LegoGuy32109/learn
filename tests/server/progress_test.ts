@@ -99,11 +99,10 @@ function checkpointed(
       cardIndex: 0,
       flowKind: "cards",
       seed: 0,
-      attemptId: "",
+      attemptId: marker,
       queue: [],
       feedback: null,
       detour: null,
-      marker,
       learningEventFrontier: frontier,
     },
   });
@@ -332,8 +331,10 @@ test("events arriving out of order produce the same progress and checkpoint as i
     seen: true,
     learned: true,
   });
-  expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("late");
-  expect((await other.checkpoint()).checkpoint?.marker).toStrictEqual("late");
+  expect((await h.checkpoint()).checkpoint?.attemptId).toStrictEqual("late");
+  expect((await other.checkpoint()).checkpoint?.attemptId).toStrictEqual(
+    "late",
+  );
 });
 
 test("events from an epoch older than the stream's current epoch are rejected with a structured error, on push and on pull", async () => {
@@ -586,7 +587,7 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
   expect((await h.push("navigation-events", [ahead])).status).toStrictEqual(
     200,
   );
-  expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
+  expect((await h.checkpoint()).checkpoint?.attemptId).toStrictEqual("ahead");
   // A stale checkpoint arriving later, with a later clock, depends on less accepted evidence.
   const stale = checkpointed(
     ids.slice(0, 1),
@@ -597,7 +598,7 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
     200,
   );
   const afterStale = await h.checkpoint();
-  expect(afterStale.checkpoint?.marker).toStrictEqual("ahead");
+  expect(afterStale.checkpoint?.attemptId).toStrictEqual("ahead");
   expect(afterStale.frontier).toStrictEqual(ids.length);
   // A frontier naming evidence the server has not accepted counts for nothing.
   const bluff = checkpointed(
@@ -610,7 +611,7 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
     200,
   );
   expect(
-    (await h.checkpoint()).checkpoint?.marker,
+    (await h.checkpoint()).checkpoint?.attemptId,
     "equal accepted frontier: the later client clock wins",
   ).toStrictEqual("bluff");
   expect((await h.checkpoint()).frontier).toStrictEqual(bluffFrontier);
@@ -628,9 +629,9 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
     "ffffffff-ffff-4fff-bfff-ffffffffffff",
   );
   expect((await h.push("navigation-events", [high])).status).toStrictEqual(200);
-  expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("high");
+  expect((await h.checkpoint()).checkpoint?.attemptId).toStrictEqual("high");
   expect((await h.push("navigation-events", [low])).status).toStrictEqual(200);
-  expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("high");
+  expect((await h.checkpoint()).checkpoint?.attemptId).toStrictEqual("high");
   // Replaying the pulled streams through the shared rule reproduces the served checkpoint exactly.
   const navigation = await h.pullAll("navigation-events");
   const learning = await h.pullAll("learning-events");
@@ -654,7 +655,7 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
   await (await h.push("navigation-events", [further])).body?.cancel();
   const final = await h.checkpoint();
   expect(
-    final.checkpoint?.marker,
+    final.checkpoint?.attemptId,
     "a larger frontier wins even with an earlier client clock",
   ).toStrictEqual("further");
   expect(final.frontier).toStrictEqual(ids.length + 1);

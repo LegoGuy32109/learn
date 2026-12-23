@@ -19,6 +19,65 @@ export const NAVIGATION_TYPES = ["navigation_checkpointed"] as const;
 /** Events accepted in one push. Larger batches are refused so a retry never re-sends a large body. */
 export const MAX_BATCH_EVENTS = 200;
 
+/** The longest typed answer. */
+export const MAX_ANSWER = 2_000;
+/** The learning events one checkpoint can depend on. */
+export const MAX_FRONTIER = 10_000;
+/** A checkpoint without its frontier: the queue, the feedback on screen and a detour. */
+export const MAX_POSITION = 20_000;
+const MAX_NAME = 100;
+const MAX_TIME = 40;
+
+/** What is stored of each event. Anything else a client sends is dropped, so nobody can keep other data here. */
+const ENVELOPE = ["id", "type", "lessonRevisionId", "epoch", "occurredAt"];
+const FIELDS: Record<string, readonly string[]> = {
+  lesson_started: [],
+  card_seen: ["cardId", "conceptId"],
+  question_answered: [
+    "flowKind",
+    "conceptId",
+    "poolId",
+    "questionId",
+    "attemptId",
+    "answer",
+    "correct",
+  ],
+  navigation_checkpointed: ["checkpoint"],
+};
+const POSITION = [
+  "screen",
+  "conceptIndex",
+  "cardIndex",
+  "flowKind",
+  "seed",
+  "attemptId",
+  "queue",
+  "wrapTotal",
+  "feedback",
+  "detour",
+  "learningEventFrontier",
+];
+
+function pick(
+  from: Record<string, unknown>,
+  fields: readonly string[],
+): Record<string, unknown> {
+  return Object.fromEntries(
+    fields
+      .filter((field) => field in from)
+      .map((field) => [field, from[field]]),
+  );
+}
+
+/** The event with only the fields that its type has. */
+function known(event: Record<string, unknown>): SyncEvent {
+  const kept = pick(event, [...ENVELOPE, ...FIELDS[String(event.type)]]);
+  if (isRecord(kept.checkpoint)) {
+    kept.checkpoint = pick(kept.checkpoint, POSITION);
+  }
+  return kept as SyncEvent;
+}
+
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const FLOW_KINDS = new Set(["check", "wrap_up"]);
@@ -43,6 +102,7 @@ function isIsoTime(value: unknown): boolean {
   return (
     typeof value === "string" &&
     value.length >= 20 &&
+    value.length <= MAX_TIME &&
     Number.isFinite(Date.parse(value))
   );
 }
@@ -50,7 +110,9 @@ function isIsoTime(value: unknown): boolean {
 /** The answer field as the browser records it: an option ID, typed text, a number, or null for I don't know. */
 function isAnswer(value: unknown): boolean {
   return (
-    value === null || typeof value === "string" || typeof value === "number"
+    value === null ||
+    typeof value === "number" ||
+    (typeof value === "string" && value.length <= MAX_ANSWER)
   );
 }
 
@@ -157,7 +219,11 @@ function validateLearning(
       "flowKind must be check or wrap_up.",
     );
   }
-  if (typeof event.attemptId !== "string" || !event.attemptId) {
+  if (
+    typeof event.attemptId !== "string" ||
+    !event.attemptId ||
+    event.attemptId.length > MAX_NAME
+  ) {
     reject(
       "answer.attemptId",
       "/attemptId",
@@ -168,7 +234,7 @@ function validateLearning(
     return reject(
       "answer.value",
       "/answer",
-      "answer must be text, a number, or null for I don't know.",
+      `answer must be text of at most ${MAX_ANSWER} characters, a number, or null for I don't know.`,
     );
   }
   if (typeof event.correct !== "boolean") {
@@ -209,12 +275,21 @@ function validateNavigation(
   const frontier = checkpoint.learningEventFrontier;
   if (
     !Array.isArray(frontier) ||
+    frontier.length > MAX_FRONTIER ||
     !frontier.every((id) => typeof id === "string" && UUID_V4.test(id))
   ) {
     return reject(
       "checkpoint.frontier",
       "/checkpoint/learningEventFrontier",
       "learningEventFrontier must list the UUIDv4 IDs of the learning events the checkpoint depends on.",
+    );
+  }
+  const { learningEventFrontier: _, ...position } = pick(checkpoint, POSITION);
+  if (JSON.stringify(position).length > MAX_POSITION) {
+    return reject(
+      "checkpoint.size",
+      "/checkpoint",
+      `A checkpoint holds at most ${MAX_POSITION} characters besides its frontier.`,
     );
   }
   const concepts = lesson.concepts;
@@ -310,7 +385,7 @@ export function validateBatch(
     seen.add(candidate.id as string);
     if (stream === LEARNING_STREAM) validateLearning(candidate, lesson, reject);
     else validateNavigation(candidate, lesson, reject);
-    accepted.push(candidate as SyncEvent);
+    accepted.push(known(candidate));
   });
   return { accepted: rejections.length ? [] : accepted, rejections };
 }

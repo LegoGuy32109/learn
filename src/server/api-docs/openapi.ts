@@ -23,8 +23,12 @@ import {
   MAX_QUOTE,
 } from "../../shared/comments/comment.js";
 import { MAX_LESSON_BYTES } from "../http.ts";
-import { MAX_ACCOUNT_NAME, MAX_NEW_ACCOUNTS } from "../identity/sign-up.ts";
-import { MAX_LESSONS } from "../repositories/lessons.ts";
+import {
+  MAX_ACCOUNT_NAME,
+  MAX_NEW_ACCOUNTS,
+  MAX_NEW_ACCOUNTS_PER_NETWORK,
+} from "../identity/sign-up.ts";
+import { MAX_LESSON_STORAGE, MAX_LESSONS } from "../repositories/lessons.ts";
 import { MAX_BATCH_EVENTS } from "../progress/validation.ts";
 import { DEFAULT_PULL_LIMIT, MAX_PULL_LIMIT } from "../routes/progress.ts";
 import { capabilitiesFor } from "./capabilities.ts";
@@ -181,7 +185,7 @@ const problems = {
   ),
   409: {
     description:
-      "The progress epoch was discarded: the stream is at a higher epoch. `code` is `epoch.stale` and `stream` names the current revision and epoch. Discard on this device too, then sync again.",
+      "The progress epoch was discarded: the stream is at a higher epoch. `code` is `epoch.stale` and `stream` names the current revision and epoch. Discard on this device too, then sync again. On a push, `progress.full` says that the account has no room for more events, and nothing was stored.",
     content: {
       "application/problem+json": {
         schema: { $ref: "#/components/schemas/ProgressProblem" },
@@ -257,7 +261,7 @@ const problems = {
 };
 
 const staleRevision = problemResponse(
-  "The lesson has a newer revision than base. `code` is `revision.stale` and `latestRevisionId` names it. Nothing was stored.",
+  "The lesson has a newer revision than base. `code` is `revision.stale` and `latestRevisionId` names it. Or the account has no room for another revision (`lessons.full`). Nothing was stored.",
   {
     ...problem(
       409,
@@ -289,7 +293,7 @@ const nameNeeded = problemResponse(
 );
 
 const tooManyAccounts = problemResponse(
-  `The site takes ${MAX_NEW_ACCOUNTS} new accounts a day. \`code\` is \`accounts.limit\`.`,
+  `The site takes ${MAX_NEW_ACCOUNTS} new accounts a day, and ${MAX_NEW_ACCOUNTS_PER_NETWORK} from one network. \`code\` is \`accounts.limit\`.`,
   {
     ...problem(
       429,
@@ -300,8 +304,20 @@ const tooManyAccounts = problemResponse(
   },
 );
 
+const knownPasskey = problemResponse(
+  "This passkey was registered before. `code` is `passkey.known`.",
+  {
+    ...problem(
+      409,
+      "Passkey already in use",
+      "This passkey was registered before. Sign in with it, or make another one.",
+    ),
+    code: "passkey.known",
+  },
+);
+
 const refusedLesson = problemResponse(
-  `The account has ${MAX_LESSONS} lessons, deleted ones included (\`code\` is \`lessons.limit\`), or this document belongs to a deleted lesson (\`lesson.deleted\`).`,
+  `The account has ${MAX_LESSONS} lessons, deleted ones included (\`code\` is \`lessons.limit\`), its lessons take ${MAX_LESSON_STORAGE / 1_000_000} MB (\`lessons.full\`), or this document belongs to a deleted lesson (\`lesson.deleted\`).`,
   {
     ...problem(
       409,
@@ -1853,6 +1869,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               },
             },
             403: problems[403],
+            409: knownPasskey,
             413: problems[413],
             429: tooManyAccounts,
             501: problems[501],
@@ -1987,6 +2004,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               },
             },
             403: problems[403],
+            409: knownPasskey,
             410: {
               description: "The invite was used or expired.",
               content: {

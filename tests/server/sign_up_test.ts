@@ -5,6 +5,9 @@ import {
   accountIdFor,
   MAX_ACCOUNT_NAME,
   MAX_NEW_ACCOUNTS,
+  MAX_NEW_ACCOUNTS_PER_NETWORK,
+  networkHash,
+  networkOf,
   readAccountName,
   SIGN_UP_WINDOW_MS,
 } from "../../src/server/identity/sign-up.ts";
@@ -42,22 +45,33 @@ const cookieOf = (response: Response) => ({
   cookie: response.headers.get("set-cookie")!.split(";")[0],
 });
 
-async function start(app: AgentApp, displayName: unknown = "Ada") {
-  const reply = await app.call("POST", OPTIONS, {}, { displayName });
+const from = (address: string) => ({ "x-forwarded-for": address });
+let visitors = 0;
+/** Every visitor of these tests comes from a network of their own, unless a test says otherwise. */
+const visitor = () => `198.51.${(visitors += 1) >> 8}.${visitors & 255}`;
+
+async function start(
+  app: AgentApp,
+  displayName: unknown = "Ada",
+  address = visitor(),
+) {
+  const reply = await app.call("POST", OPTIONS, from(address), { displayName });
   expect(reply.status).toBe(200);
   const { options } = await readJson<RegistrationOptionsReply>(reply);
   const device = await SoftwareAuthenticator.create();
   return { device, options, credential: await device.register(options, RP) };
 }
 
-async function signUp(app: AgentApp, displayName: unknown = "Ada") {
-  const { device, credential } = await start(app, displayName);
-  const reply = await app.call(
-    "POST",
-    ACCOUNTS,
-    {},
-    { displayName, credential },
-  );
+async function signUp(
+  app: AgentApp,
+  displayName: unknown = "Ada",
+  address = visitor(),
+) {
+  const { device, credential } = await start(app, displayName, address);
+  const reply = await app.call("POST", ACCOUNTS, from(address), {
+    displayName,
+    credential,
+  });
   return { device, reply };
 }
 
@@ -94,6 +108,21 @@ test("an account's id follows from the challenge and is a UUID", async () => {
   );
   expect(await accountIdFor("one")).toBe(id);
   expect(await accountIdFor("two")).not.toBe(id);
+});
+
+test("a network is an IPv4 address or the first half of an IPv6 one, and only its keyed hash is kept", async () => {
+  expect(networkOf("203.0.113.9")).toBe("203.0.113.9");
+  expect(networkOf("::ffff:203.0.113.9")).toBe("203.0.113.9");
+  expect(networkOf("2001:DB8:0001:2:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:1:2");
+  expect(networkOf("2001:db8:1:2::7")).toBe("2001:db8:1:2");
+  expect(networkOf("2001:db8::7")).toBe("2001:db8:0:0");
+  expect(networkOf("fe80::1%eth0")).toBe("fe80:0:0:0");
+  const [one, two] = [new Uint8Array(32), new Uint8Array(32).fill(1)];
+  const hash = await networkHash(one, "2001:db8:1:2::7");
+  expect(await networkHash(one, "2001:db8:1:2:ffff::")).toBe(hash);
+  expect(await networkHash(one, "2001:db8:1:3::7")).not.toBe(hash);
+  expect(await networkHash(two, "2001:db8:1:2::7")).not.toBe(hash);
+  expect(hash).toMatch(/^[0-9a-f]{64}$/);
 });
 
 for (const storage of STORAGES) {
@@ -232,7 +261,10 @@ for (const storage of STORAGES) {
       }
       const replies = await Promise.all(
         started.map(({ credential }) =>
-          app.call("POST", ACCOUNTS, {}, { displayName: "Ada", credential }),
+          app.call("POST", ACCOUNTS, from(visitor()), {
+            displayName: "Ada",
+            credential,
+          }),
         ),
       );
       const statuses = replies.map(({ status }) => status);
@@ -253,6 +285,98 @@ for (const storage of STORAGES) {
 
       app.clock.now += SIGN_UP_WINDOW_MS;
       expect((await signUp(app)).reply.status).toBe(201);
+    });
+
+    test("one network takes a few places of the day, and leaves the rest to others", async () => {
+      const app = await open(storage);
+      const network = "2001:db8:1:2";
+      const started = [];
+      for (let n = 0; n <= MAX_NEW_ACCOUNTS_PER_NETWORK; n += 1) {
+        started.push(await start(app, "Ada", `${network}::${n}`));
+      }
+      const replies = await Promise.all(
+        started.map(({ credential }, n) =>
+          app.call("POST", ACCOUNTS, from(`${network}::${n}`), {
+            displayName: "Ada",
+            credential,
+          }),
+        ),
+      );
+      expect(replies.filter(({ status }) => status === 201)).toHaveLength(
+        MAX_NEW_ACCOUNTS_PER_NETWORK,
+      );
+      const refused = await refusal(
+        replies.find(({ status }) => status !== 201)!,
+      );
+      expect(refused).toMatchObject({ status: 429, code: "accounts.limit" });
+      expect(refused.detail).toContain("your network");
+      const again = await app.call("POST", OPTIONS, from(`${network}::99`), {
+        displayName: "Ada",
+      });
+      expect(again.status).toBe(429);
+      expect((await signUp(app)).reply.status).toBe(201);
+
+      app.clock.now += SIGN_UP_WINDOW_MS;
+      expect((await signUp(app, "Ada", `${network}::99`)).reply.status).toBe(
+        201,
+      );
+    });
+
+    test("deleting an account gives no place back, and the day's networks are cleared after it", async () => {
+      const app = await open(storage);
+      const address = visitor();
+      for (let n = 0; n < MAX_NEW_ACCOUNTS_PER_NETWORK; n += 1) {
+        const { reply } = await signUp(app, "Ada", address);
+        expect(reply.status).toBe(201);
+        const gone = await app.call(
+          "DELETE",
+          "/api/v1/account",
+          cookieOf(reply),
+        );
+        expect(gone.status).toBe(204);
+      }
+      const reply = await app.call("POST", OPTIONS, from(address), {
+        displayName: "Ada",
+      });
+      expect(reply.status).toBe(429);
+      if (!app.db) return;
+      const kept = async () =>
+        (await app.db!.execute("SELECT * FROM sign_ups")).rows;
+      expect(await kept()).toHaveLength(MAX_NEW_ACCOUNTS_PER_NETWORK);
+      expect(JSON.stringify(await kept())).not.toContain(address);
+      app.clock.now += SIGN_UP_WINDOW_MS;
+      await start(app);
+      expect(await kept()).toHaveLength(0);
+    });
+
+    test("a passkey that was registered before is refused, and changes nothing", async () => {
+      const app = await open(storage);
+      const first = await signUp(app);
+      expect(first.reply.status).toBe(201);
+      const reply = await app.call("POST", OPTIONS, from(visitor()), {
+        displayName: "Eve",
+      });
+      const { options } = await readJson<RegistrationOptionsReply>(reply);
+      // The server takes only a passkey that checked who holds it, so it asks for one.
+      expect(options.authenticatorSelection?.userVerification).toBe("required");
+      const made = await app.call("POST", ACCOUNTS, from(visitor()), {
+        displayName: "Eve",
+        credential: await first.device.register(options, RP),
+      });
+      expect(await refusal(made)).toMatchObject({
+        status: 409,
+        code: "passkey.known",
+      });
+      expect(made.headers.get("set-cookie")).toBeNull();
+      const session = await app.call(
+        "GET",
+        "/api/v1/session",
+        cookieOf(first.reply),
+      );
+      expect(await readJson<SessionReply>(session)).toMatchObject({
+        signedIn: true,
+        displayName: "Ada",
+      });
     });
 
     test("a bad name, another site and an unknown origin are refused", async () => {

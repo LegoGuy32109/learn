@@ -36,7 +36,7 @@ test("a stranger makes an account, saves the code and gets the prompt for an age
           transport: "internal",
           hasResidentKey: true,
           hasUserVerification: true,
-          isUserVerified: false,
+          isUserVerified: true,
         },
       },
     );
@@ -63,10 +63,6 @@ test("a stranger makes an account, saves the code and gets the prompt for an age
     await cdp.send("WebAuthn.setAutomaticPresenceSimulation", {
       authenticatorId,
       enabled: true,
-    });
-    await cdp.send("WebAuthn.setUserVerified", {
-      authenticatorId,
-      isUserVerified: true,
     });
 
     await name.fill("Ada <b>Lovelace</b>");

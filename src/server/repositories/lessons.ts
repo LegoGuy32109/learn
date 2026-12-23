@@ -4,6 +4,7 @@ import {
   DeletedLessonError,
   NotFoundError,
   StaleRevisionError,
+  LessonsFullError,
   TooManyLessonsError,
 } from "../errors.ts";
 import type {
@@ -21,6 +22,30 @@ import type {
 
 /** The most lessons one account can have, deleted ones included. */
 export const MAX_LESSONS = 500;
+
+/** What the lessons of one account can take, with every revision. 500 lessons of a common size take about 12 MB. */
+export const MAX_LESSON_STORAGE = 25_000_000;
+
+/** What the account in `?` has stored as lessons. */
+const STORED = `(SELECT COALESCE(SUM(LENGTH(r.content_json) + LENGTH(r.provenance_json) + LENGTH(r.instructional_title) + LENGTH(r.assumed_knowledge)
+    + (SELECT COALESCE(SUM(LENGTH(s.title) + LENGTH(s.locator) + COALESCE(LENGTH(s.captured_text), 0)), 0) FROM lesson_sources s WHERE s.lesson_revision_id = r.id)), 0)
+  FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE l.owner_account_id = ?)`;
+
+/** What a document takes there, counted the same way. */
+function sizeOf(document: ResolvedLesson["normalizedLesson"]): number {
+  const { sources, provenance, ...content } = document;
+  return [
+    JSON.stringify(content),
+    JSON.stringify(provenance),
+    String(content.title),
+    String(content.assumedKnowledge),
+    ...sources.flatMap((source) => [
+      String(source.title),
+      String(source.locator),
+      String(source.capturedText ?? ""),
+    ]),
+  ].reduce((sum, text) => sum + text.length, 0);
+}
 
 export interface ResolvedLesson {
   schemaVersion: number;
@@ -85,7 +110,7 @@ export interface LessonStanding {
 export interface LessonRepository {
   /** The account's newest published revision, or null when it has published nothing. */
   featured(accountId: string): Promise<Lesson | null>;
-  /** Throws `TooManyLessonsError` when the account has `MAX_LESSONS`. */
+  /** Throws `TooManyLessonsError` when the account has `MAX_LESSONS`, and `LessonsFullError` past `MAX_LESSON_STORAGE`, as `createRevision` does. */
   createLesson(
     accountId: string,
     resolved: ResolvedLesson,
@@ -621,6 +646,7 @@ export class TursoLessonRepository implements LessonRepository {
     const now = Date.now();
     const normalized = resolved.normalizedLesson;
     const { sources, provenance, ...content } = normalized;
+    const size = sizeOf(normalized);
     const statements: Array<
       string | { sql: string; args: Array<string | number | null> }
     > = [];
@@ -631,7 +657,7 @@ export class TursoLessonRepository implements LessonRepository {
       });
     }
     statements.push({
-      sql: "INSERT INTO lesson_revisions(id, lesson_id, author_account_id, revision_number, status, schema_version, fingerprint, instructional_title, assumed_knowledge, content_json, provenance_json, created_at) SELECT ?, id, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ? FROM lessons WHERE id = ?",
+      sql: `INSERT INTO lesson_revisions(id, lesson_id, author_account_id, revision_number, status, schema_version, fingerprint, instructional_title, assumed_knowledge, content_json, provenance_json, created_at) SELECT ?, id, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ? FROM lessons WHERE id = ? AND ${STORED} + ? <= ?`,
       args: [
         revisionId,
         accountId,
@@ -646,6 +672,9 @@ export class TursoLessonRepository implements LessonRepository {
         JSON.stringify(provenance),
         now,
         lessonId,
+        accountId,
+        size,
+        MAX_LESSON_STORAGE,
       ],
     });
     for (const [index, source] of sources.entries()) {
@@ -662,12 +691,20 @@ export class TursoLessonRepository implements LessonRepository {
         ],
       });
     }
-    // Over the limit the first statement adds no lesson, and then the others find none to add to.
-    const [first] = await this.db.batch(statements, "immediate");
-    if (!first.rowsAffected) {
-      throw newLesson
-        ? new TooManyLessonsError(MAX_LESSONS)
-        : new NotFoundError("Lesson not found");
+    if (newLesson) {
+      statements.push({
+        sql: "DELETE FROM lessons WHERE id = ? AND NOT EXISTS (SELECT 1 FROM lesson_revisions WHERE lesson_id = ?)",
+        args: [lessonId, lessonId],
+      });
+    }
+    // Over a limit a statement adds nothing, and then the ones after it find nothing to add to. A new
+    // lesson whose document does not fit goes again.
+    const results = await this.db.batch(statements, "immediate");
+    if (newLesson && !results[0].rowsAffected) {
+      throw new TooManyLessonsError(MAX_LESSONS);
+    }
+    if (!results[newLesson ? 1 : 0].rowsAffected) {
+      throw new LessonsFullError(MAX_LESSON_STORAGE);
     }
     return {
       lessonId,
@@ -750,6 +787,9 @@ export class FixtureLessonRepository
     if (this.everyLesson(accountId).length >= MAX_LESSONS) {
       return Promise.reject(new TooManyLessonsError(MAX_LESSONS));
     }
+    if (!this.fits(accountId, resolved)) {
+      return Promise.reject(new LessonsFullError(MAX_LESSON_STORAGE));
+    }
     const lessonId = crypto.randomUUID();
     this.owners.set(lessonId, accountId);
     return Promise.resolve(this.insert(lessonId, 1, resolved));
@@ -774,6 +814,9 @@ export class FixtureLessonRepository
     if (duplicate && duplicate === newest) return Promise.resolve(duplicate);
     if (newest && base && newest.revisionId !== base) {
       return Promise.reject(new StaleRevisionError(newest.revisionId));
+    }
+    if (!this.fits(accountId, resolved)) {
+      return Promise.reject(new LessonsFullError(MAX_LESSON_STORAGE));
     }
     return Promise.resolve(
       this.insert(lessonId, (newest?.revisionNumber ?? 0) + 1, resolved),
@@ -865,6 +908,14 @@ export class FixtureLessonRepository
           }),
         ),
     );
+  }
+
+  private fits(accountId: string, resolved: ResolvedLesson): boolean {
+    const stored = this.owned(accountId).reduce(
+      (sum, { content }) => sum + sizeOf(content),
+      0,
+    );
+    return stored + sizeOf(resolved.normalizedLesson) <= MAX_LESSON_STORAGE;
   }
 
   /** Whether a lesson is on this account's shelf. */

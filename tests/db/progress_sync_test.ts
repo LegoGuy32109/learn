@@ -358,11 +358,10 @@ test("progress sync in an ephemeral database", async () => {
           cardIndex: 0,
           flowKind: "cards",
           seed: 0,
-          attemptId: "",
+          attemptId: marker,
           queue: [],
           feedback: null,
           detour: null,
-          marker,
           learningEventFrontier: frontier,
         },
       }),
@@ -382,16 +381,22 @@ test("progress sync in an ephemeral database", async () => {
         expect((await push("navigation-events", [ahead])).status).toStrictEqual(
           200,
         );
-        expect((await checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
+        expect((await checkpoint()).checkpoint?.attemptId).toStrictEqual(
+          "ahead",
+        );
         expect((await push("navigation-events", [stale])).status).toStrictEqual(
           200,
         );
-        expect((await checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
+        expect((await checkpoint()).checkpoint?.attemptId).toStrictEqual(
+          "ahead",
+        );
         const later = checkpointed(ids, "later", "2026-09-22T11:00:00.000Z");
         expect((await push("navigation-events", [later])).status).toStrictEqual(
           200,
         );
-        expect((await checkpoint()).checkpoint?.marker).toStrictEqual("later");
+        expect((await checkpoint()).checkpoint?.attemptId).toStrictEqual(
+          "later",
+        );
         const low = checkpointed(
           ids,
           "low",
@@ -407,7 +412,9 @@ test("progress sync in an ephemeral database", async () => {
         expect(
           (await push("navigation-events", [low, high])).status,
         ).toStrictEqual(200);
-        expect((await checkpoint()).checkpoint?.marker).toStrictEqual("high");
+        expect((await checkpoint()).checkpoint?.attemptId).toStrictEqual(
+          "high",
+        );
       },
     );
 

@@ -179,6 +179,7 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
         const options = await passkeys.signUpOptions(
           rp,
           body(parsed).displayName,
+          callerAddress(request) ?? "unknown",
         );
         return json({ options }, 200, privately);
       } catch (error) {
@@ -198,6 +199,7 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
           rp,
           body(parsed).displayName,
           body(parsed).credential,
+          callerAddress(request) ?? "unknown",
           request.headers.get("user-agent"),
         );
         return await signIn(request, signedIn, 201);

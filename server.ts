@@ -36,7 +36,7 @@ const app = createApp({
   sessions: new HmacSessionCookies(sessionKey, Date.now, (account, passkey) =>
     identity.sessionStands(account, passkey),
   ),
-  passkeys: new PasskeyService(identity),
+  passkeys: new PasskeyService(identity, Date.now, sessionKey),
   relyingParty: configuredRelyingParty({
     rpId: process.env.WEBAUTHN_RP_ID,
     origins: process.env.WEBAUTHN_ORIGINS,
