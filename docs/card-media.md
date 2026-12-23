@@ -1,13 +1,12 @@
 # Sound and Slides in lessons
 
-Status: agreed on 2026-12-23, being built in the order of "What to build", near the end, which says
-how far it is. Lines marked *Proposal* are details the owner of the site was shown and did not
-object to. Everything else is decided or follows from a decision. When a part is built, its contract moves to
-`docs/api-v1.md` and the guide, where agents read it.
+Status: agreed and built on 2026-12-23. Lines marked *Proposal* are details the owner of the site was shown and did not
+object to. Everything else is decided or follows from a decision. The contract that agents read is in
+`docs/api-v1.md`, "Pictures and sounds".
 
 ## Purpose
 
-A lesson holds text today. Some ideas need more: the sound of a chord, a staff with its notes,
+A lesson held text alone. Some ideas need more: the sound of a chord, a staff with its notes,
 or a picture that changes in stages. This design adds two components.
 
 | Component | What the learner gets | What the lesson stores |
@@ -285,11 +284,11 @@ that exists today changes.
 Slides come first because they are wanted most. They also need no library, so every part of the
 list and the checker is proven before the notes arrive.
 
-**Step 2 is the one to try on a real iPhone before the next.** Swiping right after a scroll is not
-confirmed there. The installed application also has no frame around it, unlike the sample. The
-sample's readout, which says what each touch did, does not ship.
+Swiping right after a scroll was confirmed on an iPhone, on the sample. The installed application has
+no frame around it, unlike the sample. Not tried on a phone yet: Sounds, staves, and pictures or
+Sounds on options, in the application itself.
 
-From step 2 on, the server refuses an entry that the application cannot show yet, such as a Sound.
+The server refuses an entry that the application cannot show.
 Everywhere else in a lesson it drops what it does not know without a word, and here an agent would
 think that the learner sees it.
 
@@ -306,7 +305,7 @@ Each step also corrects the older documents where they say otherwise: `docs/agen
 
 ## Research
 
-Tested on 2026-12-23 with throwaway prototypes. No code was added to the application.
+Tested on 2026-12-23 with throwaway prototypes, before the application had any of this.
 
 ### Notation
 
@@ -350,7 +349,7 @@ AI for each format wrote all of them without checking its work.
   Lottie files come from animation software. Both are made for movement, and the first runs the
   author's script.
 - The angle for a swipe was tried on an iPhone and felt right. Swiping right after a scroll failed
-  there at times; the change above has only been tested with simulated touches.
+  there at times, and worked after the change above.
 
 ### The whole format
 
