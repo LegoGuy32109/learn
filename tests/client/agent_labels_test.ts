@@ -116,7 +116,7 @@ test("what a label changed is text too, and an undo asks until nothing is left",
     },
   });
   expect(html).not.toContain("<img");
-  expect(html).toContain("tagged, deleted by");
+  expect(html).toContain("tags changed, deleted by");
   expect(html).toContain("Undo in 1 lesson");
 
   const replies = [

@@ -35,8 +35,8 @@ export const SPANS = [
 const ACTIONS = {
   add: "added",
   update: "updated",
-  tags: "tagged",
-  archive: "archived or brought back",
+  tags: "tags changed",
+  archive: "archive changed",
   delete: "deleted",
 };
 

@@ -286,6 +286,11 @@
   flex-direction: column;
   gap: 10px;
 }
+.agents .since {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .agents select {
   min-height: 38px;
   padding: 0 8px;
