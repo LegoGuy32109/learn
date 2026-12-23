@@ -1,0 +1,70 @@
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/account_test.ts:
+(pass) two learners share a browser, and one deletes their account [1516.90ms]
+
+::endgroup::
+
+::group::tests/e2e/comments_test.ts:
+(pass) for a finger the toolbar stands above the text, clear of the phone's own menu [1334.67ms]
+(pass) a comment on a Card stays highlighted and reaches the agent, edited and deleted too [1985.65ms]
+(pass) a comment written without a connection is sent when there is one, and signing out clears it [1180.66ms]
+(pass) a mouse selects across paragraphs, two comments overlap, and a guest gets copy only [4058.61ms]
+
+::endgroup::
+
+::group::tests/e2e/deleted_test.ts:
+(pass) lessons an agent deleted wait in Deleted, and the learner brings them back with their progress [1067.24ms]
+
+::endgroup::
+
+::group::tests/e2e/devices_test.ts:
+(pass) a link adds a device, removing it signs it out, and a recovery code brings a learner back [2234.80ms]
+
+::endgroup::
+
+::group::tests/e2e/drill_test.ts:
+(pass) drill asks every Question, resumes after a reload, and leaves the shelf Not started [2497.73ms]
+
+::endgroup::
+
+::group::tests/e2e/library_test.ts:
+(pass) search, filters and order narrow a full shelf, and coming back keeps the place [831.38ms]
+(pass) a search and Select all archive many lessons at once; undo, restore and the overview bring them back or put one away [1481.96ms]
+(pass) tags narrow the shelf, are changed on many lessons or one, and an agent's change shows after a refresh [1708.33ms]
+(pass) Syncing shows while a sync runs, then Synced says so and leaves until the next one [7537.42ms]
+(pass) a refused archive changes nothing and says why [705.79ms]
+(pass) the shelf works from the keyboard [643.46ms]
+(pass) every control can be hit in a 44px square, however small it looks, and words sit in the middle of their buttons [1003.28ms]
+
+::endgroup::
+
+::group::tests/e2e/outdated_reset_test.ts:
+(pass) a copy refused as outdated wipes the device and reloads the shelf [1260.71ms]
+
+::endgroup::
+
+::group::tests/e2e/plugin_pedagogy_test.ts:
+(pass) a wrong option shows the belief and the clamped correcting Card, and survives reload [943.33ms]
+
+::endgroup::
+
+::group::tests/e2e/settings_test.ts:
+(pass) the settings page overrides a dark device with olive and light, keeps it across reloads, and returns to the device [699.95ms]
+
+::endgroup::
+
+::group::tests/e2e/sign_up_test.ts:
+(pass) a stranger makes an account, saves the code and gets the prompt for an agent [1594.19ms]
+
+::endgroup::
+
+::group::tests/e2e/update_test.ts:
+(pass) loading the page again brings the new build, with nothing to press [6691.12ms]
+(pass) a busy learner is asked, and Reload brings the newest build of several [1894.21ms]
+
+::endgroup::
+
+ 21 pass
+ 0 fail
+Ran 21 tests across 11 files. [43.48s]

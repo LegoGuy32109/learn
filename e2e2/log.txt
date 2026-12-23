@@ -1,0 +1,61 @@
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/agent_labels_test.ts:
+(pass) a label made in Settings works for an agent until it is replaced or turned off [1357.99ms]
+
+::endgroup::
+
+::group::tests/e2e/contract_regressions_test.ts:
+(pass) resume, corrective routing, and I don't know obey the flow contract [2451.07ms]
+
+::endgroup::
+
+::group::tests/e2e/device_only_test.ts:
+(pass) Archive deletes a lesson the server does not have, after a question, and it never comes back [4049.87ms]
+(pass) without the server's answer nothing can be deleted, before the question or after it [1430.99ms]
+(pass) a lesson that an old list lacks is archived like any other, with no question [1076.48ms]
+(pass) a mixed selection archives what the server has and asks about the rest, from the keyboard [1155.66ms]
+
+::endgroup::
+
+::group::tests/e2e/double_tap_test.ts:
+(pass) two taps within one render cycle have the effect of one tap [1225.48ms]
+
+::endgroup::
+
+::group::tests/e2e/happy_path_test.ts:
+(pass) phone learner resumes and reaches Learned [2508.83ms]
+
+::endgroup::
+
+::group::tests/e2e/markup_test.ts:
+(pass) no script in a stored lesson runs on any screen [4420.85ms]
+(pass) named colors show in both themes, and a plain mark is yellow [805.05ms]
+
+::endgroup::
+
+::group::tests/e2e/passkey_test.ts:
+(pass) phone registers a passkey from an invite, stays signed in across reloads, signs out and back in [1248.72ms]
+(pass) a closed site shows a signed-out phone only the private page, which signs it back in with its passkey [812.47ms]
+
+::endgroup::
+
+::group::tests/e2e/pwa_offline_test.ts:
+(pass) phone reopens a cached lesson offline and takes an update between Questions [2704.01ms]
+
+::endgroup::
+
+::group::tests/e2e/shelf_test.ts:
+(pass) phone shelf lists the account's lessons, caches on open, works offline, and handles an outdated revision [2575.78ms]
+
+::endgroup::
+
+::group::tests/e2e/sync_test.ts:
+(pass) two phones signed in as one account merge offline progress without losing Learned, and a stale checkpoint never moves either back [24605.01ms]
+(pass) with every sync request failing, learning completes, every event stays in the outbox, and the state says so [4914.00ms]
+
+::endgroup::
+
+ 16 pass
+ 0 fail
+Ran 16 tests across 10 files. [57.96s]
