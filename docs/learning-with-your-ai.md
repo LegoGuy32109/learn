@@ -633,7 +633,7 @@ Small pull requests in this order. Each ships alone, and its migration runs befo
 1. **Built.** **Deleting for good**, the page `/deleted` and no Deleted tab. Migration 013.
    `docs/api-v1.md`, "Deleting for good", is its contract.
 2. **Built.** **Threads on the server.** Replies, settling, `waiting`, the guide's lines, undo. Migration 014.
-3. **Threads in the application.** Under the highlight, offline, "About earlier wording", new
+3. **Built.** **Threads in the application.** Under the highlight, offline, "About earlier wording", new
    replies on the shelf. After this an AI can answer.
 4. **The rule for corrections.** The shared function with its tests, events by lesson, the
    shelf's counts and `effect`. Nothing changes on screen. Migration 015.

@@ -510,7 +510,8 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 ## Comments
 
 The learner highlights text in a Card and leaves a comment about it for their agents. The
-commented text stays highlighted, and choosing it opens the comment, to edit or delete.
+commented text stays highlighted, and choosing it opens the thread: the comment, the replies
+with each agent's name, and a box to reply. A settled highlight is a thin line.
 With a mouse the buttons stand under the highlighted text. On a touch screen they stand above
 it, because a phone draws its own menu over the page below.
 
@@ -585,12 +586,14 @@ deleted, because `place` and `quote` say what it was about.
 - **The limit.** An account has at most 2,000 comments: `409`, `comments.limit`.
 
 A comment is saved on the device first and sent when there is a connection. The highlight
-shows where a Card still holds the quoted text, in a new revision too. When that text is gone
-there is nothing to highlight, and agents can still read the comment. Highlighting more than
-500 characters keeps the first 500. A guest can copy highlighted text and leaves no comments.
+shows where a Card still holds the quoted text, in a new revision too. When that text is gone,
+the thread stands under its Card as "about earlier wording", and on the lesson's overview when
+the Card is gone too. The overview also lists threads with new replies, and the shelf counts
+them on the lesson. Highlighting more than 500 characters keeps the first 500. A guest can copy highlighted text and leaves no comments.
 
 The device keeps comments in a database of their own, `learn-comments-v1`, because an open
-page from before this version would hold up an upgrade of the first one. Signing out sends
+page from before this version would hold up an upgrade of the first one. What the learner does
+in a thread is kept there as steps, in order, until each is sent. Signing out sends
 what is still waiting and then clears it.
 
 ## Phone sign-in: invites, passkeys and the browser session
