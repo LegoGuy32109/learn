@@ -90,14 +90,20 @@ export function page(lesson: unknown | null, session: PageSession): string {
 
 /**
  * What a closed site shows a visitor who is not signed in: no lesson and no app, only a passkey
- * sign-in for a device that already registered one. A new device registers through an invite link.
+ * sign-in for a device that already registered one, and the recovery code for a learner who lost them
+ * all. A new device registers through an invite link.
  */
 export function closedPage(): string {
   const body = [
     '<main id="app" class="page invite"><div class="libhead"><div><p class="eyebrow">Private</p><h1 class="libtitle">learn</h1></div></div>',
     '<div class="notice"><span>This site is private.</span></div>',
     '<p id="sign-in-status" class="state" aria-live="polite"></p>',
-    '<div class="actions"><button class="go quiet" id="sign-in" type="button">Sign in with a passkey</button></div></main>',
+    '<div class="actions"><button class="go quiet" id="sign-in" type="button">Sign in with a passkey</button></div>',
+    // Every part is in the page; closed.js shows the one that is next.
+    '<details class="more recover" id="recover"><summary>Lost your passkey?</summary>',
+    '<form id="recover-form"><label for="recovery-code">Your recovery code</label><input id="recovery-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"><button class="go" type="submit">Use code</button></form>',
+    '<div class="recoverstep" id="recover-register" hidden><p>The code is right. Now add a passkey on this device.</p><button class="go" type="button">Add a passkey</button></div></details>',
+    '<div class="recoverstep" id="recover-done" hidden><p><strong>You are signed in.</strong> The code you used no longer works. Save this new one somewhere that is not this device. It is not shown again.</p><pre class="prompt-text" id="new-code" tabindex="0" aria-label="New recovery code"></pre><div class="choices"><button class="go" id="copy-code" type="button">Copy</button><button class="go quiet" id="open-shelf" type="button">I saved it</button></div></div></main>',
     '<script type="module" src="/js/closed.js"></script>',
   ].join("");
   return document(body, { title: "learn" });

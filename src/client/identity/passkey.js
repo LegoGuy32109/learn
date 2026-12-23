@@ -5,7 +5,10 @@
 import { apiFetch } from "../api.js";
 import { isRecord } from "../../shared/json.js";
 
-/** @typedef {{ ok: true, displayName: string } | { ok: false, message: string }} Outcome */
+/**
+ * `recoveryCode` comes only after a recovery: the code that replaces the used one.
+ * @typedef {{ ok: true, displayName: string, recoveryCode?: string } | { ok: false, message: string }} Outcome
+ */
 
 /** @returns {boolean} */
 export function isPasskeySupported() {
@@ -136,7 +139,7 @@ function friendlyError(error, verb) {
   if (name === "NotAllowedError") return `Passkey ${verb} was cancelled.`;
   if (name === "AbortError") return `Passkey ${verb} timed out. Try again.`;
   if (name === "InvalidStateError") {
-    return "This passkey is already registered on this device.";
+    return "This device already has a passkey for your account. Sign in with it.";
   }
   return `Could not ${verb} the passkey. Try again.`;
 }
@@ -205,19 +208,21 @@ export async function registerWithInvite(invite) {
   if (!(credential instanceof PublicKeyCredential)) {
     return { ok: false, message: "Could not register the passkey. Try again." };
   }
-  const verified = /** @type {Posted<{ displayName: string }>} */ (
-    await post("/api/v1/passkeys/registrations", {
-      invite,
-      credential: encodeCredential(credential),
-    })
-  );
+  const verified =
+    /** @type {Posted<{ displayName: string, recoveryCode?: string }>} */ (
+      await post("/api/v1/passkeys/registrations", {
+        invite,
+        credential: encodeCredential(credential),
+      })
+    );
   if (!verified.ok) {
     return {
       ok: false,
       message: problemMessage(verified, "Could not verify the new passkey."),
     };
   }
-  return { ok: true, displayName: String(verified.body.displayName) };
+  const { displayName, recoveryCode } = verified.body;
+  return { ok: true, displayName: String(displayName), recoveryCode };
 }
 
 /**

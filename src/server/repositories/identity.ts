@@ -3,6 +3,7 @@
 // The Turso adapter is used by server.ts; the memory adapter backs browser and server tests.
 
 import type { Client } from "../db.ts";
+import { MAX_WRONG_CODES, WRONG_CODE_WINDOW_MS } from "../identity/recovery.ts";
 
 export interface Account {
   id: string;
@@ -15,6 +16,8 @@ export interface PasskeyCredential {
   publicKey: Uint8Array;
   signCount: number;
   transports: string[] | null;
+  /** What Settings calls the device. Null for a passkey from before names. */
+  name: string | null;
   createdAt: number;
   lastUsedAt: number | null;
 }
@@ -25,6 +28,13 @@ export interface Invite {
   createdAt: number;
   expiresAt: number;
   consumedAt: number | null;
+  /** The hash of the recovery code that opened it, or null for a link the account made. */
+  recoveryHash: string | null;
+}
+
+export interface RecoveryCode {
+  accountId: string;
+  createdAt: number;
 }
 
 export type ChallengePurpose = "register" | "authenticate";
@@ -38,14 +48,50 @@ export interface Challenge {
 
 export interface IdentityRepository {
   account(id: string): Promise<Account | null>;
+  /** The passkeys that work, oldest first. */
   credentials(accountId: string): Promise<PasskeyCredential[]>;
+  /** Null for a removed passkey too. */
   credential(id: string): Promise<PasskeyCredential | null>;
-  insertCredential(credential: PasskeyCredential): Promise<void>;
-  /** Record a successful assertion: the new sign count and the time. */
+  /**
+   * Store a new passkey and use up the invite that allowed it, all or nothing. An invite from a
+   * recovery code also swaps that code for `nextCodeHash`. False when the invite was used or has
+   * expired at `credential.createdAt`, or its code was replaced meanwhile.
+   */
+  register(
+    credential: PasskeyCredential,
+    invite: Invite,
+    nextCodeHash: string | null,
+  ): Promise<boolean>;
+  /** Take a passkey off the account, and stop the links that wait to be opened. `last` when it is the only one, which stays. */
+  removeCredential(
+    accountId: string,
+    id: string,
+    now: number,
+  ): Promise<"removed" | "last" | "unknown">;
+  /**
+   * Whether a session is still good. It ends with the passkey that opened it. One from before sessions
+   * named their passkey ends when the account removes any.
+   */
+  sessionStands(accountId: string, passkeyId: string | null): Promise<boolean>;
+  /** When the account's recovery code was made, or null. */
+  recoveryCode(accountId: string): Promise<number | null>;
+  /** Set the account's code. An earlier one stops at once. */
+  saveRecoveryCode(
+    accountId: string,
+    codeHash: string,
+    now: number,
+  ): Promise<void>;
+  recoveryByHash(codeHash: string): Promise<RecoveryCode | null>;
+  /** Count one try from an address before the code is looked up. Null when it has had too many wrong ones. */
+  startAttempt(address: string, now: number): Promise<string | null>;
+  /** The try was right, so it does not count. */
+  forgetAttempt(id: string): Promise<void>;
+  /** Record a successful assertion: the new sign count, the time, and a name where there is none yet. */
   recordCredentialUse(
     id: string,
     signCount: number,
     usedAt: number,
+    name: string | null,
   ): Promise<void>;
   insertInvite(
     invite: Invite,
@@ -53,8 +99,6 @@ export interface IdentityRepository {
     mintedByPrefix: string | null,
   ): Promise<void>;
   inviteByHash(tokenHash: string): Promise<Invite | null>;
-  /** Mark the invite consumed. Returns false when it was already consumed or has expired at `now`. */
-  consumeInvite(id: string, now: number): Promise<boolean>;
   insertChallenge(challenge: Challenge): Promise<void>;
   /** Remove one challenge and return it. Returns null when it is unknown, expired at `now`, or for another purpose. */
   consumeChallenge(
@@ -86,6 +130,7 @@ function rowCredential(row: Record<string, unknown>): PasskeyCredential {
         ? null
         : // Written by insertCredential below.
           (JSON.parse(String(row.transports_json)) as string[]),
+    name: row.name == null ? null : String(row.name),
     createdAt: Number(row.created_at),
     lastUsedAt: optionalNumber(row.last_used_at),
   };
@@ -98,6 +143,7 @@ function rowInvite(row: Record<string, unknown>): Invite {
     createdAt: Number(row.created_at),
     expiresAt: Number(row.expires_at),
     consumedAt: optionalNumber(row.consumed_at),
+    recoveryHash: row.recovery_hash == null ? null : String(row.recovery_hash),
   };
 }
 
@@ -118,7 +164,7 @@ export class TursoIdentityRepository implements IdentityRepository {
 
   async credentials(accountId: string): Promise<PasskeyCredential[]> {
     const result = await this.db.execute({
-      sql: "SELECT * FROM passkey_credentials WHERE account_id = ? ORDER BY created_at ASC",
+      sql: "SELECT * FROM passkey_credentials WHERE account_id = ? AND removed_at IS NULL ORDER BY created_at, id",
       args: [accountId],
     });
     return result.rows.map((row) =>
@@ -128,27 +174,151 @@ export class TursoIdentityRepository implements IdentityRepository {
 
   async credential(id: string): Promise<PasskeyCredential | null> {
     const result = await this.db.execute({
-      sql: "SELECT * FROM passkey_credentials WHERE id = ?",
+      sql: "SELECT * FROM passkey_credentials WHERE id = ? AND removed_at IS NULL",
       args: [id],
     });
     if (!result.rows.length) return null;
     return rowCredential(result.rows[0] as Record<string, unknown>);
   }
 
-  async insertCredential(credential: PasskeyCredential): Promise<void> {
-    await this.db.execute({
-      sql: "INSERT INTO passkey_credentials(id, account_id, public_key, sign_count, transports_json, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      args: [
-        credential.id,
-        credential.accountId,
-        credential.publicKey,
-        credential.signCount,
-        credential.transports == null
-          ? null
-          : JSON.stringify(credential.transports),
-        credential.createdAt,
-        credential.lastUsedAt,
+  async register(
+    credential: PasskeyCredential,
+    invite: Invite,
+    nextCodeHash: string | null,
+  ): Promise<boolean> {
+    const now = credential.createdAt;
+    const [added] = await this.db.batch(
+      [
+        {
+          sql: `INSERT INTO passkey_credentials(id, account_id, public_key, sign_count, transports_json, name, created_at, last_used_at)
+            SELECT ?, account_id, ?, ?, ?, ?, ?, ? FROM sign_in_invites
+            WHERE id = ? AND consumed_at IS NULL AND expires_at > ?
+              AND (recovery_hash IS NULL OR recovery_hash IN (SELECT code_hash FROM recovery_codes))`,
+          args: [
+            credential.id,
+            credential.publicKey,
+            credential.signCount,
+            credential.transports == null
+              ? null
+              : JSON.stringify(credential.transports),
+            credential.name,
+            now,
+            credential.lastUsedAt,
+            invite.id,
+            now,
+          ],
+        },
+        // Both steps look for the passkey, so they do nothing when it was not added.
+        {
+          sql: "UPDATE recovery_codes SET code_hash = ?, created_at = ? WHERE code_hash = ? AND EXISTS (SELECT 1 FROM passkey_credentials WHERE id = ?)",
+          args: [
+            nextCodeHash,
+            now,
+            nextCodeHash === null ? null : invite.recoveryHash,
+            credential.id,
+          ],
+        },
+        {
+          sql: "UPDATE sign_in_invites SET consumed_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM passkey_credentials WHERE id = ?)",
+          args: [now, invite.id, credential.id],
+        },
       ],
+      "immediate",
+    );
+    return added.rowsAffected === 1;
+  }
+
+  async removeCredential(
+    accountId: string,
+    id: string,
+    now: number,
+  ): Promise<"removed" | "last" | "unknown"> {
+    const [removed] = await this.db.batch(
+      [
+        {
+          sql: "UPDATE passkey_credentials SET removed_at = ? WHERE id = ? AND account_id = ? AND removed_at IS NULL AND (SELECT COUNT(*) FROM passkey_credentials WHERE account_id = ? AND removed_at IS NULL) > 1",
+          args: [now, id, accountId, accountId],
+        },
+        // The device could have made a link for itself before it was removed.
+        {
+          sql: "UPDATE sign_in_invites SET consumed_at = ? WHERE account_id = ? AND consumed_at IS NULL AND EXISTS (SELECT 1 FROM passkey_credentials WHERE id = ? AND account_id = ? AND removed_at IS NOT NULL)",
+          args: [now, accountId, id, accountId],
+        },
+      ],
+      "immediate",
+    );
+    if (removed.rowsAffected) return "removed";
+    const credential = await this.credential(id);
+    return credential?.accountId === accountId ? "last" : "unknown";
+  }
+
+  async sessionStands(
+    accountId: string,
+    passkeyId: string | null,
+  ): Promise<boolean> {
+    const result = await this.db.execute({
+      sql: `SELECT 1 FROM accounts WHERE id = ? AND CASE WHEN ? IS NULL
+        THEN NOT EXISTS (SELECT 1 FROM passkey_credentials WHERE account_id = accounts.id AND removed_at IS NOT NULL)
+        ELSE EXISTS (SELECT 1 FROM passkey_credentials WHERE account_id = accounts.id AND id = ? AND removed_at IS NULL) END`,
+      args: [accountId, passkeyId, passkeyId],
+    });
+    return result.rows.length > 0;
+  }
+
+  async recoveryCode(accountId: string): Promise<number | null> {
+    const result = await this.db.execute({
+      sql: "SELECT created_at FROM recovery_codes WHERE account_id = ?",
+      args: [accountId],
+    });
+    return result.rows.length ? Number(result.rows[0].created_at) : null;
+  }
+
+  async saveRecoveryCode(
+    accountId: string,
+    codeHash: string,
+    now: number,
+  ): Promise<void> {
+    await this.db.execute({
+      sql: "INSERT INTO recovery_codes(account_id, code_hash, created_at) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET code_hash = excluded.code_hash, created_at = excluded.created_at",
+      args: [accountId, codeHash, now],
+    });
+  }
+
+  async recoveryByHash(codeHash: string): Promise<RecoveryCode | null> {
+    const result = await this.db.execute({
+      sql: "SELECT account_id, created_at FROM recovery_codes WHERE code_hash = ?",
+      args: [codeHash],
+    });
+    if (!result.rows.length) return null;
+    return {
+      accountId: String(result.rows[0].account_id),
+      createdAt: Number(result.rows[0].created_at),
+    };
+  }
+
+  async startAttempt(address: string, now: number): Promise<string | null> {
+    const id = crypto.randomUUID();
+    const since = now - WRONG_CODE_WINDOW_MS;
+    const [, added] = await this.db.batch(
+      [
+        {
+          sql: "DELETE FROM recovery_attempts WHERE attempted_at <= ?",
+          args: [since],
+        },
+        {
+          sql: "INSERT INTO recovery_attempts(id, address, attempted_at) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM recovery_attempts WHERE address = ?) < ?",
+          args: [id, address, now, address, MAX_WRONG_CODES],
+        },
+      ],
+      "immediate",
+    );
+    return added.rowsAffected ? id : null;
+  }
+
+  async forgetAttempt(id: string): Promise<void> {
+    await this.db.execute({
+      sql: "DELETE FROM recovery_attempts WHERE id = ?",
+      args: [id],
     });
   }
 
@@ -156,10 +326,11 @@ export class TursoIdentityRepository implements IdentityRepository {
     id: string,
     signCount: number,
     usedAt: number,
+    name: string | null,
   ): Promise<void> {
     await this.db.execute({
-      sql: "UPDATE passkey_credentials SET sign_count = ?, last_used_at = ? WHERE id = ?",
-      args: [signCount, usedAt, id],
+      sql: "UPDATE passkey_credentials SET sign_count = ?, last_used_at = ?, name = COALESCE(name, ?) WHERE id = ?",
+      args: [signCount, usedAt, name, id],
     });
   }
 
@@ -169,7 +340,7 @@ export class TursoIdentityRepository implements IdentityRepository {
     mintedByPrefix: string | null,
   ): Promise<void> {
     await this.db.execute({
-      sql: "INSERT INTO sign_in_invites(id, account_id, token_hash, minted_by_token_prefix, created_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT INTO sign_in_invites(id, account_id, token_hash, minted_by_token_prefix, created_at, expires_at, consumed_at, recovery_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       args: [
         invite.id,
         invite.accountId,
@@ -178,6 +349,7 @@ export class TursoIdentityRepository implements IdentityRepository {
         invite.createdAt,
         invite.expiresAt,
         invite.consumedAt,
+        invite.recoveryHash,
       ],
     });
   }
@@ -189,14 +361,6 @@ export class TursoIdentityRepository implements IdentityRepository {
     });
     if (!result.rows.length) return null;
     return rowInvite(result.rows[0] as Record<string, unknown>);
-  }
-
-  async consumeInvite(id: string, now: number): Promise<boolean> {
-    const result = await this.db.execute({
-      sql: "UPDATE sign_in_invites SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ?",
-      args: [now, id, now],
-    });
-    return result.rowsAffected === 1;
   }
 
   async insertChallenge(challenge: Challenge): Promise<void> {
@@ -248,6 +412,10 @@ export class MemoryIdentityRepository implements IdentityRepository {
   private invites = new Map<string, Invite>();
   private inviteHashes = new Map<string, string>();
   private challenges = new Map<string, Challenge>();
+  /** Passkeys the learner removed, with their account. */
+  private removed = new Map<string, string>();
+  private codes = new Map<string, { hash: string; createdAt: number }>();
+  private attempts = new Map<string, { address: string; at: number }>();
 
   constructor(accounts: Account[] = []) {
     for (const account of accounts) this.accounts.set(account.id, account);
@@ -269,11 +437,99 @@ export class MemoryIdentityRepository implements IdentityRepository {
     return Promise.resolve(this.credentialRows.get(id) ?? null);
   }
 
-  insertCredential(credential: PasskeyCredential): Promise<void> {
-    if (this.credentialRows.has(credential.id)) {
+  register(
+    credential: PasskeyCredential,
+    { id, recoveryHash }: Invite,
+    nextCodeHash: string | null,
+  ): Promise<boolean> {
+    const invite = this.invites.get(id);
+    const now = credential.createdAt;
+    const code = [...this.codes.values()].find(
+      ({ hash }) => hash === recoveryHash,
+    );
+    if (
+      !invite ||
+      invite.consumedAt != null ||
+      invite.expiresAt <= now ||
+      (recoveryHash && !code)
+    ) {
+      return Promise.resolve(false);
+    }
+    if (
+      this.credentialRows.has(credential.id) ||
+      this.removed.has(credential.id)
+    ) {
       return Promise.reject(new Error("credential already exists"));
     }
     this.credentialRows.set(credential.id, { ...credential });
+    this.invites.set(id, { ...invite, consumedAt: now });
+    if (code && nextCodeHash) {
+      code.hash = nextCodeHash;
+      code.createdAt = now;
+    }
+    return Promise.resolve(true);
+  }
+
+  async removeCredential(
+    accountId: string,
+    id: string,
+    now: number,
+  ): Promise<"removed" | "last" | "unknown"> {
+    const mine = await this.credentials(accountId);
+    if (!mine.some((credential) => credential.id === id)) return "unknown";
+    if (mine.length === 1) return "last";
+    this.credentialRows.delete(id);
+    this.removed.set(id, accountId);
+    for (const invite of this.invites.values()) {
+      if (invite.accountId === accountId) invite.consumedAt ??= now;
+    }
+    return "removed";
+  }
+
+  sessionStands(accountId: string, passkeyId: string | null): Promise<boolean> {
+    if (!this.accounts.has(accountId)) return Promise.resolve(false);
+    return Promise.resolve(
+      passkeyId === null
+        ? ![...this.removed.values()].includes(accountId)
+        : this.credentialRows.get(passkeyId)?.accountId === accountId,
+    );
+  }
+
+  recoveryCode(accountId: string): Promise<number | null> {
+    return Promise.resolve(this.codes.get(accountId)?.createdAt ?? null);
+  }
+
+  saveRecoveryCode(
+    accountId: string,
+    hash: string,
+    createdAt: number,
+  ): Promise<void> {
+    this.codes.set(accountId, { hash, createdAt });
+    return Promise.resolve();
+  }
+
+  recoveryByHash(codeHash: string): Promise<RecoveryCode | null> {
+    for (const [accountId, { hash, createdAt }] of this.codes) {
+      if (hash === codeHash) return Promise.resolve({ accountId, createdAt });
+    }
+    return Promise.resolve(null);
+  }
+
+  startAttempt(address: string, now: number): Promise<string | null> {
+    for (const [id, { at }] of this.attempts) {
+      if (at <= now - WRONG_CODE_WINDOW_MS) this.attempts.delete(id);
+    }
+    const mine = [...this.attempts.values()].filter(
+      (attempt) => attempt.address === address,
+    );
+    if (mine.length >= MAX_WRONG_CODES) return Promise.resolve(null);
+    const id = crypto.randomUUID();
+    this.attempts.set(id, { address, at: now });
+    return Promise.resolve(id);
+  }
+
+  forgetAttempt(id: string): Promise<void> {
+    this.attempts.delete(id);
     return Promise.resolve();
   }
 
@@ -281,6 +537,7 @@ export class MemoryIdentityRepository implements IdentityRepository {
     id: string,
     signCount: number,
     usedAt: number,
+    name: string | null,
   ): Promise<void> {
     const credential = this.credentialRows.get(id);
     if (credential) {
@@ -288,6 +545,7 @@ export class MemoryIdentityRepository implements IdentityRepository {
         ...credential,
         signCount,
         lastUsedAt: usedAt,
+        name: credential.name ?? name,
       });
     }
     return Promise.resolve();
@@ -302,15 +560,6 @@ export class MemoryIdentityRepository implements IdentityRepository {
   inviteByHash(tokenHash: string): Promise<Invite | null> {
     const id = this.inviteHashes.get(tokenHash);
     return Promise.resolve(id ? (this.invites.get(id) ?? null) : null);
-  }
-
-  consumeInvite(id: string, now: number): Promise<boolean> {
-    const invite = this.invites.get(id);
-    if (!invite || invite.consumedAt != null || invite.expiresAt <= now) {
-      return Promise.resolve(false);
-    }
-    this.invites.set(id, { ...invite, consumedAt: now });
-    return Promise.resolve(true);
   }
 
   insertChallenge(challenge: Challenge): Promise<void> {

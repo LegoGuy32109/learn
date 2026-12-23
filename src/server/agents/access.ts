@@ -165,7 +165,7 @@ export async function learner(
 }
 
 /** The address the call came from. Vercel sets this header itself, whatever the caller sent. */
-function callerAddress(request: Request): string | null {
+export function callerAddress(request: Request): string | null {
   const forwarded = request.headers.get("x-forwarded-for");
   return forwarded?.split(",")[0].trim().slice(0, 64) || null;
 }

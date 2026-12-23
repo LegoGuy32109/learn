@@ -399,6 +399,8 @@ const commentIdParameter = {
   example: exampleComment.id,
 };
 
+const examplePasskeyId = "q3J5dGhpcy1pcy1hbi1leGFtcGxl";
+
 const lessonBody = {
   required: true,
   description:
@@ -1587,10 +1589,10 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         post: {
           tags: ["sign-in"],
           operationId: "mintSignInInvite",
-          summary: "Mint a one-time sign-in link for the token's account",
+          summary: "Make a one-time link that adds a device to the account",
           description:
-            "Needs the account:owner scope. The link expires after ten minutes and is consumed by the registration that succeeds with it. Only a hash of the invite is stored.",
-          security: [{ bearer: ["account:owner"] }],
+            "From the signed-in browser, or with a token that has the account:owner scope. The link expires after ten minutes and is consumed by the registration that succeeds with it. Only a hash of the invite is stored.",
+          security: [{ session: [] }, { bearer: ["account:owner"] }],
           responses: {
             201: {
               description: "The invite.",
@@ -1676,6 +1678,130 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               },
             },
             501: problems[501],
+          },
+        },
+      },
+      "/api/v1/passkeys": {
+        get: {
+          tags: ["sign-in"],
+          operationId: "listDevices",
+          summary: "The devices that can sign in, and the recovery code's age",
+          security: [{ session: [] }],
+          responses: {
+            200: jsonResponse(
+              "The ways into the account.",
+              "#/components/schemas/Devices",
+              "devices",
+            ),
+            ...learnerOnly("see devices"),
+          },
+        },
+      },
+      "/api/v1/passkeys/{passkeyId}": {
+        parameters: [
+          {
+            name: "passkeyId",
+            in: "path",
+            required: true,
+            description: "A device's ID from GET /api/v1/passkeys.",
+            schema: { type: "string" },
+            example: examplePasskeyId,
+          },
+        ],
+        delete: {
+          tags: ["sign-in"],
+          operationId: "removeDevice",
+          summary: "Remove a device, which signs it out at once",
+          description:
+            "Links that wait to be opened stop too. The last device stays.",
+          security: [{ session: [] }],
+          responses: {
+            204: { description: "It cannot sign in anymore." },
+            ...learnerOnly("remove devices"),
+            404: problemResponse(
+              "The account has no such device.",
+              problem(404, "Not found", "This account has no such device."),
+            ),
+            409: problemResponse(
+              "It is the only device. `code` is `passkey.last`.",
+              {
+                ...problem(
+                  409,
+                  "Last device",
+                  "This is the only device that can sign in. Add another one first.",
+                ),
+                code: "passkey.last",
+              },
+            ),
+          },
+        },
+      },
+      "/api/v1/recovery-code": {
+        post: {
+          tags: ["sign-in"],
+          operationId: "makeRecoveryCode",
+          summary: "Make the account's recovery code, which replaces the last",
+          description:
+            "The answer is the only place the code appears. The server keeps its hash.",
+          security: [{ session: [] }],
+          responses: {
+            201: jsonResponse(
+              "The code.",
+              "#/components/schemas/RecoveryCode",
+              "recoveryCode",
+            ),
+            ...learnerOnly("make a recovery code"),
+          },
+        },
+      },
+      "/api/v1/recoveries": {
+        post: {
+          tags: ["sign-in"],
+          operationId: "recover",
+          summary: "Trade a recovery code for an invite",
+          description:
+            "The invite registers a new passkey like one from a link. That registration uses up the code and answers with the next one.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["code"],
+                  properties: { code: { type: "string" } },
+                },
+              },
+            },
+          },
+          responses: {
+            201: jsonResponse(
+              "The invite, for ten minutes.",
+              "#/components/schemas/Recovery",
+            ),
+            400: problems[400],
+            403: problemResponse(
+              "The code does not work (`code` is `recovery.wrong`), or the call came from another site.",
+              {
+                ...problem(
+                  403,
+                  "Wrong recovery code",
+                  "This recovery code does not work. Check each character. A code works once, and only the newest one.",
+                ),
+                code: "recovery.wrong",
+              },
+            ),
+            413: problems[413],
+            429: problemResponse(
+              "Too many wrong codes from this address in an hour.",
+              {
+                ...problem(
+                  429,
+                  "Too many wrong codes",
+                  "Too many wrong codes. Try again in 60 minutes.",
+                ),
+                code: "recovery.limit",
+              },
+            ),
           },
         },
       },
@@ -1928,6 +2054,25 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             comments: [{ ...exampleComment, changedAt: 1758412801000 }],
             cursor: null,
           },
+        },
+        devices: {
+          summary: "One device and no recovery code",
+          value: {
+            devices: [
+              {
+                id: examplePasskeyId,
+                name: "Safari on iPhone",
+                createdAt: 1758412800000,
+                lastUsedAt: null,
+                current: true,
+              },
+            ],
+            recoveryCodeMadeAt: null,
+          },
+        },
+        recoveryCode: {
+          summary: "The form of a code",
+          value: { code: "XXXX-XXXX-XXXX-XXXX-XXXX", madeAt: 1758412800000 },
         },
         undoResult: {
           summary: "One lesson went back",
@@ -2662,6 +2807,57 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             },
           },
         },
+        Devices: {
+          type: "object",
+          required: ["devices", "recoveryCodeMadeAt"],
+          additionalProperties: false,
+          properties: {
+            devices: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["id", "name", "createdAt", "lastUsedAt", "current"],
+                additionalProperties: false,
+                properties: {
+                  id: { type: "string" },
+                  name: {
+                    type: ["string", "null"],
+                    description:
+                      "From the browser that registered it. Null when nobody noted it.",
+                  },
+                  createdAt: { type: "integer" },
+                  lastUsedAt: { type: ["integer", "null"] },
+                  current: {
+                    type: "boolean",
+                    description: "Its passkey opened this session.",
+                  },
+                },
+              },
+            },
+            recoveryCodeMadeAt: {
+              type: ["integer", "null"],
+              description: "Null while the account has no recovery code.",
+            },
+          },
+        },
+        RecoveryCode: {
+          type: "object",
+          required: ["code", "madeAt"],
+          additionalProperties: false,
+          properties: {
+            code: { type: "string" },
+            madeAt: { type: "integer" },
+          },
+        },
+        Recovery: {
+          type: "object",
+          required: ["invite", "expiresAt"],
+          additionalProperties: false,
+          properties: {
+            invite: { type: "string" },
+            expiresAt: { type: "integer" },
+          },
+        },
         CeremonyOptions: {
           type: "object",
           required: ["options"],
@@ -2681,6 +2877,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             displayName: {
               type: ["string", "null"],
               description: "The account's display name, or null for a guest.",
+            },
+            recoveryCode: {
+              type: "string",
+              description:
+                "Only after a registration with a recovery code: the next code. It is not shown again.",
             },
           },
         },

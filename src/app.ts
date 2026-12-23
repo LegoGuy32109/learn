@@ -212,16 +212,19 @@ export async function fixtureDependencies(): Promise<Dependencies> {
       new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url),
     ).text(),
   ) as Lesson;
+  const identity = new MemoryIdentityRepository([FIXTURE_ACCOUNT]);
   return {
     lessons: new FixtureLessonRepository(fixture),
     progress: new MemoryProgressRepository(),
     auth: new RejectingAuthenticator(),
     agents: new MemoryAgentRepository([FIXTURE_ACCOUNT]),
     comments: new MemoryCommentRepository(),
-    sessions: new HmacSessionCookies(randomSessionKey()),
-    passkeys: new PasskeyService(
-      new MemoryIdentityRepository([FIXTURE_ACCOUNT]),
+    sessions: new HmacSessionCookies(
+      randomSessionKey(),
+      Date.now,
+      (account, passkey) => identity.sessionStands(account, passkey),
     ),
+    passkeys: new PasskeyService(identity),
     relyingParty: null,
   };
 }

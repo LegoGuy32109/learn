@@ -18,14 +18,19 @@ export function tursoDependencies(
   db: Client,
   clock: () => number = Date.now,
 ): Dependencies {
+  const identity = new TursoIdentityRepository(db);
   return {
     lessons: new TursoLessonRepository(db),
     progress: new TursoProgressRepository(db),
     auth: new TokenAuthenticator(db, clock),
     agents: new TursoAgentRepository(db, clock),
     comments: new TursoCommentRepository(db, clock),
-    sessions: new HmacSessionCookies(randomSessionKey(), clock),
-    passkeys: new PasskeyService(new TursoIdentityRepository(db), clock),
+    sessions: new HmacSessionCookies(
+      randomSessionKey(),
+      clock,
+      (account, passkey) => identity.sessionStands(account, passkey),
+    ),
+    passkeys: new PasskeyService(identity, clock),
     relyingParty: null,
   };
 }

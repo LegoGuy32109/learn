@@ -22,6 +22,7 @@ if (!sessionKey) {
   );
   sessionKey = randomSessionKey();
 }
+const identity = new TursoIdentityRepository(db);
 const app = createApp({
   lessons: new TursoLessonRepository(db),
   progress: new TursoProgressRepository(db),
@@ -30,8 +31,10 @@ const app = createApp({
   comments: new TursoCommentRepository(db),
   // The switch for abuse: with `off` every label stops at once.
   agentApi: process.env.LEARN_AGENT_API === "off" ? "off" : "on",
-  sessions: new HmacSessionCookies(sessionKey),
-  passkeys: new PasskeyService(new TursoIdentityRepository(db)),
+  sessions: new HmacSessionCookies(sessionKey, Date.now, (account, passkey) =>
+    identity.sessionStands(account, passkey),
+  ),
+  passkeys: new PasskeyService(identity),
   relyingParty: configuredRelyingParty({
     rpId: process.env.WEBAUTHN_RP_ID,
     origins: process.env.WEBAUTHN_ORIGINS,

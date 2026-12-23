@@ -1,9 +1,10 @@
 // @ts-check
 /** @typedef {import("./app.js").Nav} Nav */
-// Settings surface: who is signed in, the labels their agents use, and the device's theme. An accent from tokens.css, and a mode
+// Settings surface: who is signed in, their devices, the labels their agents use, and the device's theme. An accent from tokens.css, and a mode
 // that follows the device or overrides it. A choice applies at once and is kept on this device only.
 import { accountPanel, handleAccount } from "./account.js";
 import { AGENTS_SECTION, forgetAgents, mountAgents } from "./agents.js";
+import { DEVICES_SECTION, forgetDevices, mountDevices } from "./devices.js";
 import { backButton, bind } from "../../src/client/ui/controls.js";
 import { applyTheme, readTheme, saveTheme } from "../../src/client/ui/theme.js";
 import { ACCENTS, MODES, THEME_COLORS } from "../../src/shared/theme.js";
@@ -85,9 +86,14 @@ export function renderSettings(root, nav) {
   root.innerHTML = `<section class="page overview settings"><div class="topbar">${backButton(
     "shelf",
     "Back to shelf",
-  )}<h1>Settings</h1></div>${appearance}${nav.account.signedIn ? AGENTS_SECTION : ""}${account}</section>`;
-  if (nav.account.signedIn) mountAgents(root, () => nav.reloadShelf());
-  else forgetAgents();
+  )}<h1>Settings</h1></div>${appearance}${nav.account.signedIn ? AGENTS_SECTION + DEVICES_SECTION : ""}${account}</section>`;
+  if (nav.account.signedIn) {
+    mountAgents(root, () => nav.reloadShelf());
+    mountDevices(root);
+  } else {
+    forgetAgents();
+    forgetDevices();
+  }
   bind(
     root,
     async (action) => {
