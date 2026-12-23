@@ -243,10 +243,10 @@ test("tags narrow the shelf, are changed on many lessons or one, and an agent's 
 
     // Another writer, as an agent is, files everything under one tag.
     const status = await page.evaluate(async () => {
-      const shelf = await (await fetch("/api/v1/shelf")).json();
-      const lessonIds = shelf.lessons.map(
-        (lesson: { lessonId: string }) => lesson.lessonId,
-      );
+      const shelf = (await (await fetch("/api/v1/shelf")).json()) as {
+        lessons: Array<{ lessonId: string }>;
+      };
+      const lessonIds = shelf.lessons.map((lesson) => lesson.lessonId);
       const response = await fetch("/api/v1/shelf/tags", {
         method: "PUT",
         headers: { "content-type": "application/json" },
