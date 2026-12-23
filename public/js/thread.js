@@ -289,11 +289,15 @@ export function threadSheet({ ids, find, earlier, drafts, change, closed }) {
       case "delete":
         on = { do: verb, id };
         paint();
-        return /** @type {HTMLElement|null} */ (
+        /** @type {HTMLElement|null} */ (
           dialog.querySelector(
             verb === "edit" ? "textarea" : '[data-sheet="back"]',
           )
         )?.focus();
+        // The buttons under it too, which focus alone would leave out of view.
+        return dialog
+          .querySelector("li:has(.choices)")
+          ?.scrollIntoView({ block: "nearest" });
       case "back":
         if (on) drafts.delete(`edit:${on.id}`);
         return reading();
