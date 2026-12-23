@@ -1,7 +1,7 @@
 # Music notation, sound and slides in Cards
 
 Status: being designed, 2026-12-23. Nothing here is built. "Agreed" lists what is
-decided. "Proposed" is a recommendation that is still open. When a part is built,
+decided, except for lines marked *Proposal*: the owner of the site was not asked about those. "Proposed" is a recommendation that is still open. When a part is built,
 its contract moves to `docs/api-v1.md` and the guide, where agents read it.
 
 ## Purpose
@@ -56,6 +56,32 @@ The reason is learning. It is easier to follow how a drawing changes when each s
 still. It is also less for an AI to get wrong. A peek at the next slide and a picture that
 follows the finger were considered and left out for the same reason.
 
+### Several can stand on one Card, between its paragraphs
+
+The author puts a Score or Slides where the text needs them.
+
+- At most three on one Card. With 200 words and three sets of Slides, a Card is about two and
+  a half phone screens by calculation. The guide says that one is usually enough. *Proposal.*
+- Only one sound plays at a time. Pressing play on another stops the first, and so does
+  leaving the Card. *Proposal.*
+- Each set of Slides has its own dots and arrows. A swipe moves only the set under the
+  finger. *Proposal.*
+- The sentences on Slides count toward the 80 to 200 words of a Card. *Proposal.*
+
+They are stored beside the text and not in it:
+
+```json
+{
+  "heading": "...",
+  "body": ["First paragraph.", "Second paragraph."],
+  "media": [{ "after": 1, "score": { "abc": "...", "say": "E flat major, one octave." } }]
+}
+```
+
+`after` is the number of paragraphs above it, so `0` is the top of the Card. `body` stays a list
+of text. An installed copy of the application from before this then shows the text and leaves
+the media out. A list that mixes both would break that copy. *Proposal.*
+
 ### Sound plays with the iPhone on silent
 
 After the learner taps, the sound plays even when the phone's ringer is off. The application
@@ -63,6 +89,9 @@ computes the notes as samples in memory and plays them through an audio element.
 stored or downloaded.
 
 ## Proposed
+
+These are for the owner of the site to change. The choice of ABC and the tests were shown in the
+feasibility report.
 
 ### A Score is ABC text, and one text gives the staff and the sound
 
@@ -108,8 +137,8 @@ because code from a lesson would run on the learner's page.
 - Colors are names, as in Card markup. The application picks the shade for light and dark.
   `black` and `white` stay the same in both, for things such as piano keys.
 - A slide changes named parts: show, hide, move, turn, scale, fill or stroke. `move` says where
-  a part stands on that slide. A slide is
-  computed from the drawing and the changes up to it, so any slide opens directly.
+  a part stands on that slide. Each slide is computed from the drawing and the changes up to
+  it, so any slide opens directly.
 - Each slide has a sentence. It is real text: a screen reader reads it, and the learner can
   highlight it for a comment.
 - A swipe counts only on the picture, when it is mostly sideways and starts away from the
@@ -126,6 +155,25 @@ because code from a lesson would run on the learner's page.
   that in a framed page. The audio element needs no such request.
 - Music from another application probably stops when this plays.
 
+- There is one tone, the plain one from the sample. A lesson cannot choose instruments,
+  volume or effects.
+- A Score lasts at most 30 seconds, at 40 to 200 quarter notes a minute, with at most eight
+  notes at once, between A0 and C8.
+
+### A Score has a sentence, and comments go there
+
+`say` stands under the staff, as under a slide. A comment quotes text, so the learner
+highlights this sentence to comment on a Score. The agent gets the notes with it. In a
+sound-first Question the sentence stays hidden with the staff until the answer.
+
+### What the checker does
+
+- It refuses what cannot be shown or played as written: a tag, attribute or color outside the
+  lists, a part that does not exist, a bar with the wrong number of beats, an unknown letter,
+  and anything over a limit. Each error names the place and what to write.
+- It never judges the music. It lists the notes and chords it read, and the guide tells the
+  author to compare them with what was meant.
+
 ### A Content-Security-Policy comes along
 
 The application sends none today. It is a second guard behind the allow lists, and it has to
@@ -139,13 +187,8 @@ brings its Concept back (`docs/learning-with-your-ai.md`).
 
 ## Still open
 
-1. How many Scores and Slides one Card can have, and where they stand.
-2. Whether ABC and its download are the right choice for a Score.
-3. Whether Questions and options can hold a Score or Slides besides the sound.
-4. Which sounds a Score can use, and the limits on tempo, length and volume.
-5. What the checker refuses, and what it only warns about.
-6. How a learner comments on a Score, since a comment quotes text.
-7. The build order.
+1. Whether Questions and options can show a Score or Slides, besides the sound-first Question.
+2. The build order.
 
 ## Research
 
