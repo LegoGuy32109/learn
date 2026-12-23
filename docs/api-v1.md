@@ -387,7 +387,7 @@ and manages no labels. A request with a browser session or a bearer token is ans
 that session or token, and the label is not looked at.
 
 - **The agent's name.** A call that changes something needs `x-learn-agent`, 1 to 60
-  printable characters. A read needs only the label.
+  characters. A read needs only the label.
 - **The change log.** Each lesson a labeled call changes gets one row in `agent_changes`:
   the label, the name, the time, the action, the lesson, what it was before, and the
   caller's address and `user-agent`. A document that is already stored changes nothing and
