@@ -1,4 +1,4 @@
-# Music notation, sound, figures and video clips in Cards
+# Music notation, sound and slides in Cards
 
 Status: being designed, 2026-12-23. Nothing here is built. "Agreed" lists what is
 decided. "Proposed" is a recommendation that is still open. When a part is built,
@@ -6,16 +6,14 @@ its contract moves to `docs/api-v1.md` and the guide, where agents read it.
 
 ## Purpose
 
-A Card holds text today. Some ideas need more: a chord on a staff and the sound of
-it, two waves that line up, or the few seconds of a video that show a hand position.
-This design adds three kinds of media to a Card. All of them are data that any AI can
-write and the server can check. The browser draws and plays them.
+A Card holds text today. Some ideas need more: a chord on a staff and the sound of it, or
+two waves that line up. This design adds two kinds of media to a Card. Both are data that
+any AI can write and the server can check. The browser draws and plays them, offline too.
 
 | Name | What it is | What the lesson stores |
 | --- | --- | --- |
 | **Score** | Music notation that can be read and heard | A few lines of ABC text |
-| **Figure** | A small drawing that changes in steps | A restricted SVG drawing and a list of steps |
-| **Clip** | The part of a video that matters | A provider, a video ID, a start and an end |
+| **Slides** | A small drawing that changes from one still picture to the next | A restricted SVG drawing and what changes on each slide |
 
 ## Agreed
 
@@ -23,9 +21,9 @@ write and the server can check. The browser draws and plays them.
 
 The learner sees the notation and can play it.
 
-- No audio file is stored. The browser makes the sound with Web Audio.
+- No audio file is stored. The browser makes the sound from the notes.
 - The application limits what sound a lesson can make.
-- The rules for sound and video are in the API documentation, for agents to read.
+- The rules for sound are in the API documentation, for agents to read.
 
 ### Sound comes first in some Questions, and only after a press
 
@@ -36,6 +34,25 @@ answers.
   an audio button first.
 - Before the answer, the page holds no notation and no text that names the notes. This
   includes the text for screen readers, which says only that there is a sound to play.
+
+### A Card can show Scores and Slides, and no video
+
+This changes the rule "no scripts, links or images" from `docs/agent-api.md`. Scripts, links
+and outside images stay out.
+
+Video clips were considered and ruled out. They need a connection, their owner can remove
+them, and the provider decides how the player looks.
+
+### The learner moves through Slides by arrow or by swipe
+
+- An arrow button stands at the bottom left and one at the bottom right, with a count such as
+  "2 of 5" between them.
+- A swipe on the picture moves too. After the last slide comes the first, in both directions.
+- Nothing moves by itself.
+
+### Sound plays with the iPhone on silent
+
+After the learner taps, the sound plays even when the phone's ringer is off.
 
 ## Proposed
 
@@ -63,15 +80,16 @@ because code from a lesson would run on the learner's page.
   notation of the wrong chord, and only the author knows what was meant.
 - The parser's warnings contain HTML. They are shown as text.
 
-### A Figure is a drawing and up to ten steps
+### Slides are one drawing and up to ten sets of changes
 
 ```json
 {
   "box": [320, 180],
-  "alt": "A dot moves to the right.",
+  "alt": "A dot stands left, then right.",
   "svg": "<circle id=\"dot\" cx=\"40\" cy=\"90\" r=\"8\" fill=\"blue\"/>",
-  "steps": [
-    { "say": "The dot moves right.", "ms": 900, "do": [{ "id": "dot", "move": [200, 0] }] }
+  "slides": [
+    { "say": "The dot starts on the left." },
+    { "say": "Now it is on the right.", "do": [{ "id": "dot", "move": [200, 0] }] }
   ]
 }
 ```
@@ -81,43 +99,49 @@ because code from a lesson would run on the learner's page.
   allow list. There is no `style`, `class`, `href`, `url()`, script or outside file.
 - Colors are names, as in Card markup. The application picks the shade for light and dark.
   `black` and `white` stay the same in both, for things such as piano keys.
-- A step makes changes to named parts: show, hide, draw, move, turn, scale, fill or
-  stroke. The state after any step is computed from the start, so a step can be opened
-  directly.
-- Each step has a sentence. It is the caption and the text for screen readers.
-- With reduced motion the steps change without movement.
+- A slide changes named parts: show, hide, move, turn, scale, fill or stroke. A slide is
+  computed from the drawing and the changes up to it, so any slide opens directly.
+- Each slide has a sentence. It is real text: a screen reader reads it, and the learner can
+  highlight it for a comment.
+- A swipe counts only on the picture, when it is mostly sideways and starts away from the
+  edge of the screen. The page then still scrolls, the phone's own back gesture still works,
+  and text can still be selected.
+- The arrow keys work while the Slides have the focus.
+- The arrows stay inside the frame of the Slides, because **Back** and **Continue** of the
+  Card stand below it.
 
-### A Clip is an ID and two times
+### The sound is computed on the device and given to an audio player
 
-- The Card shows a button that names the length and the provider. Nothing loads from the
-  provider before the press.
-- The application pauses at the end time itself. In YouTube's player an end time is lost
-  after a jump through its API.
-- The player shows as the provider made it. YouTube forbids covering or changing it, and
-  requires at least 200 by 200 pixels.
-- A Clip needs a connection, and its owner can remove it. So the Card's text has to teach
-  the idea without it.
+- On silent, an iPhone mutes Web Audio but not an audio element. A page can ask for its sound
+  to count as playback with `navigator.audioSession.type = "playback"`. Another project of this
+  site's owner, OpenDwarf, uses both.
+- The application computes the notes as samples in memory when the learner presses, and plays
+  them through an audio element. Nothing is stored or downloaded. The five seconds of a scale
+  take 32 ms on a server.
+- Music from another application probably stops when this plays.
+- To be confirmed on a phone.
 
-### A Content-Security-Policy comes first
+### A Content-Security-Policy comes along
 
-The application sends none today. It has to name the video sites a page may show, and it
-is a second guard behind the allow lists.
+The application sends none today. It is a second guard behind the allow lists, and it has to
+permit sound from memory (`media-src blob:`).
+
+### Corrections
+
+An AI corrects a Score or Slides as it corrects a Card: it sends the whole lesson again. In a
+Question, the Score is part of its wording, so changing the notes of an answered Question
+brings its Concept back (`docs/learning-with-your-ai.md`).
 
 ## Still open
 
-1. Which kinds of media a Card may hold. This changes the rule "no scripts, links or
-   images" from the agent API design. Scripts stay out.
-2. Whether ABC and its download are the right choice for a Score.
-3. How many media one Card can have, and where they stand in the text.
-4. Whether Questions and options can hold media.
+1. Whether the drawing just changes on the next slide or its parts glide into place.
+2. How many Scores and Slides one Card can have, and where they stand.
+3. Whether ABC and its download are the right choice for a Score.
+4. Whether Questions and options can hold a Score or Slides besides the sound.
 5. Which sounds a Score can use, and the limits on tempo, length and volume.
-6. Whether playing overrides the silent switch on an iPhone.
-7. Whether a Figure plays through by itself after a press or waits at each step.
-8. What a Card shows when a Clip is offline or gone, and which providers count.
-9. What the checker refuses, and what it only warns about.
-10. How a learner comments on a Score, a Figure or a Clip, since a comment quotes text
-    today, and how a correction changes one.
-11. The build order.
+6. What the checker refuses, and what it only warns about.
+7. How a learner comments on a Score, since a comment quotes text.
+8. The build order.
 
 ## Research
 
@@ -146,27 +170,19 @@ fresh AI for each format wrote all of them without checking its work.
 
 ### Sound
 
-- On an iPhone the silent switch mutes Web Audio. `navigator.audioSession.type = "playback"`
-  in newer Safari avoids that and pauses other music. This is from documentation and has not
-  been tried on a phone.
+- Seen on an iPhone: a sample page on claude.ai set `navigator.audioSession.type` and stayed
+  silent until the ringer was on. That page runs in a frame, and Safari limits the setting for
+  framed pages. The application is not framed.
+- The computed scale has the eight right pitches, checked by measuring the samples.
 
-### Figures
+### Slides
 
-- A fresh AI wrote five Figures from a one-page description. All five passed the checker on
+- A fresh AI wrote five sets from a one-page description. All five passed the checker on
   the first try, at 2.6 to 4.2 KB each, and showed what was asked.
-- One Figure of two waves is 1.2 KB. The same steps are 78 KB as an MP4 video and 199 KB as
-  a GIF.
+- One drawing of two waves is 1.2 KB. The same as an animation is 78 KB as an MP4
+  video and 199 KB as a GIF.
 - HyperFrames, HeyGen's open source tool, describes a video as a web page with a scripted
   timeline and records it on a server. The timeline is a good idea. The script is why the
   format cannot be used here.
 - Lottie files come from animation software. Its player is 46 KB compressed.
-- A valid Figure can still be wrong. An early one lined up two waves at the wrong place.
-
-### Clips
-
-- YouTube takes `start` and `end` in the embed address. A page has to send its address in the
-  `Referer` header, or the player shows error 153.
-- YouTube forbids offline copies. Videos with an age limit do not play on most other sites.
-- Vimeo documents links to a part of a video. Its options for embedding were not read.
-- Not seen working: YouTube refused to play in the cloud browser used for the test, so the
-  stop at the end time is from its documentation.
+- Valid Slides can still be wrong. An early one lined up two waves at the wrong place.
