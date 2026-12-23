@@ -1,214 +1,243 @@
-# Music notation, sound and slides in Cards
+# Sound and Slides in lessons
 
-Status: being designed, 2026-12-23. Nothing here is built. "Agreed" lists what is
-decided, except for lines marked *Proposal*: the owner of the site was not asked about those. "Proposed" is a recommendation that is still open. When a part is built,
-its contract moves to `docs/api-v1.md` and the guide, where agents read it.
+Status: being designed, 2026-12-23. Nothing here is built. Lines marked *Proposal* are details
+the owner of the site has not decided. Everything else is decided or follows from a decision.
+When a part is built, its contract moves to `docs/api-v1.md` and the guide, where agents read it.
 
 ## Purpose
 
-A Card holds text today. Some ideas need more: a chord on a staff and the sound of it, or
-two waves that line up. This design adds two kinds of media to a Card. Both are data that
-any AI can write and the server can check. The browser draws and plays them, offline too.
+A lesson holds text today. Some ideas need more: the sound of a chord, a staff with its notes,
+or a picture that changes in stages. This design adds two components.
 
-| Name | What it is | What the lesson stores |
+| Component | What the learner gets | What the lesson stores |
 | --- | --- | --- |
-| **Score** | Music notation that can be read and heard | A few lines of ABC text |
-| **Slides** | A small drawing that changes from one still picture to the next | A restricted SVG drawing and what changes on each slide |
+| **Sound** | A button that plays notes | The notes, as a few lines of ABC text |
+| **Slides** | One still picture, or several to go through | A drawing or a staff for each slide, as text |
 
-## Agreed
+- **They are independent.** A Sound needs no picture beside it, and Slides need no sound.
+- **Each can go anywhere in a lesson:** between the paragraphs of a Card, in a Question, in its
+  options and in its feedback.
+- **Both are data.** Any AI can write them and the server can check them. The browser draws and
+  plays them, offline too. A lesson never holds code, sound files or image files.
 
-### A Score is read and heard
+This changes the rule "no scripts, links or images" from `docs/agent-api.md`. Scripts, links and
+outside images stay out. Video clips were considered and ruled out: they need a connection, and
+their owner can remove them.
 
-The learner sees the notation and can play it.
+## Sound
 
-- No audio file is stored. The browser makes the sound from the notes.
-- The application limits what sound a lesson can make.
-- The rules for sound are in the API documentation, for agents to read.
+```json
+{ "sound": { "abc": "M:4/4\nL:1/4\nK:Eb\nE F G A | B c d e |]", "say": "E flat major, one octave." } }
+```
 
-### Sound comes first in some Questions, and only after a press
+- **Nothing plays by itself**, on a page load, on a new Card or after an answer. The learner
+  presses the button first.
+- **It plays with an iPhone on silent.** The application computes the notes as samples in memory
+  and plays them through an audio element. Nothing is stored or downloaded.
+- **The application limits what can sound.** There is one plain tone, and a lesson cannot choose
+  instruments, volume or effects. A Sound lasts at most 30 seconds, at 40 to 200 quarter notes a
+  minute, with at most eight notes at once, between A0 and C8. *Proposal.*
+- **One at a time.** Playing another Sound stops the first, and so does leaving the screen.
+  *Proposal.*
+- **It can show its own staff.** `"staff": "shown"` puts the staff above the button, and the notes
+  light up as they play. `"staff": "after"`, in a Question, shows it once the learner has
+  answered. Without `staff` there is only the button. One text then gives the staff and the
+  sound, so they cannot disagree. *Proposal.*
+- `say` is an optional sentence under the button.
 
-A Question can play a sound while its notation stays hidden until the learner
-answers.
+### Sound comes first in some Questions
 
-- Nothing ever plays by itself, on a page load or on a new Card. The learner presses
-  an audio button first.
-- Before the answer, the page holds no notation and no text that names the notes. This
-  includes the text for screen readers, which says only that there is a sound to play.
+A Question can play a Sound and show its staff only after the answer. Before that, the page holds
+no staff and no text that names the notes. The button says "Play the sound", to a screen reader
+too, and `say` waits with the staff.
 
-### A Card can show Scores and Slides, and no video
-
-This changes the rule "no scripts, links or images" from `docs/agent-api.md`. Scripts, links
-and outside images stay out.
-
-Video clips were considered and ruled out. They need a connection, their owner can remove
-them, and the provider decides how the player looks.
-
-### Slides are still pictures that swap in place
-
-- An arrow button stands at the bottom left and one at the bottom right. Between them is a
-  dot for each slide, which also shows that there is more to swipe to. A screen reader hears
-  "2 of 5".
-- A swipe anywhere in the box of the Slides moves too: on the picture, the sentence or the
-  buttons. A drag up or down on it still scrolls the page. After the last slide comes the
-  first, in both directions.
-- Nothing moves: not the parts of a drawing, not the picture under a finger, and not one slide
-  into the next. The new picture stands where the old one stood, at the same size.
-
-The reason is learning. It is easier to follow how a drawing changes when each stage stands
-still. It is also less for an AI to get wrong. A peek at the next slide and a picture that
-follows the finger were considered and left out for the same reason.
-
-### Several can stand on one Card, between its paragraphs
-
-The author puts a Score or Slides where the text needs them.
-
-- At most three on one Card. With 200 words and three sets of Slides, a Card is about two and
-  a half phone screens by calculation. The guide says that one is usually enough. *Proposal.*
-- Only one sound plays at a time. Pressing play on another stops the first, and so does
-  leaving the Card. *Proposal.*
-- Each set of Slides has its own dots and arrows. A swipe moves only the set under the
-  finger. *Proposal.*
-- The sentences on Slides count toward the 80 to 200 words of a Card. *Proposal.*
-
-They are stored beside the text and not in it:
+## Slides
 
 ```json
 {
-  "heading": "...",
-  "body": ["First paragraph.", "Second paragraph."],
-  "media": [{ "after": 1, "score": { "abc": "...", "say": "E flat major, one octave." } }]
+  "slides": {
+    "box": [320, 180],
+    "svg": "<circle id=\"dot\" cx=\"40\" cy=\"90\" r=\"8\" fill=\"blue\"/>",
+    "steps": [
+      { "say": "The dot starts on the left." },
+      { "say": "Now it is on the right.", "do": [{ "id": "dot", "move": [200, 0] }] }
+    ]
+  }
 }
 ```
 
-`after` is the number of paragraphs above it, so `0` is the top of the Card. `body` stays a list
-of text. An installed copy of the application from before this then shows the text and leaves
-the media out. A list that mixes both would break that copy. *Proposal.*
+### One picture or several
+
+- **One step is one picture.** It has no arrows, no dots and no swipe.
+- **With more, an arrow button stands at the bottom left and one at the bottom right.** Between
+  them is a dot for each slide, which also shows that there is more to swipe to. A screen reader
+  hears "2 of 5".
+- **A swipe anywhere in the box moves too:** on the picture, the sentence or the buttons. A drag
+  up or down on it still scrolls the page. After the last slide comes the first, in both
+  directions.
+- **Each set has its own dots and arrows.** A swipe moves only the set under the finger.
+- **Nothing moves:** not the parts of a drawing, not the picture under a finger, and not one slide
+  into the next. The new picture stands where the old one stood, at the same size.
+
+The reason is learning. It is easier to follow how a picture changes when each stage stands
+still. It is also less for an AI to get wrong.
+
+### A swipe is generous and a scroll is strict
+
+A thumb drifts. The first 6 pixels decide: up to 55 degrees away from level is a swipe, and
+steeper is a scroll. That holds until the finger lifts. The slide changes after 28 pixels
+sideways, or 12 when the finger is fast. The numbers are named in one place, to tune on a real
+phone. *Proposal.*
+
+The browser keeps a touch that starts within 24 pixels of the screen's side (its own back swipe),
+a long press to select text, a pinch, and any touch while the page is zoomed. A swipe that starts
+on a button does not press it. The arrow keys work while the Slides have the focus.
+
+### What a slide shows
+
+Slides show a drawing or staves, not both in one set.
+
+- **A drawing** is one SVG and what changes on each step. It takes ten elements: `g`, `path`,
+  `line`, `polyline`, `polygon`, `rect`, `circle`, `ellipse`, `text` and `tspan`. Every
+  attribute and value passes an allow list. There is no `style`, `class`, `href`, `url()`, script
+  or outside file. It has at most 8,000 characters, 200 elements and 10 steps.
+- **A step changes named parts:** show, hide, move, turn, scale, fill or stroke. `move` says where
+  a part stands on that slide. Each slide is computed from the drawing and the changes up to it,
+  so any slide opens directly.
+- **Colors are names**, as in Card markup. The application picks the shade for light and dark.
+  `black` and `white` stay the same in both, for things such as piano keys.
+- **A staff** is ABC text on each step, in place of `box`, `svg` and `do`. A chord can then grow
+  note by note, and nobody has to draw a clef by hand. *Proposal.*
+
+```json
+{ "slides": { "steps": [
+  { "say": "C and E.", "abc": "L:1/1\nK:C\n[CE]" },
+  { "say": "Add G for C major.", "abc": "L:1/1\nK:C\n[CEG]" }
+] } }
+```
+
+- **Each step has a sentence**, `say`. It is real text under the picture: a screen reader reads
+  it, and the learner can highlight it for a comment. In a Question or an option, `alt` can stand
+  in its place. It is read by a screen reader and not shown.
+
+## Where they go
+
+Every Sound and every set of Slides is in one list at the top of the lesson, and `at` says where
+it shows:
+
+```json
+"media": [
+  { "at": { "card": "CARD_ID", "after": 1 }, "slides": { } },
+  { "at": { "question": "QUESTION_ID" }, "sound": { } },
+  { "at": { "question": "QUESTION_ID", "feedback": "sixth" }, "slides": { } },
+  { "at": { "concept": "CONCEPT_ID", "option": "sixth" }, "sound": { } }
+]
+```
+
+| Place | `at` | At most |
+| --- | --- | --- |
+| A Card | `card`, and `after`: the number of paragraphs above it, `0` for the top | 3 |
+| A Question, under its text | `question` | 2 |
+| Feedback | `question` and `feedback`: the option's ID, or `true` for a numeric or short answer | 1 |
+| An option | `concept` and `option` | 1, and Slides of one step |
+
+The list and the limits are a *Proposal*. This shape was chosen because:
+
+- **There is one shape for each component**, whatever the place. Text, options and feedback are
+  plain strings in `lesson/v1`, each in its own structure, and none of them has to change.
+- **An installed copy of the application from before this goes on working.** It does not know the
+  list and shows the text alone. Objects between the paragraphs would break it.
+- **No migration.** The list is part of the lesson's stored content, its fingerprint and its size
+  limit.
+
+Two sets on one Card with the same `after` show in the order of the list. The sentences on Slides
+count toward the 80 to 200 words of a Card. With 200 words and three sets, a Card is about two and
+a half phone screens by calculation, so the guide says that one is usually enough. *Proposal.*
+
+An installed copy without the list can meet a Question that makes no sense without its Sound or
+picture. The learner gets the new version of the application with **Update ready**.
+
+### Options
+
+The three options belong to the whole Concept, so a Sound or a picture on an option shows in every
+multiple-choice Question of it.
+
+- A play button stands beside the option and not inside it. Playing an option does not choose it.
+- `text` often names the answer, such as "Minor sixth". So an option with a Sound or a picture shows
+  "Option 1", "Option 2" and "Option 3" in the order on the screen, and `text` appears after the
+  answer. *Proposal.*
+- All three options have one or none does. *Proposal.*
 
 ### Continue shows only at the bottom of a Card that scrolls
 
 Media makes Cards longer, so a learner could tap **Continue** without seeing the rest.
 
-- **Continue** and **Back** stay where they are today: in the page, under the last paragraph,
-  and never pinned to the screen. On a Card that fits, they show at once. On a longer one, the
-  learner meets them at the bottom.
-- No script hides the button. So a Card that grows when a Score draws, or a phone that turns,
-  only moves it, and it can always be reached. A keyboard and a screen reader find it after the
-  text.
-- While part of a Card is below the screen, the bottom edge fades to show that there is more.
-  The fade takes no taps, and it goes when the buttons come into view. *Proposal.*
-- This holds for every Card, with media or without.
+- **Continue** and **Back** stay where they are today: in the page, under the last paragraph, and
+  never pinned to the screen. On a Card that fits, they show at once. On a longer one, the learner
+  meets them at the bottom.
+- No script hides the button. So a Card that grows when a staff draws, or a phone that turns, only
+  moves it, and it can always be reached.
+- While part of a Card is below the screen, the bottom edge fades to show that there is more. The
+  fade takes no taps, and it goes when the buttons come into view. *Proposal.*
+- This holds for every Card.
 
-### Sound plays with the iPhone on silent
+## What the checker does
 
-After the learner taps, the sound plays even when the phone's ringer is off. The application
-computes the notes as samples in memory and plays them through an audio element. Nothing is
-stored or downloaded.
+It refuses what cannot be shown or played as written, and names the place and what to write:
 
-## Proposed
+- a tag, attribute, color or change outside the lists, or a part that does not exist;
+- a bar with the wrong number of beats, or a letter ABC does not have;
+- a place that does not exist, and anything over a limit.
 
-These are for the owner of the site to change. The choice of ABC and the tests were shown in the
-feasibility report.
+### It reads the notes back
 
-### A Score is ABC text, and one text gives the staff and the sound
+The reply lists the notes and chords it found in every Sound and staff. The notation can be
+correct and still be the wrong chord, and only the author knows what was meant. The guide tells
+the author to compare the two.
 
-```text
-M:4/4
-L:1/4
-K:Eb
-E F G A | B c d e |]
-```
+### Giving the answer away
 
-The abcjs library (MIT) draws it and gives the pitch, start and length of each note.
-The application's own player turns these into sound. A lesson never holds audio code,
-because code from a lesson would run on the learner's page.
+The guide tells agents not to show or name the answer before the learner has answered.
 
-- abcjs has a player that downloads recorded sounds from another site. The application
-  does not use it.
-- The whole library is 148 KB compressed. All browser code of the application is about
-  120 KB today, so it loads only for a lesson that has a Score, and it is then kept for
-  offline use.
-- The server runs the same parser without a browser. The parser accepts a bar with the
-  wrong number of beats and skips letters it does not know, so the resolver checks both.
-- The reply to an agent names every note and chord it found. A Score can be correct
-  notation of the wrong chord, and only the author knows what was meant.
-- The parser's warnings contain HTML. They are shown as text.
+The server can see words: the right option or an accepted answer in `say`, in `alt`, in the text of
+a drawing or in words on a staff. It can also see that a Question and its right option have the
+same notes. These are warnings and not errors, because a word can be there for a good reason, such
+as the letter C. *Proposal.*
 
-### Slides are one drawing and up to ten sets of changes
+It cannot see what a picture means. A drawing that shows the answer without words, or a staff that
+gives away what the learner should hear, passes. The learner's comments and a correction are the
+way to fix those.
 
-```json
-{
-  "box": [320, 180],
-  "alt": "A dot stands left, then right.",
-  "svg": "<circle id=\"dot\" cx=\"40\" cy=\"90\" r=\"8\" fill=\"blue\"/>",
-  "slides": [
-    { "say": "The dot starts on the left." },
-    { "say": "Now it is on the right.", "do": [{ "id": "dot", "move": [200, 0] }] }
-  ]
-}
-```
+The answer is in the lesson on the device, as it is today. This keeps it off the screen, not from
+someone who looks at the page's data.
 
-- The drawing takes ten SVG elements: `g`, `path`, `line`, `polyline`, `polygon`,
-  `rect`, `circle`, `ellipse`, `text` and `tspan`. Every attribute and value passes an
-  allow list. There is no `style`, `class`, `href`, `url()`, script or outside file.
-- Colors are names, as in Card markup. The application picks the shade for light and dark.
-  `black` and `white` stay the same in both, for things such as piano keys.
-- A slide changes named parts: show, hide, move, turn, scale, fill or stroke. `move` says where
-  a part stands on that slide. Each slide is computed from the drawing and the changes up to
-  it, so any slide opens directly.
-- Each slide has a sentence. It is real text: a screen reader reads it, and the learner can
-  highlight it for a comment.
-- A swipe is generous and a scroll is strict, because a thumb drifts. The first 6 pixels decide:
-  up to 55 degrees away from level is a swipe, and steeper is a scroll. That holds until the
-  finger lifts. The slide changes after 28 pixels sideways, or 12 when the finger is fast. The
-  numbers are named in one place, to tune on a real phone.
-- The browser keeps a touch that starts within 24 pixels of the screen's side (its own back
-  swipe), a long press to select text, a pinch, and any touch while the page is zoomed. A swipe
-  that starts on a button does not press it.
-- The arrow keys work while the Slides have the focus.
-- The arrows stay inside the frame of the Slides, because **Back** and **Continue** of the
-  Card stand below it.
+## Comments and corrections
 
-### More on the sound
+- **A comment** quotes text. The learner highlights the sentence under a picture, a staff or a play
+  button. On a Card, `say` is therefore required. *Proposal.*
+- **A correction** sends the whole lesson again, as today. A Sound or Slides on a Question or on
+  an option are part of its wording, so changing them brings the Concept of an answered Question
+  back (`docs/learning-with-your-ai.md`). Changing them on a Card or in feedback changes no
+  progress, and the Card shows **Corrected**. *Proposal.*
 
-- On silent, an iPhone mutes Web Audio but not an audio element. A page can also ask for its
-  sound to count as playback with `navigator.audioSession.type = "playback"`, but Safari limits
-  that in a framed page. The audio element needs no such request.
-- Music from another application probably stops when this plays.
+## How it is made
 
-- There is one tone, the plain one from the sample. A lesson cannot choose instruments,
-  volume or effects.
-- A Score lasts at most 30 seconds, at 40 to 200 quarter notes a minute, with at most eight
-  notes at once, between A0 and C8.
-
-### A Score has a sentence, and comments go there
-
-`say` stands under the staff, as under a slide. A comment quotes text, so the learner
-highlights this sentence to comment on a Score. The agent gets the notes with it. In a
-sound-first Question the sentence stays hidden with the staff until the answer.
-
-### What the checker does
-
-- It refuses what cannot be shown or played as written: a tag, attribute or color outside the
-  lists, a part that does not exist, a bar with the wrong number of beats, an unknown letter,
-  and anything over a limit. Each error names the place and what to write.
-- It never judges the music. It lists the notes and chords it read, and the guide tells the
-  author to compare them with what was meant.
-
-### A Content-Security-Policy comes along
-
-The application sends none today. It is a second guard behind the allow lists, and it has to
-permit sound from memory (`media-src blob:`).
-
-### Corrections
-
-An AI corrects a Score or Slides as it corrects a Card: it sends the whole lesson again. In a
-Question, the Score is part of its wording, so changing the notes of an answered Question
-brings its Concept back (`docs/learning-with-your-ai.md`).
+- **Notes** are ABC, a plain text notation for music. The abcjs library (MIT) reads it, draws the
+  staff and gives the pitch, start and length of each note. The application has its own player,
+  because the one in abcjs downloads recorded sounds from another site.
+- **abcjs is 148 KB compressed.** All browser code of the application is about 120 KB today. So it
+  loads only with a lesson that has notes, and the device keeps it with that lesson for offline
+  use. A lesson with drawings alone never loads it.
+- **The server reads ABC with the same library**, without a browser. The validator that agents
+  download checks everything else and says that the notes are checked by the server.
+- **Text from abcjs is never used as HTML.** Its warnings contain HTML, and they are shown as text.
+- **A Content-Security-Policy comes along.** The application sends none today. It is a second guard
+  behind the allow lists, and it has to permit sound from memory (`media-src blob:`).
 
 ## Still open
 
-1. Whether Questions and options can show a Score or Slides, besides the sound-first Question.
-2. The build order.
+What to build first: Slides, or Sound and staves. A staff on a slide needs the notes part. Nothing
+else ties the two together.
 
 ## Research
 
@@ -216,8 +245,8 @@ Tested on 2026-12-23 with throwaway prototypes. No code was added to the applica
 
 ### Notation
 
-36 theory tasks: chords, scales, intervals, and accidentals that differ from the key. One
-fresh AI for each format wrote all of them without checking its work.
+36 theory tasks: chords, scales, intervals, and accidentals that differ from the key. One fresh
+AI for each format wrote all of them without checking its work.
 
 | Format | Right pitches | To draw it in a browser |
 | --- | --- | --- |
@@ -226,32 +255,33 @@ fresh AI for each format wrote all of them without checking its work.
 | Note names in JSON | 36 of 36 | Everything would be ours to build |
 | VexFlow EasyScore | 36 as drawn, 23 as sound | VexFlow, 483 KB with its default font |
 
-- EasyScore names what is drawn, not what sounds: in E flat major its `B3` sounds as
-  B flat. The text alone would play wrong notes.
+- EasyScore names what is drawn, not what sounds: in E flat major its `B3` sounds as B flat. The
+  text alone would play wrong notes.
 - Verovio, for MEI and MusicXML, is 3.4 MB compressed.
-- All four writers were the same AI model. Another may do worse. Published tests find weak
-  music reasoning in many models.
-- Hostile text in every ABC field put no script, image or event handler on the page. This
-  was tested in a simulated browser.
+- All four writers were the same AI model. Another may do worse. Published tests find weak music
+  reasoning in many models.
+- The ABC reader accepts a bar with the wrong number of beats and skips letters it does not know.
+- Hostile text in every ABC field put no script, image or event handler on the page. This was
+  tested in a simulated browser.
 - One ABC line gave correct note times for a scale, a triplet, a grace note and a tie.
 
 ### Sound
 
-- Seen on an iPhone: a sample page on claude.ai set `navigator.audioSession.type` and stayed
-  silent until the ringer was on. That page runs in a frame, and Safari limits the setting for
-  framed pages. The application is not framed.
-- A second sample on the same page played its sound through an audio element. It was heard on
-  that iPhone with the ringer off.
+- On an iPhone, a sample page on claude.ai stayed silent until the ringer was on. It used Web Audio
+  and set `navigator.audioSession.type = "playback"`. That page runs in a frame, and Safari limits
+  the setting for framed pages.
+- A second sample on the same page played its sound through an audio element. It was heard on that
+  iPhone with the ringer off. Music from another application probably stops.
 - The computed scale has the eight right pitches, checked by measuring the samples.
 
 ### Slides
 
-- A fresh AI wrote five sets from a one-page description. All five passed the checker on
+- A fresh AI wrote five sets of drawings from a one-page description. All five passed the checker on
   the first try, at 2.6 to 4.2 KB each, and showed what was asked.
-- One drawing of two waves is 1.2 KB. The same as an animation is 78 KB as an MP4
-  video and 199 KB as a GIF.
-- HyperFrames, HeyGen's open source tool, describes a video as a web page with a scripted
-  timeline and records it on a server. The timeline is a good idea. The script is why the
-  format cannot be used here.
-- Lottie files come from animation software. Its player is 46 KB compressed.
-- Valid Slides can still be wrong. An early one lined up two waves at the wrong place.
+- One drawing of two waves is 1.2 KB. The same as an animation is 78 KB as an MP4 video and 199 KB
+  as a GIF.
+- A valid drawing can still be wrong. An early one lined up two waves at the wrong place.
+- HyperFrames, HeyGen's open source tool, describes a video as a web page with a scripted timeline.
+  Lottie files come from animation software. Both are made for movement, and the first runs the
+  author's script.
+- The swipe was tested with simulated touches only.
