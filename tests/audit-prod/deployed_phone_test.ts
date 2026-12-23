@@ -32,6 +32,7 @@ import {
 } from "../audit/support.ts";
 import { answer, tap } from "../audit/support.ts";
 import { drillFromFresh, fullWalk } from "../audit/walk.ts";
+import { anotherLesson } from "../support/demo-lesson.ts";
 import {
   auditTitle,
   BASE,
@@ -1144,7 +1145,7 @@ async function shelf(browser: Browser, signedIn: SignedIn) {
     // The agent publishes a second revision. Back online, the shelf marks the lesson Outdated.
     const revised = await agent(
       `/api/v1/lessons/${lessonId}/revisions`,
-      lessonDocument(revisedTitle),
+      JSON.stringify(anotherLesson(revisedTitle)),
     );
     let revisedId = "";
     await check(

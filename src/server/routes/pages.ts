@@ -47,5 +47,6 @@ export function pageRoutes(dependencies: Dependencies): Route[] {
     route("GET", "/learn/*", shell),
     route("GET", "/settings", shell),
     route("GET", "/deleted", shell),
+    route("GET", "/memory", shell),
   ];
 }

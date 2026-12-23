@@ -85,6 +85,13 @@ async function fill(app: AgentApp, account: string) {
     { after: id, body: "It means this." },
   );
   expect(reply.status).toBe(201);
+  const note = await app.call("POST", "/api/v1/memory", label, {
+    kind: "goal",
+    body: "Wants to know what this means.",
+    basis: "shown",
+    evidence: [id],
+  });
+  expect(note.status).toBe(201);
   const invite = await app.call("POST", "/api/v1/sign-in-invites", cookie);
   const { path } = await readJson<{ path: string }>(invite);
   const token = path.slice("/sign-in/".length);

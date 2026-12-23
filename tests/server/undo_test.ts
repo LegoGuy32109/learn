@@ -193,6 +193,7 @@ describe.each(STORAGES)("over %s storage", (storage) => {
         turnedOffAt: app.clock.now,
         lessonsChanged: 3,
         threadsChanged: 0,
+        notesChanged: 0,
       },
     ]);
     expect(await undo(app, cookie, bad.label.id)).toEqual({
@@ -314,7 +315,7 @@ describe.each(STORAGES)("over %s storage", (storage) => {
     const stranger = await app.cookie(STRANGER);
     expect(
       await readJson(await app.call("GET", `${path}/changes`, stranger)),
-    ).toEqual({ lessons: [], threads: [] });
+    ).toEqual({ lessons: [], threads: [], notes: [] });
     expect((await undo(app, stranger, label.id)).undone).toBe(0);
     for (const since of ["soon", -1, 1.5]) {
       expect(

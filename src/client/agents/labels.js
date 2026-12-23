@@ -9,6 +9,7 @@ import { apiFetch } from "../api.js";
 /** @typedef {import("../../shared/api/v1.d.ts").FormerLabelReply} FormerLabel */
 /** @typedef {import("../../shared/api/v1.d.ts").AgentChangeReply} AgentChange */
 /** @typedef {import("../../shared/api/v1.d.ts").ThreadChangeReply} ThreadChange */
+/** @typedef {import("../../shared/api/v1.d.ts").NoteChangeReply} NoteChange */
 /** @typedef {typeof apiFetch} ApiFetch */
 
 const PATH = "/api/v1/agent-labels";
@@ -70,7 +71,7 @@ export function turnOffLabel(id, send = apiFetch) {
   return call(send, `${PATH}/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-/** What a label changed since a time. @param {string} id @param {number} since @param {ApiFetch} [send] @returns {Promise<Outcome<{ lessons: AgentChange[] }>>} */
+/** What a label changed since a time. @param {string} id @param {number} since @param {ApiFetch} [send] @returns {Promise<Outcome<import("../../shared/api/v1.d.ts").AgentChangesReply>>} */
 export function labelChanges(id, since, send = apiFetch) {
   return call(send, `${PATH}/${encodeURIComponent(id)}/changes?since=${since}`);
 }

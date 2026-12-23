@@ -434,6 +434,8 @@ it opens. It never prints the label.
 | read lessons in full, archived ones included | `GET /api/v1/lessons`, `/lessons/{id}`, `/lessons/{id}/revisions/{id}` |
 | read progress and submitted answers | `GET /api/v1/progress/*` |
 | read what the learner wrote for it | `GET /api/v1/comments` |
+| reply to a comment and settle its thread | `POST /api/v1/comments/{id}/replies`, `PUT /api/v1/comments/{id}/settled` |
+| read, save, replace and retire notes about the learner | `/api/v1/memory` |
 | add a lesson | `POST /api/v1/lessons` |
 | update one, naming the revision it read | `POST /api/v1/lessons/{id}/revisions?base={revision_id}` |
 | tag, archive and bring back | `PUT /api/v1/shelf/tags`, `PUT /api/v1/shelf/archive` |
@@ -445,7 +447,7 @@ that session or token, and the label is not looked at.
 
 - **The agent's name.** A call that changes something needs `x-learn-agent`, 1 to 60
   characters. A read needs only the label.
-- **The change log.** Each lesson or comment a labeled call changes gets one row in
+- **The change log.** Each lesson, comment or note a labeled call changes gets one row in
   `agent_changes`: the label, the name, the time, the action, what it is about, what it was before, and the
   caller's address and `user-agent`. A document that is already stored changes nothing and
   leaves no row. The name is what the caller says it is; the label is certain.
@@ -457,7 +459,7 @@ that session or token, and the label is not looked at.
 The learner manages labels from the browser session only:
 
 ```text
-GET    /api/v1/agent-labels/{label_id}/changes?since={ms} -> { lessons: [Change] }
+GET    /api/v1/agent-labels/{label_id}/changes?since={ms} -> { lessons: [Change], threads, notes }
 POST   /api/v1/agent-labels/{label_id}/undo  { since }    -> { undone, failed, left }
 GET    /api/v1/agent-labels              -> { labels: [Label], former: [FormerLabel], max }
 POST   /api/v1/agent-labels   { name }   -> Label
@@ -465,8 +467,8 @@ PUT    /api/v1/agent-labels/{label_id}   -> Label, with a new phrase and the sam
 DELETE /api/v1/agent-labels/{label_id}   -> 204
 ```
 
-A `Label` is `id`, `name`, `phrase`, `prompt`, `createdAt`, `lastUsedAt` and
-`lessonsChanged`. An account has up to 10 that work. The phrase is stored as it is,
+A `Label` is `id`, `name`, `phrase`, `prompt`, `createdAt`, `lastUsedAt`, `lessonsChanged`,
+`threadsChanged` and `notesChanged`. An account has up to 10 that work. The phrase is stored as it is,
 because Settings shows its prompt again; a replaced or turned off label stays in the table
 and works for nobody.
 
@@ -474,18 +476,20 @@ and works for nobody.
 
 After a leak the learner turns the label off and then undoes what it changed, in one step, in
 **Settings**. `former` lists labels that were turned off or replaced while their changes
-stand. `changes` names each lesson a label changed, how, and by which agent. `undo` puts each
+stand. `changes` names each lesson, comment and note a label changed, how, and by which agent. `undo` puts each
 of them back to before the first change since `since`:
 
 - an updated lesson gets the earlier content as its newest revision;
 - tags and the archive are as they were, and a deleted lesson is restored;
 - a lesson the label added moves to the deleted lessons;
 - its replies to comments are removed, and a thread it settled or opened is as it was, unless
-  somebody else decided that since.
+  somebody else decided that since;
+- a note it saved is removed, and one it replaced or retired stands again, unless somebody else
+  replaced it since.
 
 What somebody else changed in the same tags or content since then goes back too. A lesson
 that somebody else deleted stays deleted and counts as `failed`. One request puts back up to
-50 lessons; send it again while `left` is not 0. The log keeps every row and notes when it
+50 lessons, comments and notes; send it again while `left` is not 0. The log keeps every row and notes when it
 was undone.
 
 A learner who started a lesson before the bad update keeps their progress and does not see
@@ -497,7 +501,7 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 | Status | `code` | What it means |
 | --- | --- | --- |
 | `400` | `agent.unnamed` | Send `x-learn-agent` with a name. |
-| `400` | `base.missing` | Name the revision the update was made from. |
+| `400` | `base.missing` | Name the revision, or the wording of the note, that the update was made from. |
 | `400` | `after.missing` | Name the last message you read in the thread. |
 | `401` | `label.missing` | The call has no session, token or label. |
 | `401` | `label.unknown` | The label does not work, or not any more. Ask the user for the current prompt. |
@@ -508,6 +512,11 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 | `409` | `thread.changed` | Read the thread again, it is in `comment`. It may need no answer now. |
 | `409` | `thread.full` | Settle the thread, or raise it in the chat. |
 | `409` | `replies.limit` | The account has 4,000 replies. Tell the user. |
+| `409` | `note.stale` | Read the note again, it is in `current`. |
+| `409` | `note.learners` | The learner wrote the note as it stands. Leave it, and say in the chat if it seems out of date. |
+| `409` | `note.exists` | A note says exactly this. Nothing is left to do. |
+| `409` | `memory.full` | Retire notes that no longer help. |
+| `422` | `note.evidence` | Name an answer or comment of this account, or send `inferred`. |
 | `409` | `lessons.limit` | The account has 500 lessons, deleted ones included. Tell the user, who can delete some for good. |
 | `409` | `lessons.full` | The account's lessons take 25 MB, with every revision and the deleted ones. Tell the user, who can delete some for good. |
 | `409` | `labels.limit` | In Settings only: the account has 10 labels. |
@@ -602,6 +611,48 @@ The device keeps comments in a database of their own, `learn-comments-v1`, becau
 page from before this version would hold up an upgrade of the first one. What the learner does
 in a thread is kept there as steps, in order, until each is sent. Signing out sends
 what is still waiting and then clears it.
+
+## Memory
+
+Agents keep short notes about the learner for the agents that come after them. The learner reads
+all of them on the page `/memory`, edits any and deletes any.
+
+```text
+GET    /api/v1/memory?topic={tag}   -> { note, notes: [Note], topics: [{ topic, notes }] }
+GET    /api/v1/memory?all=true      -> { notes: [Note], ended: [Note] }, with a session only
+POST   /api/v1/memory  { kind, topic, body, basis, evidence }  -> 201 Note
+PUT    /api/v1/memory/{note_id}?base={wording_id}  the same    -> Note
+DELETE /api/v1/memory/{note_id}     -> 204
+```
+
+| Field | Holds |
+| --- | --- |
+| `kind` | `goal`, `preference`, `known`, `misconception` or `request` |
+| `topic` | One lesson tag, or null for a note about everything |
+| `body` | One fact in plain text, 1 to 600 characters, without a web address |
+| `basis` | `said` by the learner, `shown` in an answer or comment, or `inferred`, which the page marks **Guess** |
+| `evidence` | At most 10 IDs of answers, comments, Questions or lessons |
+| `id`, `wordingId` | The note, and the wording that stands |
+| `from`, `agent`, `label` | Who wrote the wording, as in a thread |
+| `createdAt` | When |
+
+- **Reading.** Goals and preferences come first, then the newest, at most 100. `topics` counts all
+  that stand, and `topic` asks for one.
+- **Saving.** Only a label saves a note. `shown` needs the ID of an answer (a `question_answered`
+  event) or of a comment of this account in `evidence`. A note that says exactly what another says
+  is refused: `409`, `note.exists`.
+- **Replacing.** A wording is never changed. `PUT` ends it and puts another in its place, and the
+  earlier one stays for the learner to see. A label names the wording it read as `base`.
+- **The learner's own words.** The learner's browser may send `body` alone, and the note is then
+  `said` by the learner. No label can replace or retire it: `409`, `note.learners`.
+- **Deleting.** From the learner it removes every wording for good. With a label it retires the
+  note: agents no longer see it, the learner still does, and an undo brings it back.
+- **Limits.** 200 notes stand at once, and an account holds 1,000 wordings, the last 100 only for the
+  learner's edits. Then the wording that ended longest ago makes room, but never one of the last
+  30 days. Each write counts as one change for the hourly limit.
+
+A note belongs to the account and to nothing else. `evidence` is no foreign key, so a note stays
+when a lesson it names is deleted.
 
 ## Phone sign-in: invites, passkeys and the browser session
 

@@ -92,6 +92,8 @@ export interface ProgressRepository {
     afterSeq: number,
     limit: number,
   ): Promise<{ events: StoredSyncEvent[]; hasMore: boolean }>;
+  /** Whether one of these is an answer the account gave to a Question. */
+  answered(accountId: string, eventIds: string[]): Promise<boolean>;
   /** Every event in the scope, in arrival order, for rebuilding a projection. */
   all(
     accountId: string,
@@ -405,6 +407,15 @@ export class TursoProgressRepository implements ProgressRepository {
     return { events: events.slice(0, limit), hasMore: events.length > limit };
   }
 
+  async answered(accountId: string, eventIds: string[]): Promise<boolean> {
+    if (!eventIds.length) return false;
+    const result = await this.db.execute({
+      sql: "SELECT 1 FROM progress_events WHERE account_id = ? AND id IN (SELECT value FROM json_each(?)) AND type = 'question_answered' LIMIT 1",
+      args: [accountId, JSON.stringify(eventIds)],
+    });
+    return result.rows.length > 0;
+  }
+
   async all(
     accountId: string,
     stream: StreamName,
@@ -544,6 +555,17 @@ export class MemoryProgressRepository
         structuredClone(row),
       );
     return Promise.resolve({ events, hasMore: matching.length > limit });
+  }
+
+  answered(accountId: string, eventIds: string[]): Promise<boolean> {
+    return Promise.resolve(
+      this.tables.learning.some(
+        (row) =>
+          row.accountId === accountId &&
+          row.event.type === "question_answered" &&
+          eventIds.includes(row.event.id),
+      ),
+    );
   }
 
   all(
