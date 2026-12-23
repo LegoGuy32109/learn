@@ -8,6 +8,10 @@ When a part is built, its contract moves there.
 Labels, the guide, the error codes, the change log, the hourly limit and delete are
 built: `docs/api-v1.md`, "Labels for agents" and "Deleted lessons".
 
+`docs/learning-with-your-ai.md` is the next design. It changes three things here: the Deleted tab
+becomes a page with a permanent delete, an update reaches a started lesson by itself, and agents
+reply to comments. Until a step there is built, this document says how it works.
+
 ## Purpose
 
 Any agent that can run `curl` can work with a learner's lessons, without an API
