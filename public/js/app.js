@@ -789,6 +789,7 @@ async function main() {
     // The service worker serves one shell to everybody, so offline the page comes without a session.
     state.remote = await keptShelf();
     state.away = Boolean(state.remote?.length);
+    comments.setSignedIn(false, state.away);
   }
   await loadShelf();
   comments.sync();

@@ -692,6 +692,15 @@
   align-items: center;
   justify-content: space-between;
 }
+/* Buttons that are no rows of a list, so without what a sheet gives those. */
+.threadsheet .close {
+  display: grid;
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--a-line);
+}
 .threadsheet .thread {
   position: relative;
   flex: 0 1 auto;
@@ -727,8 +736,18 @@
   margin-left: auto;
 }
 .threadsheet .acts .textbtn {
+  position: relative;
+  flex: none;
+  width: auto;
   min-height: 32px;
+  padding: 0 10px;
+  border: 0;
   font-size: calc(var(--a-fs) * 0.85);
+}
+.threadsheet .acts .textbtn::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
 }
 .threadsheet .body {
   white-space: pre-wrap;

@@ -550,9 +550,14 @@ document.addEventListener("keydown", (event) => {
 document.body.append(bar, said);
 
 export const comments = {
-  /** Who is here. A guest sees no comments and leaves none. @param {boolean} signedIn */
-  setSignedIn(signedIn) {
-    mine = signedIn;
+  /**
+   * Who is here. A guest sees no comments and leaves none. Without a connection the page cannot tell,
+   * and `away` says that this device keeps somebody's lessons.
+   * @param {boolean} signedIn
+   * @param {boolean} [away]
+   */
+  setSignedIn(signedIn, away = false) {
+    mine = signedIn || away;
     sync.setEnabled(signedIn);
   },
   /** Read this device, so the first Card is drawn with its highlights. */
