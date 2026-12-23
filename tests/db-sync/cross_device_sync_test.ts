@@ -22,6 +22,7 @@ import type { Client } from "../../src/server/db.ts";
 import { expect, test } from "bun:test";
 import { ok as assert } from "node:assert/strict";
 import {
+  anotherLesson,
   authoredLesson,
   DEMO_LESSON as fixture,
 } from "../support/demo-lesson.ts";
@@ -84,7 +85,7 @@ async function freshLesson(db: Client, accountId: string, suffix: string) {
   return stored;
 }
 
-/** A second revision of an existing Lesson, so its shelf entry gets a new `latestRevisionId`. */
+/** A second revision of an existing Lesson, without the Concept the learner started, so its shelf entry gets a new `latestRevisionId`. */
 async function nextRevision(
   db: Client,
   accountId: string,
@@ -92,7 +93,7 @@ async function nextRevision(
   suffix: string,
 ) {
   const title = `${fixture.title} (${suffix})`;
-  const resolved = await resolveLesson(authoredLesson(title));
+  const resolved = await resolveLesson(anotherLesson(title));
   assert(resolved.valid, `fixture with title "${title}" failed to resolve`);
   return await new TursoLessonRepository(db).createRevision(
     accountId,

@@ -10,6 +10,7 @@ import { readJson } from "../support/json.ts";
 import type { StoreName, Stores } from "../support/stores.ts";
 import { chromium, expect, type Page } from "@playwright/test";
 import {
+  anotherLesson,
   authoredLesson,
   DEMO_LESSON as fixture,
 } from "../support/demo-lesson.ts";
@@ -34,12 +35,6 @@ const PHONE = {
 /** What the agent on the laptop sends: the fixture with another title and no server-assigned IDs. */
 function document(title: string) {
   return JSON.stringify(authoredLesson(title));
-}
-
-/** The same with another first Concept. For a learner who started that one it is another lesson. */
-function anotherLesson(title: string) {
-  const [{ id }] = fixture.concepts;
-  return document(title).replaceAll(`"${id}"`, `"${crypto.randomUUID()}"`);
 }
 
 async function readStore<S extends StoreName>(
@@ -203,7 +198,7 @@ test("phone shelf lists the account's lessons, caches on open, works offline, an
     const revised = await readJson<RevisionReply>(
       await agent(
         `/api/v1/lessons/${created.lessonId}/revisions`,
-        anotherLesson(REVISED),
+        JSON.stringify(anotherLesson(REVISED)),
       ),
     );
     expect(revised.revisionNumber).toBe(2);

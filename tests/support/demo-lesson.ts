@@ -18,3 +18,17 @@ export function authoredLesson(title: string): AuthoredLesson {
   } = structuredClone(DEMO_LESSON);
   return { ...document, title };
 }
+
+/**
+ * The same with another first Concept: a revision that lacks what the learner started. For them it is
+ * another lesson and no correction, so they stay on theirs, marked Outdated.
+ */
+export function anotherLesson(title: string): AuthoredLesson {
+  const [{ id }] = DEMO_LESSON.concepts;
+  return JSON.parse(
+    JSON.stringify(authoredLesson(title)).replaceAll(
+      `"${id}"`,
+      `"${crypto.randomUUID()}"`,
+    ),
+  ) as AuthoredLesson;
+}
