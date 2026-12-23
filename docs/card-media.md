@@ -43,16 +43,24 @@ and outside images stay out.
 Video clips were considered and ruled out. They need a connection, their owner can remove
 them, and the provider decides how the player looks.
 
-### The learner moves through Slides by arrow or by swipe
+### Slides are still pictures that swap in place
 
-- An arrow button stands at the bottom left and one at the bottom right, with a count such as
-  "2 of 5" between them.
+- An arrow button stands at the bottom left and one at the bottom right. Between them is a
+  dot for each slide, which also shows that there is more to swipe to. A screen reader hears
+  "2 of 5".
 - A swipe on the picture moves too. After the last slide comes the first, in both directions.
-- Nothing moves by itself.
+- Nothing moves: not the parts of a drawing, not the picture under a finger, and not one slide
+  into the next. The new picture stands where the old one stood, at the same size.
+
+The reason is learning. It is easier to follow how a drawing changes when each stage stands
+still. It is also less for an AI to get wrong. A peek at the next slide and a picture that
+follows the finger were considered and left out for the same reason.
 
 ### Sound plays with the iPhone on silent
 
-After the learner taps, the sound plays even when the phone's ringer is off.
+After the learner taps, the sound plays even when the phone's ringer is off. The application
+computes the notes as samples in memory and plays them through an audio element. Nothing is
+stored or downloaded.
 
 ## Proposed
 
@@ -99,7 +107,8 @@ because code from a lesson would run on the learner's page.
   allow list. There is no `style`, `class`, `href`, `url()`, script or outside file.
 - Colors are names, as in Card markup. The application picks the shade for light and dark.
   `black` and `white` stay the same in both, for things such as piano keys.
-- A slide changes named parts: show, hide, move, turn, scale, fill or stroke. A slide is
+- A slide changes named parts: show, hide, move, turn, scale, fill or stroke. `move` says where
+  a part stands on that slide. A slide is
   computed from the drawing and the changes up to it, so any slide opens directly.
 - Each slide has a sentence. It is real text: a screen reader reads it, and the learner can
   highlight it for a comment.
@@ -110,16 +119,12 @@ because code from a lesson would run on the learner's page.
 - The arrows stay inside the frame of the Slides, because **Back** and **Continue** of the
   Card stand below it.
 
-### The sound is computed on the device and given to an audio player
+### More on the sound
 
-- On silent, an iPhone mutes Web Audio but not an audio element. A page can ask for its sound
-  to count as playback with `navigator.audioSession.type = "playback"`. Another project of this
-  site's owner, OpenDwarf, uses both.
-- The application computes the notes as samples in memory when the learner presses, and plays
-  them through an audio element. Nothing is stored or downloaded. The five seconds of a scale
-  take 32 ms on a server.
+- On silent, an iPhone mutes Web Audio but not an audio element. A page can also ask for its
+  sound to count as playback with `navigator.audioSession.type = "playback"`, but Safari limits
+  that in a framed page. The audio element needs no such request.
 - Music from another application probably stops when this plays.
-- To be confirmed on a phone.
 
 ### A Content-Security-Policy comes along
 
@@ -134,14 +139,13 @@ brings its Concept back (`docs/learning-with-your-ai.md`).
 
 ## Still open
 
-1. Whether the drawing just changes on the next slide or its parts glide into place.
-2. How many Scores and Slides one Card can have, and where they stand.
-3. Whether ABC and its download are the right choice for a Score.
-4. Whether Questions and options can hold a Score or Slides besides the sound.
-5. Which sounds a Score can use, and the limits on tempo, length and volume.
-6. What the checker refuses, and what it only warns about.
-7. How a learner comments on a Score, since a comment quotes text.
-8. The build order.
+1. How many Scores and Slides one Card can have, and where they stand.
+2. Whether ABC and its download are the right choice for a Score.
+3. Whether Questions and options can hold a Score or Slides besides the sound.
+4. Which sounds a Score can use, and the limits on tempo, length and volume.
+5. What the checker refuses, and what it only warns about.
+6. How a learner comments on a Score, since a comment quotes text.
+7. The build order.
 
 ## Research
 
@@ -173,6 +177,8 @@ fresh AI for each format wrote all of them without checking its work.
 - Seen on an iPhone: a sample page on claude.ai set `navigator.audioSession.type` and stayed
   silent until the ringer was on. That page runs in a frame, and Safari limits the setting for
   framed pages. The application is not framed.
+- A second sample on the same page played its sound through an audio element. It was heard on
+  that iPhone with the ringer off.
 - The computed scale has the eight right pitches, checked by measuring the samples.
 
 ### Slides
