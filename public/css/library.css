@@ -785,6 +785,125 @@
   margin-top: 12px;
 }
 
+/* --- the page Memory: public/js/memory.js --- */
+.memory > .how {
+  color: var(--a-ink-2);
+  font-size: calc(var(--a-fs) * 0.92);
+}
+.memory .how {
+  line-height: 1.5;
+}
+#notes {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+#notes h2 {
+  font-size: calc(var(--a-fs) * 1.05);
+  margin: 0 0 8px;
+}
+#notes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#notes .notes {
+  border: 1px solid var(--a-line);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+}
+#notes .notes > li {
+  padding: 13px 15px;
+}
+#notes li + li {
+  border-top: 1px solid var(--a-line);
+}
+#notes .said {
+  margin: 0;
+  color: var(--a-ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+#notes .how {
+  margin: 4px 0 0;
+  color: var(--a-ink-3);
+  font-size: calc(var(--a-fs) * 0.85);
+  overflow-wrap: anywhere;
+}
+#notes .guess {
+  padding: 1px 7px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: 99px;
+  color: var(--a-ink-2);
+}
+#notes .acts {
+  display: flex;
+  gap: 20px;
+}
+/* The buttons are taller than they look. */
+#notes .acts:last-child {
+  margin-bottom: -10px;
+}
+#notes .acts .textbtn {
+  min-height: 44px;
+}
+#notes .choices {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+#notes .go {
+  position: relative;
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 0 16px;
+}
+#notes .ask p {
+  margin: 12px 0 0;
+}
+#notes textarea {
+  display: block;
+  width: 100%;
+  min-height: 130px;
+  field-sizing: content;
+  padding: 9px 12px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-bg);
+  color: var(--a-ink);
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
+}
+#notes summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--a-ink-2);
+  font-size: calc(var(--a-fs) * 0.92);
+  cursor: pointer;
+}
+#notes summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-right: 10px;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  rotate: -45deg;
+}
+#notes details[open] > summary::before {
+  rotate: 45deg;
+}
+#notes details li {
+  padding: 10px 0;
+}
+#notes details .said {
+  color: var(--a-ink-2);
+}
+
 /* --- the question before a lesson is deleted for good --- */
 .erasesheet .ask {
   display: flex;

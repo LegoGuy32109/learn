@@ -11,6 +11,7 @@ import { MemoryAccountRepository } from "./server/repositories/accounts.ts";
 import { MemoryAgentRepository } from "./server/repositories/agents.ts";
 import { MemoryErasureRepository } from "./server/repositories/erasures.ts";
 import { MemoryCommentRepository } from "./server/repositories/comments.ts";
+import { MemoryNoteRepository } from "./server/repositories/notes.ts";
 import { MemoryIdentityRepository } from "./server/repositories/identity.ts";
 import { MemoryProgressRepository } from "./server/repositories/progress.ts";
 import { PasskeyService } from "./server/identity/passkeys.ts";
@@ -34,6 +35,7 @@ import { pageRoutes } from "./server/routes/pages.ts";
 import { discoveryRoutes } from "./server/routes/discovery.ts";
 import { agentRoutes } from "./server/routes/agents.ts";
 import { commentRoutes } from "./server/routes/comments.ts";
+import { noteRoutes } from "./server/routes/notes.ts";
 import { lessonRoutes } from "./server/routes/lessons.ts";
 import { identityRoutes } from "./server/routes/identity.ts";
 import { progressRoutes } from "./server/routes/progress.ts";
@@ -51,6 +53,7 @@ export function composeRoutes(dependencies: Dependencies) {
     ...pluginRoutes(),
     ...agentRoutes(dependencies),
     ...commentRoutes(dependencies),
+    ...noteRoutes(dependencies),
     ...lessonRoutes(dependencies),
     ...pwaRoutes(dependencies),
     ...identityRoutes(dependencies),
@@ -231,6 +234,7 @@ export async function fixtureDependencies(): Promise<Dependencies> {
   const progress = new MemoryProgressRepository();
   const agents = new MemoryAgentRepository([FIXTURE_ACCOUNT]);
   const comments = new MemoryCommentRepository(agents);
+  const notes = new MemoryNoteRepository(agents);
   const erasures = new MemoryErasureRepository(lessons, [
     progress,
     agents,
@@ -242,6 +246,7 @@ export async function fixtureDependencies(): Promise<Dependencies> {
       progress,
       agents,
       comments,
+      notes,
       erasures,
       identity,
     ]),
@@ -251,6 +256,7 @@ export async function fixtureDependencies(): Promise<Dependencies> {
     auth: new RejectingAuthenticator(),
     agents,
     comments,
+    notes,
     sessions: new HmacSessionCookies(
       randomSessionKey(),
       Date.now,

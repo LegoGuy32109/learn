@@ -4,6 +4,7 @@
 // a bearer token both work. Pushes are idempotent: an event is stored once however often it arrives.
 import type {
   CheckpointReply,
+  MissesReply,
   PullReply,
   PushReply,
   RejectedReply,
@@ -13,7 +14,7 @@ import type {
 import { frontierCount, selectCheckpoint } from "../../shared/learning/sync.js";
 import { authorize } from "../agents/access.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { crossSite, json, jsonBody, problem } from "../http.ts";
+import { crossSite, json, jsonBody, problem, time } from "../http.ts";
 import { base64Url, fromBase64Url } from "../identity/encoding.ts";
 import {
   LEARNING_STREAM,
@@ -21,6 +22,7 @@ import {
   type StreamName,
   validateBatch,
 } from "../progress/validation.ts";
+import { misses } from "../progress/misses.ts";
 import type {
   Evidence,
   ProgressStream,
@@ -29,6 +31,8 @@ import type {
 import type { StoredRevision } from "../repositories/lessons.ts";
 import { type Route, route } from "./route.ts";
 
+/** How far back wrong answers go when nobody says. */
+const MONTH_MS = 30 * 86_400_000;
 export const PROGRESS_READ_SCOPE = "lessons:read";
 export const PROGRESS_WRITE_SCOPE = "lessons:write";
 
@@ -329,6 +333,26 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
     push(NAVIGATION_STREAM),
     pull(LEARNING_STREAM),
     pull(NAVIGATION_STREAM),
+    route("GET", "/api/v1/misses", async (request) => {
+      const accountId = await account(
+        request,
+        dependencies,
+        PROGRESS_READ_SCOPE,
+      );
+      if (accountId instanceof Response) return accountId;
+      const given = new URL(request.url).searchParams.get("since");
+      const since = given === null ? Date.now() - MONTH_MS : time(given);
+      if (since === null) {
+        return problem(
+          422,
+          "Invalid time",
+          "Send since as a time, such as 2026-12-22T00:00:00Z.",
+        );
+      }
+      return privateJson({
+        misses: await misses(dependencies, accountId, since),
+      } satisfies MissesReply);
+    }),
     route("GET", "/api/v1/progress/checkpoint", async (request) => {
       const accountId = await account(
         request,

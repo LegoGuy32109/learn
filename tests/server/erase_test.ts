@@ -176,6 +176,7 @@ describe.each(STORAGES)("over %s storage", (storage) => {
     expect(await readJson<object>(changes)).toEqual({
       lessons: [],
       threads: [],
+      notes: [],
     });
     const undo = await app.call("POST", `${path}/undo`, cookie, { since: 0 });
     expect(await readJson<object>(undo)).toMatchObject({ undone: 0, left: 0 });

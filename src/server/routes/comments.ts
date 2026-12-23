@@ -18,10 +18,11 @@ import {
   type Caller,
   change,
   learner,
+  speaker,
 } from "../agents/access.ts";
 import type { ThreadBefore } from "../agents/undo.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { crossSite, json, jsonBody, problem } from "../http.ts";
+import { json, jsonBody, problem, time } from "../http.ts";
 import {
   type CommentQuery,
   type ReplyOutcome,
@@ -46,12 +47,6 @@ function onePage(found: CommentReply[]): CommentReply[] {
     return index === COMMENTS_PAGE || (index > 0 && bytes > PAGE_BYTES);
   });
   return end < 0 ? found : found.slice(0, end);
-}
-
-/** A time as an agent writes it: ISO 8601, or milliseconds. */
-function time(text: string): number | null {
-  const value = /^\d+$/.test(text) ? Number(text) : Date.parse(text);
-  return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 /** The cursor is opaque to the caller: the last comment's change and ID. */
@@ -88,28 +83,9 @@ function readQuery(url: URL, now: number): CommentQuery | string {
 }
 
 const NO_COMMENT = "No such comment on this account.";
+const NO_TOKEN =
+  "A token cannot write in a thread. Use a label from Settings, so the reply shows whose agent wrote it.";
 const LONG = `A comment is 1 to ${MAX_COMMENT} characters.`;
-
-/** Who replies or settles: the learner in the browser, or an agent with a label. A token does neither. */
-async function speaker(
-  request: Request,
-  dependencies: Dependencies,
-): Promise<Caller | Response> {
-  if (await dependencies.sessions.read(request)) {
-    const refused = crossSite(request);
-    if (refused) return refused;
-  }
-  const caller = await authorize(request, dependencies, {
-    scope: "lessons:write",
-    labels: "change",
-  });
-  if (caller instanceof Response || !caller.tokenPrefix) return caller;
-  return problem(
-    403,
-    "Label required",
-    "A token cannot write in a thread. Use a label from Settings, so the reply shows whose agent wrote it.",
-  );
-}
 
 /** The last message the writer read. An agent has to name it; the learner sees the thread. */
 function readAfter(value: unknown, caller: Caller): string | null | Response {
@@ -267,7 +243,7 @@ export function commentRoutes(dependencies: Dependencies): Route[] {
       "POST",
       "/api/v1/comments/:commentId/replies",
       async (request, { commentId }) => {
-        const caller = await speaker(request, dependencies);
+        const caller = await speaker(request, dependencies, NO_TOKEN);
         if (caller instanceof Response) return caller;
         const parsed = await jsonBody(request);
         if (parsed instanceof Response) return parsed;
@@ -330,7 +306,7 @@ export function commentRoutes(dependencies: Dependencies): Route[] {
       "PUT",
       "/api/v1/comments/:commentId/settled",
       async (request, { commentId }) => {
-        const caller = await speaker(request, dependencies);
+        const caller = await speaker(request, dependencies, NO_TOKEN);
         if (caller instanceof Response) return caller;
         const parsed = await jsonBody(request);
         if (parsed instanceof Response) return parsed;

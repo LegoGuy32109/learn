@@ -1,6 +1,6 @@
 # Learning with your AI
 
-Status: agreed on 2026-12-23, being built in the order at the end, which says how far it is. `docs/api-v1.md` stays the contract
+Status: agreed and built on 2026-12-23, in the order at the end. `docs/api-v1.md` stays the contract
 for what the server does today, and `docs/agent-api.md` the design under this one. When a
 part is built, its contract moves to `docs/api-v1.md`.
 
@@ -434,7 +434,8 @@ GET /api/v1/misses?since={time}   -> { misses: [Miss] }   the last 30 days witho
 ```
 
 A `Miss` is the lesson, the Concept, the stem, what the learner answered, the right answer,
-the belief behind the chosen option, when, and `laterCorrect`.
+the belief behind the chosen option, when, and `laterCorrect`: whether a Question of the same
+Concept was answered right after it.
 
 ### New codes
 
@@ -443,6 +444,7 @@ the belief behind the chosen option, when, and `laterCorrect`.
 | `409` | `thread.changed` | Read the thread again. It may need no answer now. |
 | `409` | `thread.full` | Settle it, or raise it in the chat. |
 | `409` | `note.stale` | Read the notes again. |
+| `409` | `note.exists` | Nothing. The note is there. |
 | `409` | `note.learners` | Leave it. Tell the user in the chat if it seems out of date. |
 | `409` | `memory.full` | Retire notes that no longer help. |
 | `422` | `note.evidence` | Name an answer or comment of this account, or send `inferred`. |
@@ -614,7 +616,7 @@ text is planned, because a false note can look like any other.
 | 1,000 characters a reply, 50 replies a thread, the last 10 only for the learner | A longer answer belongs in the chat or in a lesson. |
 | 4,000 replies for each account, the last 1,000 only for the learner | An AI that fills the rest cannot stop the learner from writing. |
 | 600 characters a note, 10 pieces of evidence, 200 current notes | An AI reads 100 at once, about 15,000 tokens. |
-| 1,000 wordings for each account | The oldest replaced wording makes room for a new one, but never one replaced in the last 30 days, so undo after a leak still finds it. Until then the answer is `memory.full`. |
+| 1,000 wordings for each account, the last 100 only for the learner | The oldest replaced wording makes room for a new one, but never one replaced in the last 30 days, so undo after a leak still finds it. Until then the answer is `memory.full`. |
 | 25 MB for lessons, as today | Replies and notes are short, so their number limits them. |
 
 Each correction stores the whole lesson again, about 25 KB. 25 MB holds about 1,000 of them.
@@ -639,9 +641,9 @@ Small pull requests in this order. Each ships alone, and its migration runs befo
    shelf's counts and `effect`. Nothing changes on screen. Migration 015.
 5. **Built.** **Corrections in the application.** A started lesson moves by itself, **Corrected**, **Redo**
    and the overview's line. The guide says so from here on.
-6. **Memory on the server.** Notes, their limits, the guide's lines, undo. Migration 016.
-7. **The Memory page.**
-8. **"What's next?"** Wrong answers in words, the guide's section and the schedule in the prompt.
+6. **Built.** **Memory on the server.** Notes, their limits, the guide's lines, undo. Migration 016.
+7. **Built.** **The Memory page.**
+8. **Built.** **"What's next?"** Wrong answers in words, the guide's section and the schedule in the prompt.
    Migration 017.
 
 Deleting comes first because it is small. Threads come next because they help from the first day

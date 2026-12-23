@@ -48,24 +48,26 @@ import { renderOverview } from "./overview.js";
 import { newAttempt, renderLearning } from "./learn.js";
 import { renderDrill } from "./drill.js";
 import { renderDeleted } from "./deleted.js";
+import { renderMemory } from "./memory.js";
 import { renderSettings } from "./settings.js";
 import { comments } from "./comments.js";
 
 /** @typedef {import("../../src/client/library/shelf-model.js").ShelfEntry} ShelfEntry */
 /** @typedef {import("../../src/client/library/shelf-model.js").RemoteLesson} RemoteLesson */
-/** Every surface the shell can show. @typedef {"shelf"|"overview"|"learn"|"drill"|"prompt"|"settings"|"deleted"} Surface */
+/** Every surface the shell can show. @typedef {"shelf"|"overview"|"learn"|"drill"|"prompt"|"settings"|"deleted"|"memory"} Surface */
 
 /** Surfaces that show no lesson, and their address. @type {ReadonlyMap<string, Surface>} */
 const PLACES = new Map([
   ["/settings", "settings"],
   ["/deleted", "deleted"],
+  ["/memory", "memory"],
 ]);
 
 /** What a session or the update policy calls a surface: one without a lesson is like the shelf. @param {Surface} surface */
 function lessonSurface(surface) {
-  return surface === "prompt" || surface === "settings" || surface === "deleted"
-    ? "shelf"
-    : surface;
+  return surface === "overview" || surface === "learn" || surface === "drill"
+    ? surface
+    : "shelf";
 }
 
 /** The values the server inlined into this page. */
@@ -845,6 +847,8 @@ async function paint() {
   } else if (state.surface === "deleted") {
     await rebuildShelf();
     renderDeleted(root, nav);
+  } else if (state.surface === "memory") {
+    renderMemory(root, nav);
   } else if (state.session) {
     const progress = await state.session.rebuildProgress();
     if (state.surface === "overview") {

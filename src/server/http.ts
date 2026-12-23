@@ -81,3 +81,9 @@ export async function jsonBody(request: Request): Promise<unknown | Response> {
     );
   }
 }
+
+/** A time as an agent writes it: ISO 8601, or milliseconds. */
+export function time(text: string): number | null {
+  const value = /^\d+$/.test(text) ? Number(text) : Date.parse(text);
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}

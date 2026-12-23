@@ -7,13 +7,14 @@ import { CHEVRON, escape, icon } from "../ui/controls.js";
 /** @typedef {import("./labels.js").FormerLabel} FormerLabel */
 /** @typedef {import("./labels.js").AgentChange} AgentChange */
 /** @typedef {import("./labels.js").ThreadChange} ThreadChange */
+/** @typedef {import("./labels.js").NoteChange} NoteChange */
 /** @typedef {"hour" | "day" | "week" | "all"} Span */
 
 /**
  * @typedef {{
  *   labels: AgentLabel[] | null,
  *   former: FormerLabel[],
- *   undo: { id: string, span: Span, since: number, lessons: AgentChange[] | null, threads: ThreadChange[] } | null,
+ *   undo: { id: string, span: Span, since: number, lessons: AgentChange[] | null, threads: ThreadChange[], notes: NoteChange[] } | null,
  *   done: string | null,
  *   max: number,
  *   open: string | null,
@@ -41,6 +42,8 @@ const ACTIONS = {
   delete: "deleted",
   reply: "replied",
   settle: "settled or opened",
+  note: "saved",
+  retire: "retired",
 };
 
 /** @param {number} count @param {string} thing */
@@ -48,15 +51,26 @@ function several(count, thing) {
   return count === 1 ? `1 ${thing}` : `${count} ${thing}s`;
 }
 
-/** "3 lessons and 1 comment", without what there is none of. @param {number} lessons @param {number} comments */
-export function amount(lessons, comments) {
-  return [
-    lessons || !comments ? several(lessons, "lesson") : "",
-    comments ? several(comments, "comment") : "",
-  ]
-    .filter(Boolean)
-    .join(" and ");
+/** "a, b and c". @param {string[]} parts */
+export function listed(parts) {
+  const last = parts.at(-1) ?? "";
+  return parts.length > 1
+    ? `${parts.slice(0, -1).join(", ")} and ${last}`
+    : last;
 }
+
+/** "3 lessons and 1 comment", without what there is none of. @param {number} lessons @param {number} comments @param {number} notes */
+function amount(lessons, comments, notes) {
+  return listed([
+    ...(lessons ? [several(lessons, "lesson")] : []),
+    ...(comments ? [several(comments, "comment")] : []),
+    ...(notes ? [several(notes, "note")] : []),
+  ]);
+}
+
+/** What the changes that stand with this label are about, or "" for none. @param {AgentLabel | FormerLabel} label */
+const changed = ({ lessonsChanged, threadsChanged, notesChanged }) =>
+  amount(lessonsChanged, threadsChanged, notesChanged);
 
 /** @param {number} time */
 function day(time) {
@@ -72,8 +86,7 @@ export function labelFacts(label) {
     return "Not used yet";
   }
   const used = `Used ${day(label.lastUsedAt)}`;
-  if (!label.lessonsChanged && !label.threadsChanged) return used;
-  return `${used}, ${amount(label.lessonsChanged, label.threadsChanged)} changed`;
+  return changed(label) ? `${used}, ${changed(label)} changed` : used;
 }
 
 /** The start of a comment, enough to know it by. @param {string} text */
@@ -87,7 +100,7 @@ function start(text) {
  * @param {NonNullable<LabelsState["undo"]>} undo
  * @param {boolean} busy
  */
-function undoPanel(name, { span, lessons, threads }, busy) {
+function undoPanel(name, { span, lessons, threads, notes }, busy) {
   const off = busy ? " disabled" : "";
   const spans = SPANS.map(
     ({ id, label }) =>
@@ -95,9 +108,10 @@ function undoPanel(name, { span, lessons, threads }, busy) {
   ).join("");
   const pick = `<label class="since">Changes from <select data-key="since"${off}>${spans}</select></label>`;
   let list = '<p class="how">Looking…</p>';
-  const any = lessons !== null && lessons.length + threads.length > 0;
+  const any =
+    lessons !== null && lessons.length + threads.length + notes.length > 0;
   if (any) {
-    /** @param {string} what @param {AgentChange | ThreadChange} change */
+    /** @param {string} what @param {AgentChange | ThreadChange | NoteChange} change */
     const row = (what, { actions, agents }) =>
       `<li><strong>${escape(what)}</strong> <span class="how">${actions
         .map((action) => ACTIONS[action])
@@ -109,6 +123,7 @@ function undoPanel(name, { span, lessons, threads }, busy) {
       ...threads.map((change) =>
         row(`Your comment “${start(change.body)}”`, change),
       ),
+      ...notes.map((change) => row(`The note “${start(change.body)}”`, change)),
     ];
     const lessonsBack = lessons.length
       ? "<p>Each lesson goes back to how it was before these changes. If you or another agent changed the same tags or text since, that goes back too. Lessons it added move to your deleted lessons.</p>"
@@ -116,13 +131,18 @@ function undoPanel(name, { span, lessons, threads }, busy) {
     const threadsBack = threads.length
       ? "<p>Its replies to your comments are removed. What you wrote stays.</p>"
       : "";
+    const notesBack = notes.length
+      ? "<p>Notes it saved are removed. Notes it replaced or retired stand again.</p>"
+      : "";
     list = `<ul class="changed" tabindex="0" aria-label="What ${escape(name)} changed">${rows.join(
       "",
-    )}</ul>${lessonsBack}${threadsBack}`;
+    )}</ul>${lessonsBack}${threadsBack}${notesBack}`;
   } else if (lessons) list = "<p>It changed nothing in that time.</p>";
   const yes = any
     ? `<button type="button" class="go" data-agent="undo-yes" data-key="undo-yes"${off}>${
-        busy ? "Undoing…" : `Undo in ${amount(lessons.length, threads.length)}`
+        busy
+          ? "Undoing…"
+          : `Undo in ${amount(lessons.length, threads.length, notes.length)}`
       }</button>`
     : "";
   return `<div class="undo">${pick}${list}<div class="choices">${yes}<button type="button" class="go quiet" data-agent="undo-no" data-key="undo-no"${off}>Cancel</button></div></div>`;
@@ -134,9 +154,8 @@ function formerRow(label, state) {
   const open = state.undo?.id === label.id ? state.undo : null;
   return `<li data-label="${id}"><div class="head"><span class="name"><span><strong>${escape(
     label.name,
-  )}</strong><span class="how">Off since ${day(label.turnedOffAt)}, ${amount(
-    label.lessonsChanged,
-    label.threadsChanged,
+  )}</strong><span class="how">Off since ${day(label.turnedOffAt)}, ${changed(
+    label,
   )} changed</span></span></span>${
     open
       ? ""
@@ -172,7 +191,7 @@ function details(label, state) {
   const actions = ask
     ? `<p class="ask">${ask.text}</p><div class="choices"><button type="button" class="go" data-agent="yes" data-key="yes"${off}>${ask.yes}</button><button type="button" class="go quiet" data-agent="no" data-key="no"${off}>Cancel</button></div>`
     : `<div class="choices"><button type="button" class="go quiet" data-agent="replace" data-key="replace"${off}>Replace</button><button type="button" class="go quiet" data-agent="off" data-key="off"${off}>Turn off</button>${
-        label.lessonsChanged || label.threadsChanged
+        changed(label)
           ? `<button type="button" class="go quiet" data-agent="undo" data-key="undo:${escape(label.id)}"${off}>Undo changes</button>`
           : ""
       }</div>`;

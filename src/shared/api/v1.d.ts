@@ -297,6 +297,8 @@ export interface AgentLabelReply {
   lessonsChanged: number;
   /** The same for the comments it replied to, settled or opened again. */
   threadsChanged: number;
+  /** The same for the notes it saved, replaced or retired. */
+  notesChanged: number;
 }
 
 /** A label that was turned off or replaced, whose changes can still be undone. */
@@ -306,6 +308,7 @@ export interface FormerLabelReply {
   turnedOffAt: number;
   lessonsChanged: number;
   threadsChanged: number;
+  notesChanged: number;
 }
 
 /** One lesson that calls with a label changed, and how. */
@@ -330,19 +333,30 @@ export interface ThreadChangeReply {
   lastChangedAt: number;
 }
 
+/** One note that calls with a label saved, replaced or retired. */
+export interface NoteChangeReply {
+  noteId: string;
+  /** Its newest wording. */
+  body: string;
+  agents: string[];
+  actions: Array<"note" | "retire">;
+  lastChangedAt: number;
+}
+
 /** `GET /api/v1/agent-labels/{label_id}/changes`: in each list the last changed first. */
 export interface AgentChangesReply {
   lessons: AgentChangeReply[];
   threads: ThreadChangeReply[];
+  notes: NoteChangeReply[];
 }
 
 /** `POST /api/v1/agent-labels/{label_id}/undo`. */
 export interface UndoReply {
-  /** How many lessons and comments went back to how they were. */
+  /** How many lessons, comments and notes went back to how they were. */
   undone: number;
   /** Lessons that somebody else deleted since, which stay deleted. */
   failed: number;
-  /** Lessons and comments this request did not get to. Send it again while this is not 0. */
+  /** Lessons, comments and notes this request did not get to. Send it again while this is not 0. */
   left: number;
 }
 
@@ -417,6 +431,82 @@ export interface SettleRequest {
   settled: boolean;
   /** As in a reply. An agent must send it. */
   after?: string;
+}
+
+/** One Question the learner did not get right, in the words they saw. */
+export interface MissReply {
+  /** The answer, which a note can name as evidence. */
+  answerId: string;
+  lessonId: string;
+  /** The titles of the lesson and the Concept. */
+  lesson: string;
+  concept: string;
+  questionId: string;
+  stem: string;
+  /** What the learner chose or typed, or null for "I don't know". */
+  answered: string | null;
+  right: string;
+  /** The misconception that leads to the option they chose, when the lesson names one. */
+  belief: string | null;
+  answeredAt: string;
+  /** Whether they answered a Question of the same Concept right after this. */
+  laterCorrect: boolean;
+}
+
+/** `GET /api/v1/misses`: the last one first, at most 50. */
+export interface MissesReply {
+  misses: MissReply[];
+}
+
+/** `POST /api/v1/memory` and `PUT /api/v1/memory/{note_id}`: one fact about the learner. */
+export interface NoteRequest {
+  kind: "goal" | "preference" | "known" | "misconception" | "request";
+  /** One lesson tag, or null for a note about everything. */
+  topic: string | null;
+  body: string;
+  /** Whether the learner said it, an answer or comment of theirs showed it, or it is a guess. */
+  basis: "said" | "shown" | "inferred";
+  /** IDs of answers, comments, Questions or lessons. */
+  evidence: string[];
+}
+
+/** A note as it stands. */
+export interface NoteReply extends NoteRequest {
+  /** The note, the same for all its wordings. */
+  id: string;
+  /** This wording. An agent sends it as `base` to replace the note. */
+  wordingId: string;
+  /** Who wrote this wording, from the way the call signed in. No agent can replace the learner's. */
+  from: "learner" | "agent";
+  /** As in a reply to a comment. */
+  agent: string | null;
+  label: string | null;
+  createdAt: number;
+}
+
+/** A wording that was replaced, or the last one of a retired note. */
+export interface EndedNoteReply extends NoteReply {
+  endedAt: number;
+  /** The agent that replaced or retired it. Null when the learner did. */
+  endedBy: string | null;
+}
+
+/** `GET /api/v1/memory`. */
+export interface NotesReply {
+  /** How to read what follows. */
+  note: string;
+  /** Goals and preferences first, then the newest. At most 100. */
+  notes: NoteReply[];
+  /** Every topic with how many notes stand under it. */
+  topics: Array<{ topic: string | null; notes: number }>;
+}
+
+/** `GET /api/v1/memory?all=true`, for the learner's own page. */
+export interface AllNotesReply {
+  /** Every note that stands, in the same order. */
+  notes: NoteReply[];
+  /** Every wording that does not stand anymore, the last ended first. */
+  ended: EndedNoteReply[];
 }
 
 /** `GET /api/v1/comments`: the oldest change first. */

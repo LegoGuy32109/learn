@@ -8,12 +8,16 @@ import {
   turnOffLabel,
   undoLabel,
 } from "../../src/client/agents/labels.js";
-import { labelsView, SPANS } from "../../src/client/agents/labels-view.js";
+import {
+  labelsView,
+  listed,
+  SPANS,
+} from "../../src/client/agents/labels-view.js";
 import { MAX_LABELS } from "../../src/shared/agents/label.js";
 
 /** @typedef {import("../../src/client/agents/labels-view.js").LabelsState} LabelsState */
 
-export const AGENTS_SECTION = `<section class="setting agents" aria-labelledby="agents-label"><h2 id="agents-label">Agents</h2><p>A label lets your own agent work with your lessons. It can read everything on your shelf, your answers, progress, comments and their replies included. It can answer your comments, and add, update, tag, archive and delete lessons. You can restore what it deletes. It can't record progress or sign in as you.</p><div id="agent-labels"></div><p class="sr" id="agents-said" role="status"></p></section>`;
+export const AGENTS_SECTION = `<section class="setting agents" aria-labelledby="agents-label"><h2 id="agents-label">Agents</h2><p>A label lets your own agent work with your lessons. It can read everything on your shelf, your answers, progress, comments, their replies and the notes about you included. It can answer your comments, keep notes, and add, update, tag, archive and delete lessons. You can restore what it deletes. It can't record progress or sign in as you.</p><div id="agent-labels"></div><p class="sr" id="agents-said" role="status"></p></section>`;
 
 /** @returns {LabelsState} */
 function fresh() {
@@ -145,6 +149,7 @@ export function mountAgents(root, reloadShelf) {
       since: Math.max(0, Date.now() - back) || 0,
       lessons: null,
       threads: [],
+      notes: [],
     };
     state.undo = undo;
     state.confirm = state.problem = state.done = null;
@@ -166,11 +171,15 @@ export function mountAgents(root, reloadShelf) {
     const outcome = await run(() => undoLabel(undo.id, undo.since));
     if (!outcome) return;
     const { undone, failed } = outcome.value;
-    const one = undo.lessons?.length ? "lesson" : "comment";
+    const kinds = [
+      ...(undo.lessons?.length ? ["lesson"] : []),
+      ...(undo.threads.length ? ["comment"] : []),
+      ...(undo.notes.length ? ["note"] : []),
+    ];
     const what =
       undone === 1
-        ? `1 ${undo.lessons?.length && undo.threads.length ? "of them" : one} is`
-        : `${undone} ${undo.lessons?.length && undo.threads.length ? "lessons and comments" : `${one}s`} are`;
+        ? `1 ${kinds.length > 1 ? "of them" : kinds[0]} is`
+        : `${undone} ${listed(kinds.map((kind) => `${kind}s`))} are`;
     state.undo = null;
     state.done = `${what} back to how ${undone === 1 ? "it was" : "they were"}.${
       failed

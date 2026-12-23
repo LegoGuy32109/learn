@@ -8,6 +8,7 @@ import type { AgentRepository } from "./repositories/agents.ts";
 import type { CommentRepository } from "./repositories/comments.ts";
 import type { ErasureRepository } from "./repositories/erasures.ts";
 import type { LessonRepository } from "./repositories/lessons.ts";
+import type { NoteRepository } from "./repositories/notes.ts";
 import type { ProgressRepository } from "./repositories/progress.ts";
 
 /** Everything a route group needs from the outside world. Bootstrap decides the concrete adapters. */
@@ -23,6 +24,8 @@ export interface Dependencies {
   agents: AgentRepository;
   /** What learners wrote for their agents. */
   comments: CommentRepository;
+  /** What agents noted about learners. */
+  notes: NoteRepository;
   /** `off` turns every label off at once; tokens go on working. Omitted, labels work. */
   agentApi?: "on" | "off";
   /** Names the shell version for the service worker. Omitted, the shell on disk is hashed once per process. */

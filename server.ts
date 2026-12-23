@@ -12,6 +12,7 @@ import { TursoIdentityRepository } from "./src/server/repositories/identity.ts";
 import { TursoAccountRepository } from "./src/server/repositories/accounts.ts";
 import { TursoAgentRepository } from "./src/server/repositories/agents.ts";
 import { TursoCommentRepository } from "./src/server/repositories/comments.ts";
+import { TursoNoteRepository } from "./src/server/repositories/notes.ts";
 import { TursoErasureRepository } from "./src/server/repositories/erasures.ts";
 import { TursoLessonRepository } from "./src/server/repositories/lessons.ts";
 import { TursoProgressRepository } from "./src/server/repositories/progress.ts";
@@ -33,6 +34,7 @@ const app = createApp({
   auth: new TokenAuthenticator(db),
   agents: new TursoAgentRepository(db),
   comments: new TursoCommentRepository(db),
+  notes: new TursoNoteRepository(db),
   // The switch for abuse: with `off` every label stops at once.
   agentApi: process.env.LEARN_AGENT_API === "off" ? "off" : "on",
   sessions: new HmacSessionCookies(sessionKey, Date.now, (account, passkey) =>
