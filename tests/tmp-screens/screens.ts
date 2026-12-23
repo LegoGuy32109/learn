@@ -16,39 +16,35 @@ async function walk(size: keyof typeof sizes, scheme: "light" | "dark") {
   await deps.agents.createLabel(FIXTURE_ACCOUNT.id, "ChatGPT", phrase);
   const server = Bun.serve({ port: 0, fetch: createApp(deps) });
   const origin = `http://127.0.0.1:${server.port}`;
-  const doc = authoredLesson("How caches decide");
-  const send = async (path: string) => { const r = await fetch(`${origin}/api/v1/lessons${path}`, { method: "POST", headers: { "x-learn-label": phrase, "x-learn-agent": "claude-code", "content-type": "application/json" }, body: JSON.stringify(doc) }); if (r.status !== 201) throw new Error(await r.text()); return await r.json(); };
-  const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+  const press = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).click();
+  const agent = async (method: string, path: string, note?: object) => { const r = await fetch(`${origin}/api/v1/memory${path}`, { method, headers: { "x-learn-label": phrase, "x-learn-agent": "claude-code", "content-type": "application/json" }, body: note && JSON.stringify(note) }); if (!r.ok) throw new Error(await r.text()); return r.status === 204 ? null : await r.json(); };
   try {
-    const first = await send("");
+    await agent("POST", "", { kind: "goal", topic: null, basis: "said", body: "Wants to read async Rust at work without help." });
+    await agent("POST", "", { kind: "preference", topic: null, basis: "inferred", body: "Wants a worked example before the rule." });
+    const known = await agent("POST", "", { kind: "known", topic: "networking", basis: "said", body: "Knows max-age." });
+    await agent("PUT", `/${known.id}?base=${known.wordingId}`, { kind: "known", topic: "networking", basis: "said", body: "Can say when a response must be revalidated, and which header asks for it. Has not met stale-while-revalidate yet." });
+    await agent("POST", "", { kind: "misconception", topic: "rust", basis: "inferred", body: "Mixes up moving a value and copying it." });
+    const old = await agent("POST", "", { kind: "request", topic: "rust", basis: "said", body: "Wants something on Pin after this lesson." });
+    await agent("DELETE", `/${old.id}`);
     const context = await browser.newContext({ ...sizes[size], colorScheme: scheme });
     await context.addCookies([await sessionCookie(deps, origin)]);
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
-    const shot = async (n: string) => { await page.waitForTimeout(300); await page.screenshot({ path: `${out}/${size}-${scheme}-${n}.png` }); };
-    await page.goto(`${origin}/learn/${first.lessonId}`);
-    await press(page, "Start lesson");
-    let asked = "";
-    for (const { cards } of doc.concepts) { await readCards(page, cards.length); asked = await answerCorrectly(page); await press(page, "Continue"); }
-    for (let i = 0; i < 3; i++) { await answerCorrectly(page); await press(page, "Continue"); }
-    await page.locator(".lessonhero").waitFor();
-    await expect.poll(async () => (await (await fetch(`${origin}/api/v1/shelf`, { headers: { "x-learn-label": phrase } })).json()).lessons.find((l: { lessonId: string }) => l.lessonId === first.lessonId).progress?.conceptsLearned).toBe(3);
-    doc.questions.find((q) => asked.includes(q.stem))!.stem += " Exactly?";
-    doc.concepts[0].cards[0].body[0] = doc.concepts[0].cards[0].body[0].replace("may serve it", "can serve it");
-    await send(`/${first.lessonId}/revisions?base=${first.revisionId}`);
-    await page.goto(`${origin}/`);
-    await page.locator(".lesson").first().waitFor();
-    await shot("1-shelf");
-    await page.goto(`${origin}/learn/${first.lessonId}`);
-    await page.locator("#corrected-notice").waitFor();
-    await shot("2-overview");
-    await press(page, "Redo 1 concept");
-    await shot("3-redo");
-    for (let i = 0; i < 9 && !(await page.locator(".cardtop .corrected").count()); i++) { await page.locator(".footer .back").click(); await page.waitForTimeout(60); }
-    await shot("4-card");
-    await page.locator(".cardtop .corrected").click();
-    await shot("5-was");
+    const shot = async (n: string, fullPage = false) => { await page.waitForTimeout(300); await page.screenshot({ path: `${out}/${size}-${scheme}-${n}.png`, fullPage }); };
+    await page.goto(`${origin}/settings`);
+    await page.locator("#memory-label").scrollIntoViewIfNeeded();
+    await shot("1-settings");
+    await press(page, "Open memory");
+    await page.locator(".notes").first().waitFor();
+    await page.getByText("1 earlier wording").click();
+    await page.getByText("1 retired note").click();
+    await shot("2-memory", true);
+    await press(page, /^Edit: Can say/);
+    await shot("3-edit", true);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await press(page, /^Delete: Can say/);
+    await shot("4-delete", true);
   } catch (e) { console.log("FAILED", size, scheme, String(e).slice(0, 900)); }
   await browser.close(); await server.stop(true);
 }
