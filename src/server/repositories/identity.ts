@@ -3,6 +3,7 @@
 // The Turso adapter is used by server.ts; the memory adapter backs browser and server tests.
 
 import type { Client } from "../db.ts";
+import type { AccountMemory } from "./accounts.ts";
 import { MAX_WRONG_CODES, WRONG_CODE_WINDOW_MS } from "../identity/recovery.ts";
 
 export interface Account {
@@ -406,7 +407,9 @@ export class TursoIdentityRepository implements IdentityRepository {
 }
 
 /** In-memory adapter with the same semantics, for the database-free test application. */
-export class MemoryIdentityRepository implements IdentityRepository {
+export class MemoryIdentityRepository
+  implements IdentityRepository, AccountMemory
+{
   private accounts = new Map<string, Account>();
   private credentialRows = new Map<string, PasskeyCredential>();
   private invites = new Map<string, Invite>();
@@ -419,6 +422,19 @@ export class MemoryIdentityRepository implements IdentityRepository {
 
   constructor(accounts: Account[] = []) {
     for (const account of accounts) this.accounts.set(account.id, account);
+  }
+
+  forgetAccount(accountId: string): void {
+    this.accounts.delete(accountId);
+    this.codes.delete(accountId);
+    for (const rows of [this.credentialRows, this.invites, this.challenges]) {
+      for (const [id, row] of rows) {
+        if (row.accountId === accountId) rows.delete(id);
+      }
+    }
+    for (const [id, owner] of this.removed) {
+      if (owner === accountId) this.removed.delete(id);
+    }
   }
 
   account(id: string): Promise<Account | null> {

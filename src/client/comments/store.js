@@ -2,6 +2,7 @@
 // The learner's comments on this device. They have a database of their own: a page from an older
 // version keeps its connection to the first one open, and would hold up an upgrade of it.
 import { field } from "../../shared/json.js";
+import { databaseName } from "../storage/holder.js";
 import { isComment } from "./place.js";
 
 /** @typedef {import("./place.js").Comment} Comment */
@@ -35,7 +36,7 @@ function isRecord(value) {
  */
 function transact(mode, work) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(COMMENTS_DB, 1);
+    const request = indexedDB.open(databaseName(COMMENTS_DB), 1);
     request.onupgradeneeded = () => {
       request.result.createObjectStore(STORE, { keyPath: "id" });
     };

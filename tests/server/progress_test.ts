@@ -267,6 +267,7 @@ test("repeated upload of the same events is accepted once and returns success ea
 
 test("events arriving out of order produce the same progress and checkpoint as in order", async () => {
   const h = await harness();
+  const other = await harness();
   const concept = lesson.concepts[0];
   const cards = concept.cards.map((card) =>
     event("card_seen", { cardId: card.id, conceptId: concept.id }),
@@ -285,39 +286,37 @@ test("events arriving out of order produce the same progress and checkpoint as i
     learningEvents.map((made) => made.id),
     "late",
   );
-  // The owner account receives everything in order; another account receives it reversed, in pieces.
+  // One server receives everything in order; another receives it reversed, in pieces.
   expect(
     (await h.push("learning-events", learningEvents)).status,
   ).toStrictEqual(200);
   expect(
     (await h.push("navigation-events", [early, late])).status,
   ).toStrictEqual(200);
-  expect(
-    (await h.push("navigation-events", [late], h.bearer(OTHER))).status,
-  ).toStrictEqual(200);
+  expect((await other.push("navigation-events", [late])).status).toStrictEqual(
+    200,
+  );
   expect(
     (
-      await h.push(
+      await other.push(
         "learning-events",
         [...learningEvents].reverse().slice(0, 3),
-        h.bearer(OTHER),
       )
     ).status,
   ).toStrictEqual(200);
   expect(
     (
-      await h.push(
+      await other.push(
         "learning-events",
         [...learningEvents].reverse().slice(3),
-        h.bearer(OTHER),
       )
     ).status,
   ).toStrictEqual(200);
-  expect(
-    (await h.push("navigation-events", [early], h.bearer(OTHER))).status,
-  ).toStrictEqual(200);
+  expect((await other.push("navigation-events", [early])).status).toStrictEqual(
+    200,
+  );
   const ordered = await h.pullAll("learning-events");
-  const reversed = await h.pullAll("learning-events", h.bearer(OTHER));
+  const reversed = await other.pullAll("learning-events");
   expect(new Set(ordered.map((made) => made.id))).toStrictEqual(
     new Set(reversed.map((made) => made.id)),
   );
@@ -334,9 +333,7 @@ test("events arriving out of order produce the same progress and checkpoint as i
     learned: true,
   });
   expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("late");
-  expect(
-    (await h.checkpoint(h.bearer(OTHER))).checkpoint?.marker,
-  ).toStrictEqual("late");
+  expect((await other.checkpoint()).checkpoint?.marker).toStrictEqual("late");
 });
 
 test("events from an epoch older than the stream's current epoch are rejected with a structured error, on push and on pull", async () => {

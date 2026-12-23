@@ -278,7 +278,8 @@ the resolver. It never trusts a normalized object asserted by a client.
 
 The account associated with the bearer token receives ownership and authorship.
 Submitting the same fingerprint again for that account returns the existing
-revision instead of duplicating it.
+revision instead of duplicating it. An account can have 500 lessons, deleted ones included:
+the next one gets `409`, `lessons.limit`, and an update to a lesson it has still works.
 
 An update can name the revision it was made from, as `POST
 .../revisions?base=<revision_id>`. When that revision is no longer the newest, the
@@ -377,9 +378,9 @@ lesson Outdated when progress exists on an older revision than
 old evidence is kept but never read again.
 
 The page shell at `/learn/{lesson_id}` inlines the newest revision of that
-lesson for its signed-in owner. A visitor who is not signed in gets a private
+lesson for its signed-in owner. No page and no reply carries another account's lesson. A visitor who is not signed in gets a private
 page with nothing but a passkey sign-in; a new device joins through an invite
-link. Only tests serve the featured lesson to guests.
+link. Only tests serve a demo lesson to guests.
 
 ## Labels for agents
 
@@ -469,6 +470,7 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 | `403` | `label.forbidden` | This is for the user, such as progress, comments or labels. |
 | `403` | `label.off` | Labels are off on this site for now. |
 | `409`, `410` | `lesson.deleted` | Ask the user to restore the lesson in the Deleted tab. |
+| `409` | `lessons.limit` | The account has 500 lessons, deleted ones included. Tell the user. |
 | `409` | `labels.limit` | In Settings only: the account has 10 labels. |
 | `409` | `revision.stale` | Read the lesson again and repeat the change on `latestRevisionId`. |
 | `429` | `changes.limit` | Wait for the seconds in `retry-after`. |
@@ -546,6 +548,7 @@ POST   /api/v1/passkeys/authentication-options  {} -> { options }
 POST   /api/v1/passkeys/authentications         { credential } -> session cookie
 GET    /api/v1/session                          { signedIn, displayName }
 DELETE /api/v1/session                          clears the cookie
+DELETE /api/v1/account                          session -> 204, clears the cookie
 ```
 
 - An invite adds one device to the account of the signed-in learner, or of an owner-scoped
@@ -592,6 +595,23 @@ one and every invite it opened. One address can send five wrong codes an hour; t
 `429`, `recovery.limit`, for a right one too. Without a device and without the code the
 account is lost.
 
+### Deleting an account
+
+**Delete my account** in **Settings** asks the learner to type a word, and then calls
+`DELETE /api/v1/account`. One transaction removes the account's lessons with their revisions,
+its progress, comments, labels with the change log, tokens, passkeys and recovery code.
+Nothing is kept, and nobody can restore it. Every session, token and label of the account
+stops at once.
+
+The browser then clears what this device kept. Another device shows the sign-in page from its
+next request on, and keeps the lessons it saved until its browser data is cleared.
+
+### Two accounts on one device
+
+A browser keeps one set of databases for each account that signed in there, so one learner
+never sees another's lessons, and progress that waits to be sent goes only to the account that
+made it. The page names its account to the application in `__SESSION__.accountId`.
+
 Mint a link from the laptop with `bun run invite:mint` (see
 `docs/turso-databases.md`), open it on the phone, and register.
 
@@ -620,7 +640,7 @@ GET  /api/v1/progress/checkpoint?revision=&epoch=                         -> { c
   Questions must exist in it, and an answer's `correct` is recomputed with the
   shared evaluator. A batch with any rejected event stores nothing and answers
   `422` with `code: "events.rejected"` and one `rejections` entry per fault. An
-  unknown revision, or one the account neither owns nor may read as published,
+  unknown revision, or one of a lesson the account does not own,
   answers `404` with `code: "revision.unknown"`.
 - **Epochs.** The server keeps one stream per account and Lesson: the revision
   being learned and the current epoch. A push at a higher epoch advances it,

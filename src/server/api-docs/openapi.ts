@@ -23,6 +23,7 @@ import {
   MAX_QUOTE,
 } from "../../shared/comments/comment.js";
 import { MAX_LESSON_BYTES } from "../http.ts";
+import { MAX_LESSONS } from "../repositories/lessons.ts";
 import { MAX_BATCH_EVENTS } from "../progress/validation.ts";
 import { DEFAULT_PULL_LIMIT, MAX_PULL_LIMIT } from "../routes/progress.ts";
 import { capabilitiesFor } from "./capabilities.ts";
@@ -233,7 +234,7 @@ const problems = {
     },
   ),
   progressNotFound: problemResponse(
-    "The Lesson Revision is unknown to this account: it is neither owned nor published. `code` is `revision.unknown`.",
+    "The Lesson Revision is unknown to this account: it belongs to no lesson of the account. `code` is `revision.unknown`.",
     {
       ...problem(
         404,
@@ -267,14 +268,15 @@ const staleRevision = problemResponse(
   },
 );
 
-const deletedDetail =
-  "This lesson was deleted. Ask your user to restore it in the Deleted tab of their shelf. Nothing was stored.";
-
-const deletedOnWrite = problemResponse(
-  "The lesson was deleted, or this document belongs to a deleted one. `code` is `lesson.deleted`. Only the learner can restore it.",
+const refusedLesson = problemResponse(
+  `The account has ${MAX_LESSONS} lessons, deleted ones included (\`code\` is \`lessons.limit\`), or this document belongs to a deleted lesson (\`lesson.deleted\`).`,
   {
-    ...problem(409, "Deleted lesson", deletedDetail),
-    code: "lesson.deleted",
+    ...problem(
+      409,
+      "Too many lessons",
+      `An account can have ${MAX_LESSONS} lessons, deleted ones included. Tell your user. A new revision of a lesson still works. Nothing was stored.`,
+    ),
+    code: "lessons.limit",
   },
 );
 
@@ -1229,7 +1231,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             400: problems[400],
             401: problems[401],
             403: problems[403],
-            409: deletedOnWrite,
+            409: refusedLesson,
             413: problems[413],
             422: resolutionFailed,
             429: problems[429],
@@ -1733,6 +1735,20 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                 code: "passkey.last",
               },
             ),
+          },
+        },
+      },
+      "/api/v1/account": {
+        delete: {
+          tags: ["sign-in"],
+          operationId: "deleteAccount",
+          summary: "Delete the account and everything in it, for good",
+          description:
+            "Its lessons, progress, comments, labels, tokens and devices go in one step, and every session ends. Nobody can bring them back.",
+          security: [{ session: [] }],
+          responses: {
+            204: { description: "The account is gone, and so is the cookie." },
+            ...learnerOnly("delete an account"),
           },
         },
       },

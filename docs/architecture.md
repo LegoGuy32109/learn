@@ -153,6 +153,11 @@ progress stream per account and Lesson; a stream epoch prevents an old offline
 device from restoring deliberately discarded progress, and the browser adopts a
 newer epoch only through the explicit discard flow.
 
+Several learners can sign in in one browser. Each account has its own IndexedDB
+databases there (`src/client/storage/holder.js`), so nobody sees another's lessons and
+no progress goes to the wrong account. The page says whose it is, and offline the last
+account to sign in still holds the device.
+
 Navigation checkpoints are projections over immutable `navigation_checkpointed`
 events, not local-only mutable state. The canonical checkpoint is selected by
 `src/shared/learning/sync.js` on both sides: the checkpoint that depends on the

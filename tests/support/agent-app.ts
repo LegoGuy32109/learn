@@ -26,7 +26,14 @@ import {
   HmacSessionCookies,
   randomSessionKey,
 } from "../../src/server/identity/sessions.ts";
-import { TursoProgressRepository } from "../../src/server/repositories/progress.ts";
+import {
+  MemoryProgressRepository,
+  TursoProgressRepository,
+} from "../../src/server/repositories/progress.ts";
+import {
+  MemoryAccountRepository,
+  TursoAccountRepository,
+} from "../../src/server/repositories/accounts.ts";
 import type { Client } from "../../src/server/db.ts";
 import type { AgentLabelReply } from "../../src/shared/api/v1.d.ts";
 import { resolveLesson } from "../../src/shared/authoring/resolver.js";
@@ -93,9 +100,14 @@ export async function agentApp(
       args: [OWNER, prefix, await tokenHash(token), JSON.stringify(scopes)],
     });
   }
-  const identity = db
-    ? new TursoIdentityRepository(db)
-    : new MemoryIdentityRepository(ACCOUNTS);
+  const memory = {
+    lessons: new FixtureLessonRepository(DEMO_LESSON, "nobody"),
+    progress: new MemoryProgressRepository(),
+    agents: new MemoryAgentRepository(ACCOUNTS, tick),
+    comments: new MemoryCommentRepository(tick),
+  };
+  const memoryIdentity = new MemoryIdentityRepository(ACCOUNTS);
+  const identity = db ? new TursoIdentityRepository(db) : memoryIdentity;
   const dependencies: Dependencies = {
     ...fixtures,
     sessions: new HmacSessionCookies(
@@ -106,6 +118,7 @@ export async function agentApp(
     passkeys: new PasskeyService(identity, tick),
     ...(db
       ? {
+          accounts: new TursoAccountRepository(db),
           lessons: new TursoLessonRepository(db),
           progress: new TursoProgressRepository(db),
           auth: new TokenAuthenticator(db, tick),
@@ -113,10 +126,12 @@ export async function agentApp(
           comments: new TursoCommentRepository(db, tick),
         }
       : {
-          lessons: new FixtureLessonRepository(DEMO_LESSON, "nobody"),
+          ...memory,
+          accounts: new MemoryAccountRepository([
+            ...Object.values(memory),
+            memoryIdentity,
+          ]),
           auth: stubAuthenticator({ [token]: { accountId: OWNER, scopes } }),
-          agents: new MemoryAgentRepository(ACCOUNTS, tick),
-          comments: new MemoryCommentRepository(tick),
         }),
     ...options,
   };

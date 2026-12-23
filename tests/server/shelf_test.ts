@@ -257,5 +257,8 @@ test("the in-memory repository behaves like the database one: idempotent fingerp
   expect(
     (await repository.latestRevision("owner", first.lessonId))?.revisionId,
   ).toStrictEqual(first.revisionId);
-  expect((await repository.featured())?.title).toStrictEqual(fixture.title);
+  expect((await repository.featured("owner"))?.title).toStrictEqual(
+    fixture.title,
+  );
+  expect(await repository.featured("other")).toBeNull();
 });

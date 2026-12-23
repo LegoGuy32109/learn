@@ -5,6 +5,7 @@
 import { accountPanel, handleAccount } from "./account.js";
 import { AGENTS_SECTION, forgetAgents, mountAgents } from "./agents.js";
 import { DEVICES_SECTION, forgetDevices, mountDevices } from "./devices.js";
+import { forgetEndAccount, mountEndAccount } from "./end-account.js";
 import { backButton, bind } from "../../src/client/ui/controls.js";
 import { applyTheme, readTheme, saveTheme } from "../../src/client/ui/theme.js";
 import { ACCENTS, MODES, THEME_COLORS } from "../../src/shared/theme.js";
@@ -79,7 +80,7 @@ export function renderSettings(root, nav) {
   ).join("");
   const account = `<section class="setting" aria-labelledby="account-label"><h2 id="account-label">Account</h2>${accountPanel(
     nav.account,
-  )}</section>`;
+  )}${nav.account.signedIn ? '<div class="agents" id="end-account"></div>' : ""}</section>`;
   const accentGroup = `<div role="group" aria-labelledby="accent-label"><h3 id="accent-label">Accent</h3><div class="themeshelf">${accents}</div></div>`;
   const modeGroup = `<div role="group" aria-labelledby="mode-label"><h3 id="mode-label">Mode</h3><p>Device follows this device's own light or dark setting.</p><div class="themeshelf">${modes}</div></div>`;
   const appearance = `<section class="setting" aria-labelledby="appearance-label"><h2 id="appearance-label">Appearance</h2><p>Kept on this device only.</p>${accentGroup}${modeGroup}</section>`;
@@ -90,9 +91,11 @@ export function renderSettings(root, nav) {
   if (nav.account.signedIn) {
     mountAgents(root, () => nav.reloadShelf());
     mountDevices(root);
+    mountEndAccount(root, nav);
   } else {
     forgetAgents();
     forgetDevices();
+    forgetEndAccount();
   }
   bind(
     root,

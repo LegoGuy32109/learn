@@ -18,6 +18,12 @@ const add = /** @type {HTMLButtonElement} */ (register.querySelector("button"));
 /** What the right code was traded for. A cancelled passkey can be tried again with it. */
 let invite = "";
 
+if (location.hash === "#account-deleted") {
+  status.textContent =
+    "Your account is deleted. You can delete its passkey from your device too.";
+  history.replaceState(null, "", "/");
+}
+
 button.addEventListener("click", async () => {
   button.disabled = true;
   status.textContent = "Waiting for your passkey…";

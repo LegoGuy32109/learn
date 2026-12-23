@@ -1,6 +1,7 @@
 // Labels and the log of the changes agents make with them. The hourly limit counts the log, so a
 // change is written there before it is made: two calls at once cannot both take the last place.
 import type { Client, Row } from "../db.ts";
+import type { AccountMemory } from "./accounts.ts";
 import { MAX_CHANGES_PER_HOUR, MAX_LABELS } from "../../shared/agents/label.js";
 
 export const HOUR_MS = 3_600_000;
@@ -316,7 +317,7 @@ interface MemoryLabel extends Omit<Label, "lessonsChanged"> {
 }
 
 /** The in-memory twin, for the database-free application. A parity test holds it to the SQL. */
-export class MemoryAgentRepository implements AgentRepository {
+export class MemoryAgentRepository implements AgentRepository, AccountMemory {
   private all: MemoryLabel[] = [];
   /** Tests read this. */
   readonly log: LoggedChange[] = [];
@@ -327,6 +328,13 @@ export class MemoryAgentRepository implements AgentRepository {
     private accounts: Array<{ id: string; displayName: string }>,
     private clock: () => number = Date.now,
   ) {}
+
+  forgetAccount(accountId: string): void {
+    this.all = this.all.filter((label) => label.accountId !== accountId);
+    this.accounts = this.accounts.filter(({ id }) => id !== accountId);
+    const kept = this.log.filter((change) => change.accountId !== accountId);
+    this.log.splice(0, this.log.length, ...kept);
+  }
 
   private working(accountId: string): MemoryLabel[] {
     return this.all.filter(

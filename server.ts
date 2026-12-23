@@ -9,6 +9,7 @@ import {
   sessionKeyFromEnv,
 } from "./src/server/identity/sessions.ts";
 import { TursoIdentityRepository } from "./src/server/repositories/identity.ts";
+import { TursoAccountRepository } from "./src/server/repositories/accounts.ts";
 import { TursoAgentRepository } from "./src/server/repositories/agents.ts";
 import { TursoCommentRepository } from "./src/server/repositories/comments.ts";
 import { TursoLessonRepository } from "./src/server/repositories/lessons.ts";
@@ -24,6 +25,7 @@ if (!sessionKey) {
 }
 const identity = new TursoIdentityRepository(db);
 const app = createApp({
+  accounts: new TursoAccountRepository(db),
   lessons: new TursoLessonRepository(db),
   progress: new TursoProgressRepository(db),
   auth: new TokenAuthenticator(db),

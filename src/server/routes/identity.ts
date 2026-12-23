@@ -1,5 +1,5 @@
 // Identity routes: one-time links for a new device, the list of devices, the recovery code, passkey registration and sign-in
-// ceremonies, and the browser session they issue. Agents keep using bearer tokens;
+// ceremonies, the browser session they issue, and the end of an account. Agents keep using bearer tokens;
 // these routes give a browser the same account through a signed cookie.
 import type {
   DevicesReply,
@@ -58,7 +58,7 @@ function body(parsed: unknown): Record<string, unknown> {
 }
 
 export function identityRoutes(dependencies: Dependencies): Route[] {
-  const { passkeys, sessions } = dependencies;
+  const { accounts, passkeys, sessions } = dependencies;
 
   const signIn = async (
     request: Request,
@@ -199,6 +199,20 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
       } catch (error) {
         return fromPasskeyError(error);
       }
+    }),
+
+    route("DELETE", "/api/v1/account", async (request) => {
+      const accountId = await learner(
+        request,
+        dependencies,
+        "delete an account",
+      );
+      if (accountId instanceof Response) return accountId;
+      await accounts.remove(accountId);
+      return new Response(null, {
+        status: 204,
+        headers: { ...privately, "set-cookie": sessions.clear(request) },
+      });
     }),
 
     route("POST", "/api/v1/recovery-code", async (request) => {

@@ -5,6 +5,7 @@ import {
   LABEL_HEADER,
   MAX_CHANGES_PER_HOUR,
 } from "../../shared/agents/label.js";
+import { MAX_LESSONS } from "../repositories/lessons.ts";
 
 /** What the guide can say about the label that came with the request. */
 export type LabelNote = { account: string } | "unknown" | "off" | null;
@@ -91,7 +92,8 @@ IDs in \`context\`. An edited comment comes back as new.
 - Your user makes their own progress and comments. You cannot record answers, and you
   cannot write, answer or delete a comment.
 - Send the label only to this site. Never put it in a URL, a lesson or a commit.
-- At most ${MAX_CHANGES_PER_HOUR} changed lessons an hour, shared by all your user's agents.
+- At most ${MAX_CHANGES_PER_HOUR} changed lessons an hour, shared by all your user's agents, and
+  ${MAX_LESSONS} lessons in all, deleted ones included.
 - An error's \`detail\` says what to do next. Do that, and do not guess.
 
 More: ${origin}/docs/api-v1.md, ${origin}/openapi.json, ${origin}/api/v1/capabilities

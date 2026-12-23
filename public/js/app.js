@@ -10,6 +10,8 @@
 // on screen never disagree.
 import { createSession } from "../../src/client/learning/session.js";
 import { field } from "../../src/shared/json.js";
+import { commentStore } from "../../src/client/comments/store.js";
+import { holdFor } from "../../src/client/storage/holder.js";
 import { localRepository } from "../../src/client/storage/repository.js";
 import {
   buildShelf,
@@ -56,6 +58,7 @@ const page =
 
 /** @type {{ signedIn: boolean, displayName: string | null, message?: string }} */
 let account = page.__SESSION__ ?? { signedIn: false, displayName: null };
+if (page.__SESSION__?.accountId) holdFor(page.__SESSION__.accountId);
 const root = /** @type {HTMLElement} */ (document.querySelector("#app"));
 
 /**
@@ -366,6 +369,14 @@ const nav = {
     state.remote = null;
     await comments.forget();
     await localRepository.projection(SHELF_PROJECTION, []);
+  },
+  /** The account is deleted: erase what it kept here, and start as a visitor. */
+  async clearDevice() {
+    sync.setEnabled(false);
+    comments.setSignedIn(false);
+    await localRepository.clear();
+    await commentStore.forget("all");
+    location.replace("/#account-deleted");
   },
   /**
    * Put lessons away, or bring them back. The shelf changes only once the server has agreed. A

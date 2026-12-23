@@ -38,9 +38,10 @@ nothing else: no email and no password.
   **Delete my account**, which asks first and then removes the account with all
   its lessons, progress and comments for good.
 - Accounts that exist today stay as they are and get the same Settings.
-- Today some reads look at every account: `featured()` returns the newest
-  published lesson of anyone, and `learnableRevision()` accepts any published
-  revision. Both must be limited to the account before sign-up opens.
+- Built: every read is limited to one account, also `featured()` and
+  `learnableRevision()`, which looked at all of them before. A device that two learners use
+  keeps a separate store for each: `docs/architecture.md`.
+- Built: **Delete my account** and the limit of 500 lessons: `docs/api-v1.md`.
 
 ### Two ways back in without the passkey
 
@@ -261,7 +262,7 @@ What is left to build. The routes that take a label today are in `docs/api-v1.md
 | Route | Today | With this design |
 | --- | --- | --- |
 | `POST /api/v1/accounts` | None | New, public: starts the passkey sign-up |
-| `DELETE /api/v1/account` | None | New, session only |
+| `DELETE /api/v1/account` | None | Built, session only |
 
 ## The prompt for an agent
 
@@ -289,8 +290,10 @@ allow. There `learn.joshhale.me` has to be on the list first.
 6. **Built.** Undoing an update, and undoing what one label changed.
 7. **Built.** Comments: the table and routes, then the tooltip and the highlights.
 8. **Built.** Adding and removing devices, and the recovery code.
-9. Reads limited to one account, the account limits and **Delete my account**.
-10. The first page and **Create account**. This opens the site.
+9. **Built.** Reads limited to one account, 500 lessons for each account and
+   **Delete my account**.
+10. The first page and **Create account**, with the limit of 20 new accounts a day. This
+    opens the site.
 
 Each step can ship alone. Sign-up comes last, because every step before it also
 protects other people's accounts.
