@@ -260,6 +260,18 @@ test("adversarial documents are rejected without a crash or a hang", async () =>
   expect(({} as { valid?: unknown }).valid).toStrictEqual(undefined);
 });
 
+test("a long card is counted in time that grows with its length", async () => {
+  for (const unit of ["<a", "<em>", "< ", "a ", "&"]) {
+    const document = authoredLesson(lesson.title);
+    document.concepts[0].cards[0].body = [
+      unit.repeat(Math.ceil(300_000 / unit.length)),
+    ];
+    const start = performance.now();
+    await resolveLesson(document);
+    expect(performance.now() - start, unit).toBeLessThan(1500);
+  }
+});
+
 test("an ID must be a string: an array holding a valid UUID is rejected, not coerced", async () => {
   const cases: Array<[string, (input: AuthoredLesson) => void]> = [
     [
