@@ -6,6 +6,7 @@ import type {
   AgentLabelReply,
   AgentLabelsReply,
   CommentReply,
+  NoteChangeReply,
   ThreadChangeReply,
   UndoReply,
 } from "../../shared/api/v1.d.ts";
@@ -21,12 +22,15 @@ import { undoChanges } from "../agents/undo.ts";
 import { guide } from "../api-docs/guide.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { json, jsonBody, problem } from "../http.ts";
-import type {
-  Label,
-  LessonAction,
-  LoggedChange,
-  ThreadAction,
+import {
+  isNoteChange,
+  type Label,
+  type LessonAction,
+  type LoggedChange,
+  type NoteAction,
+  type ThreadAction,
 } from "../repositories/agents.ts";
+import type { Wording } from "../repositories/notes.ts";
 import { type Route, route } from "./route.ts";
 
 /** A label's name as the learner typed it, or null when it cannot be one. */
@@ -79,7 +83,18 @@ function byThread(
   );
 }
 
-/** Who did what to each lesson or comment, the last changed first. */
+/** The same for notes, each in its newest wording. */
+function byNote(changes: LoggedChange[], wordings: Wording[]) {
+  const bodies = new Map(wordings.map(({ id, body }) => [id, body]));
+  return summed<NoteAction>(changes, "subjectId").flatMap(
+    ([noteId, entry]): NoteChangeReply | [] => {
+      const body = bodies.get(noteId);
+      return body === undefined ? [] : { noteId, body, ...entry };
+    },
+  );
+}
+
+/** Who did what to each lesson, comment or note, the last changed first. */
 function summed<Action>(
   changes: LoggedChange[],
   about: "lessonId" | "subjectId",
@@ -212,10 +227,16 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
           dependencies.lessons.shelf(accountId),
           dependencies.lessons.deletedLessons(accountId),
         ]);
+        const ofNotes = changes.filter(isNoteChange);
         const ids = new Set(
-          changes.flatMap(({ subjectId }) => subjectId ?? []),
+          changes.flatMap((change) =>
+            isNoteChange(change) ? [] : (change.subjectId ?? []),
+          ),
         );
-        const comments = await dependencies.comments.named(accountId, [...ids]);
+        const [comments, wordings] = await Promise.all([
+          dependencies.comments.named(accountId, [...ids]),
+          ofNotes.length ? dependencies.notes.wordings(accountId, "all") : [],
+        ]);
         const titles = new Map(
           [...shelf, ...deleted].map(({ lessonId, title }) => [
             lessonId,
@@ -226,6 +247,7 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
           {
             lessons: byLesson(changes, titles),
             threads: byThread(changes, comments),
+            notes: byNote(ofNotes, wordings),
           } satisfies AgentChangesReply,
           200,
           privately,

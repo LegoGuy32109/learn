@@ -17,8 +17,9 @@ export interface Label {
   lastUsedAt: number | null;
   /** How many different lessons calls with this label changed, without the changes that were undone. */
   lessonsChanged: number;
-  /** The same for comments. */
+  /** The same for comments, and for notes. */
   threadsChanged: number;
+  notesChanged: number;
 }
 
 /** A label that does not work anymore, whose changes can still be undone. */
@@ -28,6 +29,7 @@ export interface FormerLabel {
   turnedOffAt: number;
   lessonsChanged: number;
   threadsChanged: number;
+  notesChanged: number;
 }
 
 /** One row of the log. */
@@ -49,13 +51,21 @@ export interface KnownLabel {
 
 export type LessonAction = "add" | "update" | "tags" | "archive" | "delete";
 export type ThreadAction = "reply" | "settle";
-export type AgentAction = LessonAction | ThreadAction;
+/** `note` saves one or replaces its wording. */
+export type NoteAction = "note" | "retire";
+export type AgentAction = LessonAction | ThreadAction | NoteAction;
 
-/** One lesson or comment a labeled call is about to change, and what it was before. */
+const THREAD_ACTIONS: AgentAction[] = ["reply", "settle"];
+const NOTE_ACTIONS: AgentAction[] = ["note", "retire"];
+
+export const isNoteChange = ({ action }: { action: AgentAction }) =>
+  NOTE_ACTIONS.includes(action);
+
+/** One lesson, comment or note a labeled call is about to change, and what it was before. */
 export interface PlannedChange {
   /** Null while a new lesson has no ID yet; `settle` fills it in. */
   lessonId: string | null;
-  /** The comment, when the change is not about a lesson. */
+  /** The comment or note, when the change is not about a lesson. */
   subjectId?: string;
   before: unknown;
 }
@@ -127,8 +137,13 @@ function rowLabel(row: Row): Label {
     lastUsedAt: row.last_used_at == null ? null : Number(row.last_used_at),
     lessonsChanged: Number(row.lessons_changed),
     threadsChanged: Number(row.threads_changed),
+    notesChanged: Number(row.notes_changed),
   };
 }
+
+/** How many different subjects the changes `c` with one of these actions are about. */
+const subjects = (actions: AgentAction[]) =>
+  `COUNT(DISTINCT CASE WHEN c.action IN (${actions.map((one) => `'${one}'`).join(", ")}) THEN c.subject_id END)`;
 
 export class TursoAgentRepository implements AgentRepository {
   constructor(
@@ -138,7 +153,7 @@ export class TursoAgentRepository implements AgentRepository {
 
   async labels(accountId: string): Promise<Label[]> {
     const result = await this.db.execute({
-      sql: "SELECT l.id, l.name, l.phrase, l.created_at, l.last_used_at, (SELECT COUNT(DISTINCT c.lesson_id) FROM agent_changes c WHERE c.label_id = l.id AND c.undone_at IS NULL) AS lessons_changed, (SELECT COUNT(DISTINCT c.subject_id) FROM agent_changes c WHERE c.label_id = l.id AND c.undone_at IS NULL) AS threads_changed FROM agent_labels l WHERE l.account_id = ? AND l.revoked_at IS NULL ORDER BY l.created_at, l.id",
+      sql: `SELECT l.id, l.name, l.phrase, l.created_at, l.last_used_at, COUNT(DISTINCT c.lesson_id) AS lessons_changed, ${subjects(THREAD_ACTIONS)} AS threads_changed, ${subjects(NOTE_ACTIONS)} AS notes_changed FROM agent_labels l LEFT JOIN agent_changes c ON c.label_id = l.id AND c.undone_at IS NULL WHERE l.account_id = ? AND l.revoked_at IS NULL GROUP BY l.id ORDER BY l.created_at, l.id`,
       args: [accountId],
     });
     return result.rows.map(rowLabel);
@@ -146,7 +161,7 @@ export class TursoAgentRepository implements AgentRepository {
 
   async formerLabels(accountId: string): Promise<FormerLabel[]> {
     const result = await this.db.execute({
-      sql: "SELECT l.id, l.name, l.revoked_at, COUNT(DISTINCT c.lesson_id) AS lessons_changed, COUNT(DISTINCT c.subject_id) AS threads_changed FROM agent_labels l JOIN agent_changes c ON c.label_id = l.id AND c.undone_at IS NULL WHERE l.account_id = ? AND l.revoked_at IS NOT NULL GROUP BY l.id HAVING lessons_changed > 0 OR threads_changed > 0 ORDER BY l.revoked_at DESC, l.id",
+      sql: `SELECT l.id, l.name, l.revoked_at, COUNT(DISTINCT c.lesson_id) AS lessons_changed, ${subjects(THREAD_ACTIONS)} AS threads_changed, ${subjects(NOTE_ACTIONS)} AS notes_changed FROM agent_labels l JOIN agent_changes c ON c.label_id = l.id AND c.undone_at IS NULL WHERE l.account_id = ? AND l.revoked_at IS NOT NULL GROUP BY l.id HAVING lessons_changed > 0 OR threads_changed > 0 OR notes_changed > 0 ORDER BY l.revoked_at DESC, l.id`,
       args: [accountId],
     });
     return result.rows.map((row) => ({
@@ -155,6 +170,7 @@ export class TursoAgentRepository implements AgentRepository {
       turnedOffAt: Number(row.revoked_at),
       lessonsChanged: Number(row.lessons_changed),
       threadsChanged: Number(row.threads_changed),
+      notesChanged: Number(row.notes_changed),
     }));
   }
 
@@ -210,6 +226,7 @@ export class TursoAgentRepository implements AgentRepository {
       lastUsedAt: null,
       lessonsChanged: 0,
       threadsChanged: 0,
+      notesChanged: 0,
     };
   }
 
@@ -325,7 +342,10 @@ export class TursoAgentRepository implements AgentRepository {
   }
 }
 
-interface MemoryLabel extends Omit<Label, "lessonsChanged" | "threadsChanged"> {
+interface MemoryLabel extends Omit<
+  Label,
+  "lessonsChanged" | "threadsChanged" | "notesChanged"
+> {
   accountId: string;
   revokedAt: number | null;
 }
@@ -365,7 +385,7 @@ export class MemoryAgentRepository
     return this.all.find((label) => label.id === id)?.name ?? null;
   }
 
-  /** The comment is gone, so the log says nothing of it anymore. */
+  /** The comment or note is gone, so the log says nothing of it anymore. */
   forgetSubject(id: string): void {
     for (const row of this.log) {
       if (row.subjectId === id) {
@@ -389,11 +409,17 @@ export class MemoryAgentRepository
     const standing = this.log.filter(
       (row) => row.labelId === labelId && !this.undone.has(row.id),
     );
-    const count = (of: "lessonId" | "subjectId") =>
-      new Set(standing.flatMap((row) => row[of] ?? [])).size;
+    const about = (actions: AgentAction[]) =>
+      new Set(
+        standing.flatMap((row) =>
+          actions.includes(row.action) ? (row.subjectId ?? []) : [],
+        ),
+      ).size;
     return {
-      lessonsChanged: count("lessonId"),
-      threadsChanged: count("subjectId"),
+      lessonsChanged: new Set(standing.flatMap((row) => row.lessonId ?? []))
+        .size,
+      threadsChanged: about(THREAD_ACTIONS),
+      notesChanged: about(NOTE_ACTIONS),
     };
   }
 
@@ -410,8 +436,8 @@ export class MemoryAgentRepository
           ...this.changed(id),
         }))
         .filter(
-          ({ lessonsChanged, threadsChanged }) =>
-            lessonsChanged + threadsChanged > 0,
+          ({ lessonsChanged, threadsChanged, notesChanged }) =>
+            lessonsChanged + threadsChanged + notesChanged > 0,
         )
         .sort((a, b) => b.turnedOffAt - a.turnedOffAt),
     );

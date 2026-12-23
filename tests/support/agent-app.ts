@@ -13,6 +13,10 @@ import {
   TursoCommentRepository,
 } from "../../src/server/repositories/comments.ts";
 import {
+  MemoryNoteRepository,
+  TursoNoteRepository,
+} from "../../src/server/repositories/notes.ts";
+import {
   MemoryErasureRepository,
   TursoErasureRepository,
 } from "../../src/server/repositories/erasures.ts";
@@ -110,6 +114,7 @@ export async function agentApp(
     progress: new MemoryProgressRepository(),
     agents: memoryAgents,
     comments: new MemoryCommentRepository(memoryAgents, tick),
+    notes: new MemoryNoteRepository(memoryAgents, tick),
   };
   const erasures = new MemoryErasureRepository(memory.lessons, [
     memory.progress,
@@ -135,6 +140,7 @@ export async function agentApp(
           auth: new TokenAuthenticator(db, tick),
           agents: new TursoAgentRepository(db, tick),
           comments: new TursoCommentRepository(db, tick),
+          notes: new TursoNoteRepository(db, tick),
         }
       : {
           ...memory,

@@ -3,15 +3,18 @@
 import type { Dependencies } from "../dependencies.ts";
 import { DeletedLessonError, StaleRevisionError } from "../errors.ts";
 import { field } from "../../shared/json.js";
-import type { LoggedChange } from "../repositories/agents.ts";
+import { isNoteChange, type LoggedChange } from "../repositories/agents.ts";
 import { type Settled, standing } from "../repositories/comments.ts";
 
-/** How many lessons and comments one request puts back. The browser asks again while some are left. */
+/** How many lessons, comments and notes one request puts back. The browser asks again while some are left. */
 export const UNDO_BATCH = 50;
 /** How many are worked on at once. */
 const AT_ONCE = 5;
 
-type Repositories = Pick<Dependencies, "agents" | "lessons" | "comments">;
+type Repositories = Pick<
+  Dependencies,
+  "agents" | "lessons" | "comments" | "notes"
+>;
 
 /** Put one lesson back to before the first of these changes, oldest first. False when it could not be. */
 async function putBack(
@@ -107,7 +110,33 @@ async function putBackThread(
   return true;
 }
 
-/** Undo what one label changed since a time. Answers how many lessons and comments went back and how many are left to do. */
+/** What a row of the log says of a note: the wording it added, or null when it retired the note. */
+export interface NoteBefore {
+  wordingId: string | null;
+}
+
+/** Take the wordings of these changes, oldest first, out of a note, and bring back what they retired. */
+async function putBackNote(
+  { notes }: Repositories,
+  accountId: string,
+  noteId: string,
+  changes: LoggedChange[],
+): Promise<boolean> {
+  for (const { before } of [...changes].reverse()) {
+    const { wordingId } = before as NoteBefore;
+    if (wordingId) await notes.takeBack(accountId, noteId, wordingId);
+    else await notes.standAgain(accountId, noteId);
+  }
+  return true;
+}
+
+/** What puts back the subject of this change. */
+function backFor(change: LoggedChange) {
+  if (change.lessonId) return putBack;
+  return isNoteChange(change) ? putBackNote : putBackThread;
+}
+
+/** Undo what one label changed since a time. Answers how much went back and how much is left to do. */
 export async function undoChanges(
   repositories: Repositories,
   accountId: string,
@@ -129,8 +158,12 @@ export async function undoChanges(
   for (let start = 0; start < batch.length; start += AT_ONCE) {
     const results = await Promise.all(
       batch.slice(start, start + AT_ONCE).map(async ([id, changes]) => {
-        const put = changes[0].lessonId ? putBack : putBackThread;
-        const back = await put(repositories, accountId, id, changes);
+        const back = await backFor(changes[0])(
+          repositories,
+          accountId,
+          id,
+          changes,
+        );
         if (back) await agents.markUndone(changes.map(({ id }) => id));
         return back;
       }),

@@ -21,6 +21,7 @@ const label = {
   lastUsedAt: null as number | null,
   lessonsChanged: 0,
   threadsChanged: 0,
+  notesChanged: 0,
 };
 const state: LabelsState = {
   labels: [label],
@@ -108,6 +109,7 @@ test("what a label changed is text too, and an undo asks until nothing is left",
         turnedOffAt: Date.now(),
         lessonsChanged: 1,
         threadsChanged: 1,
+        notesChanged: 1,
       },
     ],
     undo: {
@@ -133,12 +135,22 @@ test("what a label changed is text too, and an undo asks until nothing is left",
           lastChangedAt: 1,
         },
       ],
+      notes: [
+        {
+          noteId: "n",
+          body: hostile,
+          agents: [hostile],
+          actions: ["note", "retire"],
+          lastChangedAt: 1,
+        },
+      ],
     },
   });
   expect(html).not.toContain("<img");
   expect(html).toContain("tags changed, deleted by");
   expect(html).toContain("replied, settled or opened by");
-  expect(html).toContain("Undo in 1 lesson and 1 comment");
+  expect(html).toContain("saved, retired by");
+  expect(html).toContain("Undo in 1 lesson, 1 comment and 1 note");
 
   const replies = [
     { undone: 50, failed: 0, left: 12 },

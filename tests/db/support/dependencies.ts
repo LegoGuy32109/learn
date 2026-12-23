@@ -11,6 +11,7 @@ import {
 import { TursoAccountRepository } from "../../../src/server/repositories/accounts.ts";
 import { TursoAgentRepository } from "../../../src/server/repositories/agents.ts";
 import { TursoCommentRepository } from "../../../src/server/repositories/comments.ts";
+import { TursoNoteRepository } from "../../../src/server/repositories/notes.ts";
 import { TursoIdentityRepository } from "../../../src/server/repositories/identity.ts";
 import { TursoErasureRepository } from "../../../src/server/repositories/erasures.ts";
 import { TursoLessonRepository } from "../../../src/server/repositories/lessons.ts";
@@ -29,6 +30,7 @@ export function tursoDependencies(
     auth: new TokenAuthenticator(db, clock),
     agents: new TursoAgentRepository(db, clock),
     comments: new TursoCommentRepository(db, clock),
+    notes: new TursoNoteRepository(db, clock),
     sessions: new HmacSessionCookies(
       randomSessionKey(),
       clock,

@@ -164,6 +164,27 @@ export async function learner(
   return problem(401, "Authentication required", `Sign in to ${purpose}.`);
 }
 
+/**
+ * Who writes where the learner and their agents both do: the learner in the browser, or an agent with
+ * a label, which shows whose it is. A token shows nothing of that, so it does neither.
+ */
+export async function speaker(
+  request: Request,
+  dependencies: Pick<Dependencies, "auth" | "sessions" | "agents" | "agentApi">,
+  noToken: string,
+): Promise<Caller | Response> {
+  if (await dependencies.sessions.read(request)) {
+    const refused = crossSite(request);
+    if (refused) return refused;
+  }
+  const caller = await authorize(request, dependencies, {
+    scope: "lessons:write",
+    labels: "change",
+  });
+  if (caller instanceof Response || !caller.tokenPrefix) return caller;
+  return problem(403, "Label required", noToken);
+}
+
 /** The address the call came from. Vercel sets this header itself, whatever the caller sent. */
 export function callerAddress(request: Request): string | null {
   const forwarded = request.headers.get("x-forwarded-for");
@@ -171,7 +192,7 @@ export function callerAddress(request: Request): string | null {
 }
 
 /**
- * Make one change to lessons or a comment. For a labeled call it is written to the log first, and refused when the
+ * Make one change to lessons, a comment or a note. For a labeled call it is written to the log first, and refused when the
  * account's agents have changed too much this hour. `changed` names the lesson a new one
  * became, or null when the call turned out to change nothing, which then leaves no trace.
  */
