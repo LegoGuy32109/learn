@@ -29,6 +29,7 @@ returns the same document.
 | `validatorTypes` | `GET /tools/lesson-validator.d.ts` | Declarations, including the `DiagnosticCode` union. |
 | `resolver` | `POST /api/v1/lesson-resolutions` | Validate without storing. |
 | `lessons` | `POST /api/v1/lessons` | Create a private draft (bearer token). |
+| `guide` | `GET /api/v1/guide` | One page of Markdown for an agent whose user gave it a label. |
 | `plugin` | `GET /plugin` | Human page for the installable agent plugin; see below. |
 
 The document also carries `authentication` (scheme, token format, the
@@ -279,14 +280,19 @@ The account associated with the bearer token receives ownership and authorship.
 Submitting the same fingerprint again for that account returns the existing
 revision instead of duplicating it.
 
+An update can name the revision it was made from, as `POST
+.../revisions?base=<revision_id>`. When that revision is no longer the newest, the
+server stores nothing and answers `409` with `code: "revision.stale"` and
+`latestRevisionId`. `base` is optional with a token and required with a label.
+
 There is no publish API and no validation bypass.
 
 ### Reads for the phone shelf
 
 Every `GET` above, and the shelf route, resolves the account through
 `src/server/identity/current-account.ts`: the browser session cookie first,
-then a `lessons:read` bearer token. Nobody gets `401`; a token without the
-scope gets `403`. Responses carry `cache-control: private, no-store`.
+then a `lessons:read` bearer token, then an agent's label. Nobody gets `401`; a
+token without the scope gets `403`. Responses carry `cache-control: private, no-store`.
 
 ```text
 GET /api/v1/shelf                                -> { lessons: [ShelfLesson] }
@@ -311,14 +317,14 @@ when the learner opens it.
 
 `PUT /api/v1/shelf/archive` hides up to 500 lessons from the shelf's lists, or
 brings them back. It changes no revision, no progress and no learning URL. It
-takes the browser session, or a token with `lessons:write`. Lessons the account
+takes the browser session, a token with `lessons:write` or a label. Lessons the account
 does not own are skipped; when it owns none of them the answer is `404`.
 
 ### Tags
 
 Tags are how the learner and agents file lessons. `PUT /api/v1/shelf/tags` adds
 and removes up to 20 tags on up to 500 lessons in one request. It takes the
-browser session, or a token with `lessons:write`, and follows the archive
+browser session, a token with `lessons:write` or a label, and follows the archive
 route's rules for lessons the account does not own.
 
 - A tag has 1 to 40 characters: letters, digits and `. + # _ -`, starting with a
@@ -351,6 +357,73 @@ The page shell at `/learn/{lesson_id}` inlines the newest revision of that
 lesson for its signed-in owner. A visitor who is not signed in gets a private
 page with nothing but a passkey sign-in; a new device joins through an invite
 link. Only tests serve the featured lesson to guests.
+
+## Labels for agents
+
+An agent that has no key works with one account's lessons through a label: a phrase of
+five random words that the server generates. The learner makes it in **Settings**, under
+**Agents**, and pastes the prompt shown there to their agent.
+
+```text
+x-learn-label: <label>
+x-learn-agent: <the agent's name, such as claude-code>
+```
+
+The agent starts with `GET /api/v1/guide`. It answers Markdown with every command filled
+in for this site, and with a label it says first whether the label works and whose account
+it opens. It never prints the label.
+
+| With a label an agent can | Route |
+| --- | --- |
+| read the shelf and the tags | `GET /api/v1/shelf`, `GET /api/v1/tags` |
+| read lessons in full, archived ones included | `GET /api/v1/lessons`, `/lessons/{id}`, `/lessons/{id}/revisions/{id}` |
+| read progress and submitted answers | `GET /api/v1/progress/*` |
+| add a lesson | `POST /api/v1/lessons` |
+| update one, naming the revision it read | `POST /api/v1/lessons/{id}/revisions?base={revision_id}` |
+| tag, archive and bring back | `PUT /api/v1/shelf/tags`, `PUT /api/v1/shelf/archive` |
+
+Everything else refuses it. A label records no progress, signs nobody in, makes no invite
+and manages no labels. A request with a browser session or a bearer token is answered for
+that session or token, and the label is not looked at.
+
+- **The agent's name.** A call that changes something needs `x-learn-agent`, 1 to 60
+  printable characters. A read needs only the label.
+- **The change log.** Each lesson a labeled call changes gets one row in `agent_changes`:
+  the label, the name, the time, the action, the lesson, what it was before, and the
+  caller's address and `user-agent`. A document that is already stored changes nothing and
+  leaves no row. The name is what the caller says it is; the label is certain.
+- **The hourly limit.** The labels of one account change at most 100 lessons an hour
+  together. A request that names several lessons counts each one, and changes none when
+  they do not all fit. Reads, the learner's own changes and calls with a token do not count.
+- **The switch.** `LEARN_AGENT_API=off` turns every label off at once: `docs/vercel.md`.
+
+The learner manages labels from the browser session only:
+
+```text
+GET    /api/v1/agent-labels              -> { labels: [Label], max }
+POST   /api/v1/agent-labels   { name }   -> Label
+PUT    /api/v1/agent-labels/{label_id}   -> Label, with a new phrase and the same name
+DELETE /api/v1/agent-labels/{label_id}   -> 204
+```
+
+A `Label` is `id`, `name`, `phrase`, `prompt`, `createdAt`, `lastUsedAt` and
+`lessonsChanged`. An account has up to 10 that work. The phrase is stored as it is,
+because Settings shows its prompt again; a replaced or turned off label stays in the table
+and works for nobody.
+
+A refused labeled call carries a stable `code`, and its `detail` says what to do next:
+
+| Status | `code` | What it means |
+| --- | --- | --- |
+| `400` | `agent.unnamed` | Send `x-learn-agent` with a name. |
+| `400` | `base.missing` | Name the revision the update was made from. |
+| `401` | `label.missing` | The call has no session, token or label. |
+| `401` | `label.unknown` | The label does not work, or not any more. Ask the user for the current prompt. |
+| `403` | `label.forbidden` | This is for the user, such as progress or labels. |
+| `403` | `label.off` | Labels are off on this site for now. |
+| `409` | `labels.limit` | In Settings only: the account has 10 labels. |
+| `409` | `revision.stale` | Read the lesson again and repeat the change on `latestRevisionId`. |
+| `429` | `changes.limit` | Wait for the seconds in `retry-after`. |
 
 ## Phone sign-in: invites, passkeys and the browser session
 
@@ -451,15 +524,18 @@ Current status meanings:
 
 - `200`: read or resolution succeeded.
 - `201`: draft creation request succeeded, including an idempotent retry.
-- `400`: malformed JSON.
-- `401`: missing, invalid, expired, or revoked token.
-- `403`: valid token without the scope the route requires, or a cross-site
-  browser request.
+- `400`: malformed JSON, or a labeled call without a name or a base.
+- `401`: missing, invalid, expired, or revoked token or label.
+- `403`: valid token without the scope the route requires, something a label may not do, or
+  a cross-site browser request.
 - `404`: route or owned resource not found, or a Lesson Revision unknown to the account for progress sync.
-- `409`: a progress push or pull at an epoch the account has discarded.
+- `409`: a progress push or pull at an epoch the account has discarded, an update made from
+  a revision that is no longer the newest, or an account with all its labels in use.
 - `410`: invite already used or expired.
 - `413`: request exceeds the size limit.
 - `422`: lesson document failed resolution, or progress events rejected against their revision.
+- `429`: the hourly limit on labeled changes, or the firewall's limit on requests from one
+  address. The firewall answers in its own words, without a problem document.
 - `500`: the server could not complete the request, including a database or
   network failure during authentication. A failed token lookup is never `401`.
 - `501`: passkeys requested from an origin that is not the configured relying
@@ -515,7 +591,6 @@ breaking change for them is a new `/api/v2`, served alongside `/api/v1`.
 
 ## Alpha limitations
 
-- Public resolver rate limiting is not implemented.
 - Token lifecycle is operated with scripts; there is no browser UI.
 - Passkeys cannot be listed or removed yet; a lost phone is handled by
   minting a new invite, and a stale credential stays in the table.

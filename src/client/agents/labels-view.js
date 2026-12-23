@@ -29,7 +29,7 @@ function day(time) {
 /** What a label has done so far. @param {AgentLabel} label */
 export function labelFacts(label) {
   if (label.lastUsedAt === null) {
-    return `Made ${day(label.createdAt)}, not used yet`;
+    return "Not used yet";
   }
   const used = `Used ${day(label.lastUsedAt)}`;
   if (!label.lessonsChanged) return used;
@@ -47,7 +47,7 @@ function details(label, state) {
   const intro =
     state.made === label.id
       ? "Paste this to your agent. It then knows how to reach your lessons."
-      : "What your agent needs to know:";
+      : `Made ${day(label.createdAt)}. What your agent needs to know:`;
   const ask =
     state.confirm === "off"
       ? {
@@ -61,8 +61,8 @@ function details(label, state) {
           }
         : null;
   const actions = ask
-    ? `<p class="ask">${ask.text}</p><div class="row"><button type="button" class="go" data-agent="yes" data-key="yes"${off}>${ask.yes}</button><button type="button" class="go quiet" data-agent="no" data-key="no"${off}>Cancel</button></div>`
-    : `<div class="row"><button type="button" class="go quiet" data-agent="replace" data-key="replace"${off}>Replace</button><button type="button" class="go quiet" data-agent="off" data-key="off"${off}>Turn off</button></div>`;
+    ? `<p class="ask">${ask.text}</p><div class="choices"><button type="button" class="go" data-agent="yes" data-key="yes"${off}>${ask.yes}</button><button type="button" class="go quiet" data-agent="no" data-key="no"${off}>Cancel</button></div>`
+    : `<div class="choices"><button type="button" class="go quiet" data-agent="replace" data-key="replace"${off}>Replace</button><button type="button" class="go quiet" data-agent="off" data-key="off"${off}>Turn off</button></div>`;
   return `<div class="details" id="label-${escape(label.id)}"><p>${intro}</p><pre class="prompt-text" tabindex="0" aria-label="Prompt for ${name}">${escape(
     label.prompt,
   )}</pre>${actions}</div>`;
@@ -95,16 +95,16 @@ export function labelsView(state) {
     : "";
   if (!state.labels) {
     return problem
-      ? `${problem}<div class="row"><button type="button" class="go quiet" data-agent="again" data-key="again">Try again</button></div>`
+      ? `${problem}<div class="choices"><button type="button" class="go quiet" data-agent="again" data-key="again">Try again</button></div>`
       : '<p class="how">Loading your labels…</p>';
   }
   const rows = state.labels.map((label) => row(label, state)).join("");
   const list = rows ? `<ul class="labels">${rows}</ul>` : "";
   const form =
     state.labels.length < state.max
-      ? `<form><input id="label-name" type="text" maxlength="${MAX_LABEL_NAME}" enterkeyhint="done" autocomplete="off" placeholder="Name, such as ChatGPT" aria-label="Name for a new label" data-key="name"><button class="go" data-key="make"${
+      ? `<form><input id="label-name" type="text" maxlength="${MAX_LABEL_NAME}" enterkeyhint="done" autocomplete="off" placeholder="Such as ChatGPT" aria-label="Name for a new label" data-key="name"><button class="go" data-key="make"${
           state.busy ? " disabled" : ""
-        }>Make a label</button></form>`
+        }>Make label</button></form>`
       : `<p>You have ${state.max} labels, the most an account can have. Turn one off to make another.</p>`;
   return `${list}${problem}${form}`;
 }

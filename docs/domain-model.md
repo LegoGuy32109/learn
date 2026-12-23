@@ -95,7 +95,8 @@ one more entry there.
   a lesson or any other record, so any part of the application can take one. The
   learner can edit it, and deleting it is permanent. Agents only read it.
 
-The design is in `docs/agent-api.md`; it is not built.
+Agents and labels are built: `docs/api-v1.md`. **Deleted** and **Comment** are designed in
+`docs/agent-api.md` and not built.
 
 ## Learning evidence
 

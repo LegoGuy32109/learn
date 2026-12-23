@@ -60,7 +60,7 @@ test("turning a label off names it in the path and expects no body", async () =>
 
 test("a label says when it was used and how many lessons it changed", () => {
   const lastUsedAt = Date.UTC(2026, 11, 22, 12);
-  expect(labelFacts(label)).toEndWith("not used yet");
+  expect(labelFacts(label)).toBe("Not used yet");
   expect(labelFacts({ ...label, lastUsedAt })).not.toContain("changed");
   expect(labelFacts({ ...label, lastUsedAt, lessonsChanged: 1 })).toEndWith(
     "1 lesson changed",
