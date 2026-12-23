@@ -59,6 +59,11 @@
   gap: 18px;
   padding-top: 24px;
 }
+/* A long name or a tag shown as text breaks instead of widening the page. */
+.region,
+.corrects {
+  overflow-wrap: break-word;
+}
 .lessonhero h1 {
   font-size: calc(var(--a-fs) * 1.8);
   line-height: 1.12;
