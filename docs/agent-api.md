@@ -121,3 +121,19 @@ stores it as the next Lesson Revision and never edits an old one.
   earlier content as a new revision. Today the same content is recognized by its
   fingerprint and returned as the old revision, without becoming the newest.
   Undoing an update needs that rule to change.
+
+### Agents change lessons, and only the learner makes progress
+
+| A labeled call can | It cannot |
+| --- | --- |
+| add a lesson, which is on the shelf at once | record an answer, a Card as Seen or any other progress |
+| update a lesson | discard progress or move the learner to a new revision |
+| add and remove tags | restore a deleted lesson |
+| archive a lesson and bring it back | create invites, passkeys or tokens |
+| delete a lesson | publish to the Library |
+
+Progress events are immutable, so a false answer could never be taken back.
+Everything in the first column can be undone.
+
+Adding a lesson to the shelf is not **Publish to Library**, which stays a human
+action. Say "add" for the first and keep "publish" for the second.
