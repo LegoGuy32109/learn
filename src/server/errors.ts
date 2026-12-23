@@ -6,6 +6,16 @@ export class NotFoundError extends Error {
   }
 }
 
+/** The call would change a deleted lesson, or send its document again. `createApp` answers it with a 409 problem. */
+export class DeletedLessonError extends Error {
+  constructor() {
+    super(
+      "This lesson was deleted. Ask your user to restore it in the Deleted tab of their shelf. Nothing was stored.",
+    );
+    this.name = "DeletedLessonError";
+  }
+}
+
 /** An update was made from a revision that is not the newest anymore. `createApp` answers it with a 409 problem. */
 export class StaleRevisionError extends Error {
   constructor(readonly latestRevisionId: string) {

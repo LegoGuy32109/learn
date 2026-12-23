@@ -262,21 +262,44 @@ const staleRevision = problemResponse(
   },
 );
 
+const deletedDetail =
+  "This lesson was deleted. Ask your user to restore it in the Deleted tab of their shelf. Nothing was stored.";
+
+const deletedOnWrite = problemResponse(
+  "The lesson was deleted, or this document belongs to a deleted one. `code` is `lesson.deleted`. Only the learner can restore it.",
+  {
+    ...problem(409, "Deleted lesson", deletedDetail),
+    code: "lesson.deleted",
+  },
+);
+
+const deletedOnRead = problemResponse(
+  "The lesson was deleted. `code` is `lesson.deleted`. Only the learner can restore it.",
+  {
+    ...problem(
+      410,
+      "Deleted lesson",
+      "This lesson was deleted. It can be restored in the Deleted tab of the shelf.",
+    ),
+    code: "lesson.deleted",
+  },
+);
+
 /** The refusals of the routes only the learner's own browser may use. */
-const learnerOnly = {
+const learnerOnly = (purpose: string) => ({
   401: problemResponse(
     "The browser is not signed in.",
-    problem(401, "Authentication required", "Sign in to manage labels."),
+    problem(401, "Authentication required", `Sign in to ${purpose}.`),
   ),
   403: problemResponse("The call came with a label, or from another site.", {
     ...problem(
       403,
       "Not for agents",
-      "A label cannot manage labels. Your user does it in Settings.",
+      `A label cannot ${purpose}. Your user does it in the app.`,
     ),
     code: "label.forbidden",
   }),
-};
+});
 
 const noLabel = problemResponse(
   "No working label of this account has this ID.",
@@ -594,7 +617,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               "#/components/schemas/AgentLabels",
               "agentLabels",
             ),
-            ...learnerOnly,
+            ...learnerOnly("manage labels"),
           },
         },
         post: {
@@ -618,7 +641,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               "agentLabel",
             ),
             400: problems[400],
-            ...learnerOnly,
+            ...learnerOnly("manage labels"),
             409: problemResponse(
               "The account has the most labels it can have. `code` is `labels.limit`.",
               {
@@ -654,7 +677,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               "#/components/schemas/AgentLabel",
               "agentLabel",
             ),
-            ...learnerOnly,
+            ...learnerOnly("manage labels"),
             404: noLabel,
           },
         },
@@ -665,7 +688,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           security: [{ session: [] }],
           responses: {
             204: { description: "It does not work anymore." },
-            ...learnerOnly,
+            ...learnerOnly("manage labels"),
             404: noLabel,
           },
         },
@@ -905,6 +928,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             400: problems[400],
             401: problems[401],
             403: problems[403],
+            409: deletedOnWrite,
             413: problems[413],
             422: resolutionFailed,
             429: problems[429],
@@ -976,6 +1000,46 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                 422,
                 "Invalid archive request",
                 "Send lessonIds, 1 to 500 lesson IDs, and archived, true or false.",
+              ),
+            ),
+          },
+        },
+      },
+      "/api/v1/shelf/restore": {
+        put: {
+          tags: ["drafts"],
+          operationId: "restoreLessons",
+          summary: "Put deleted lessons back on the shelf",
+          description:
+            "For the learner's own browser only. A restored lesson has its revisions, tags and progress as they were. Lessons the account does not own are skipped.",
+          security: [{ session: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/RestoreRequest" },
+                examples: {
+                  default: { $ref: "#/components/examples/restoreRequest" },
+                },
+              },
+            },
+          },
+          responses: {
+            200: jsonResponse(
+              "How many of the named lessons are now on the shelf.",
+              "#/components/schemas/RestoreResult",
+              "restoreResult",
+            ),
+            400: problems[400],
+            ...learnerOnly("restore a lesson"),
+            404: problems[404],
+            413: problems[413],
+            422: problemResponse(
+              "The body does not name lessons.",
+              problem(
+                422,
+                "Invalid restore request",
+                "Send lessonIds, 1 to 500 lesson IDs.",
               ),
             ),
           },
@@ -1068,6 +1132,27 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             401: problems[401],
             403: problems[403],
             404: problems[404],
+            410: deletedOnRead,
+          },
+        },
+        delete: {
+          tags: ["drafts"],
+          operationId: "deleteLesson",
+          summary: "Take a lesson off the shelf",
+          description:
+            "The lesson leaves the shelf, the tags and its learning URL at once, and moves to the Deleted tab. Its revisions, tags and progress stay, and only the learner can restore it. Deleting it again succeeds and changes nothing.",
+          security: [{ bearer: ["lessons:write"] }, { label: [], agent: [] }],
+          responses: {
+            200: jsonResponse(
+              "The lesson is deleted.",
+              "#/components/schemas/LessonDeleted",
+              "lessonDeleted",
+            ),
+            400: problems[400],
+            401: problems[401],
+            403: problems[403],
+            404: problems[404],
+            429: problems[429],
           },
         },
       },
@@ -1078,7 +1163,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           operationId: "createRevision",
           summary: "Create another immutable draft revision of an owned Lesson",
           description:
-            "With base, the revision the change was made from, the server stores nothing when the lesson has a newer one and answers 409 with its ID. A labeled call must send base; for a token it is optional.",
+            "With base, the revision the change was made from, the server stores nothing when the lesson has a newer one and answers 409 with its ID. A deleted lesson, or a document that belongs to one, also answers 409, with `code` `lesson.deleted`. A labeled call must send base; for a token it is optional.",
           parameters: [baseParameter],
           security: [{ bearer: ["lessons:write"] }, { label: [], agent: [] }],
           requestBody: lessonBody,
@@ -1116,6 +1201,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             401: problems[401],
             403: problems[403],
             404: problems[404],
+            410: deletedOnRead,
           },
         },
       },
@@ -1540,6 +1626,24 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                 },
               },
             ],
+            deleted: [],
+          },
+        },
+        restoreRequest: {
+          summary: "Put one deleted lesson back",
+          value: { lessonIds: [exampleLessonId] },
+        },
+        restoreResult: {
+          summary: "One lesson is back on the shelf",
+          value: { count: 1 },
+        },
+        lessonDeleted: {
+          summary: "The lesson is off the shelf",
+          value: {
+            lessonId: exampleLessonId,
+            deleted: true,
+            detail:
+              "The lesson is off the shelf. Your user can restore it, with its tags and progress, in the Deleted tab.",
           },
         },
         archiveRequest: {
@@ -1855,6 +1959,35 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             },
           },
         },
+        RestoreRequest: {
+          type: "object",
+          required: ["lessonIds"],
+          properties: {
+            lessonIds: {
+              type: "array",
+              minItems: 1,
+              maxItems: 500,
+              items: { type: "string", format: "uuid" },
+            },
+          },
+        },
+        RestoreResult: {
+          type: "object",
+          required: ["count"],
+          properties: { count: { type: "integer", minimum: 1 } },
+        },
+        LessonDeleted: {
+          type: "object",
+          required: ["lessonId", "deleted", "detail"],
+          properties: {
+            lessonId: { type: "string", format: "uuid" },
+            deleted: { const: true },
+            detail: {
+              type: "string",
+              description: "Where the learner can take the lesson back.",
+            },
+          },
+        },
         ArchiveRequest: {
           type: "object",
           required: ["lessonIds", "archived"],
@@ -1876,97 +2009,123 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             count: { type: "integer", minimum: 1 },
           },
         },
+        ShelfLesson: {
+          type: "object",
+          required: [
+            "lessonId",
+            "title",
+            "conceptCount",
+            "conceptTitles",
+            "cardCount",
+            "questionCount",
+            "latestRevisionId",
+            "latestRevisionNumber",
+            "status",
+            "updatedAt",
+            "archived",
+            "tags",
+            "progress",
+          ],
+          properties: {
+            lessonId: { type: "string", format: "uuid" },
+            title: { type: "string" },
+            conceptCount: { type: "integer", minimum: 0 },
+            conceptTitles: {
+              type: "array",
+              items: { type: "string" },
+              description:
+                "Every Concept's title, in order. The shelf searches them.",
+            },
+            cardCount: { type: "integer", minimum: 0 },
+            questionCount: { type: "integer", minimum: 0 },
+            latestRevisionId: {
+              type: "string",
+              format: "uuid",
+              description:
+                "The newest revision. The browser compares it with the revision its progress is pinned to.",
+            },
+            latestRevisionNumber: { type: "integer", minimum: 1 },
+            status: {
+              type: "string",
+              enum: ["draft", "published", "superseded", "withdrawn"],
+            },
+            updatedAt: {
+              type: "integer",
+              description:
+                "When the newest revision was created, in milliseconds.",
+            },
+            archived: {
+              type: "boolean",
+              description:
+                "The account put this lesson away. It stays readable and keeps its progress.",
+            },
+            tags: {
+              type: "array",
+              items: { $ref: "#/components/schemas/Tag" },
+              description:
+                "The words the account files this lesson under, in order.",
+            },
+            progress: {
+              description:
+                "Counts over the account's synchronized learning events, or null before the first one. Exact progress is replayed from the events.",
+              anyOf: [
+                {
+                  type: "object",
+                  required: [
+                    "revisionId",
+                    "epoch",
+                    "started",
+                    "cardsSeen",
+                    "conceptsLearned",
+                    "lastActivityAt",
+                  ],
+                  properties: {
+                    revisionId: { type: "string", format: "uuid" },
+                    epoch: { type: "integer", minimum: 0 },
+                    started: { type: "boolean" },
+                    cardsSeen: { type: "integer", minimum: 0 },
+                    conceptsLearned: { type: "integer", minimum: 0 },
+                    lastActivityAt: { type: ["integer", "null"] },
+                  },
+                },
+                { type: "null" },
+              ],
+            },
+          },
+        },
         Shelf: {
           type: "object",
-          required: ["lessons"],
+          required: ["lessons", "deleted"],
           properties: {
             lessons: {
               type: "array",
               description:
-                "Newest first. One entry per Lesson the account owns.",
+                "Newest first. One entry per Lesson on the account's shelf.",
+              items: { $ref: "#/components/schemas/ShelfLesson" },
+            },
+            deleted: {
+              type: "array",
+              description:
+                "The deleted Lessons, the last one deleted first. Only the learner can restore one.",
               items: {
-                type: "object",
-                required: [
-                  "lessonId",
-                  "title",
-                  "conceptCount",
-                  "conceptTitles",
-                  "cardCount",
-                  "questionCount",
-                  "latestRevisionId",
-                  "latestRevisionNumber",
-                  "status",
-                  "updatedAt",
-                  "archived",
-                  "tags",
-                  "progress",
-                ],
-                properties: {
-                  lessonId: { type: "string", format: "uuid" },
-                  title: { type: "string" },
-                  conceptCount: { type: "integer", minimum: 0 },
-                  conceptTitles: {
-                    type: "array",
-                    items: { type: "string" },
-                    description:
-                      "Every Concept's title, in order. The shelf searches them.",
-                  },
-                  cardCount: { type: "integer", minimum: 0 },
-                  questionCount: { type: "integer", minimum: 0 },
-                  latestRevisionId: {
-                    type: "string",
-                    format: "uuid",
-                    description:
-                      "The newest revision. The browser compares it with the revision its progress is pinned to.",
-                  },
-                  latestRevisionNumber: { type: "integer", minimum: 1 },
-                  status: {
-                    type: "string",
-                    enum: ["draft", "published", "superseded", "withdrawn"],
-                  },
-                  updatedAt: {
-                    type: "integer",
-                    description:
-                      "When the newest revision was created, in milliseconds.",
-                  },
-                  archived: {
-                    type: "boolean",
-                    description:
-                      "The account put this lesson away. It stays readable and keeps its progress.",
-                  },
-                  tags: {
-                    type: "array",
-                    items: { $ref: "#/components/schemas/Tag" },
-                    description:
-                      "The words the account files this lesson under, in order.",
-                  },
-                  progress: {
-                    description:
-                      "Counts over the account's synchronized learning events, or null before the first one. Exact progress is replayed from the events.",
-                    anyOf: [
-                      {
-                        type: "object",
-                        required: [
-                          "revisionId",
-                          "epoch",
-                          "started",
-                          "cardsSeen",
-                          "conceptsLearned",
-                          "lastActivityAt",
-                        ],
-                        properties: {
-                          revisionId: { type: "string", format: "uuid" },
-                          epoch: { type: "integer", minimum: 0 },
-                          started: { type: "boolean" },
-                          cardsSeen: { type: "integer", minimum: 0 },
-                          conceptsLearned: { type: "integer", minimum: 0 },
-                          lastActivityAt: { type: ["integer", "null"] },
-                        },
+                allOf: [
+                  { $ref: "#/components/schemas/ShelfLesson" },
+                  {
+                    type: "object",
+                    required: ["deletedAt", "deletedBy"],
+                    properties: {
+                      deletedAt: {
+                        type: "integer",
+                        description: "In milliseconds.",
                       },
-                      { type: "null" },
-                    ],
+                      deletedBy: {
+                        type: ["string", "null"],
+                        description:
+                          "The name the agent gave, or null when a token deleted it.",
+                      },
+                    },
                   },
-                },
+                ],
               },
             },
           },

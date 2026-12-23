@@ -172,6 +172,7 @@
 }
 .filter::after,
 .selectbar .go::after,
+.lesson.gone .go::after,
 .sheet .go::after {
   content: "";
   position: absolute;
@@ -449,7 +450,19 @@
   flex: none;
 }
 
+.lesson.gone {
+  align-items: center;
+}
+.lesson.gone:active {
+  background: none;
+}
+.lesson.gone .go {
+  flex: none;
+  width: auto;
+  padding-inline: 14px;
+}
 .selectbar .go,
+.lesson.gone .go,
 .sheet .go {
   position: relative;
   min-height: 38px;

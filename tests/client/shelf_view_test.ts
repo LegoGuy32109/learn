@@ -39,6 +39,8 @@ function entry(
     conceptsLearned: 0,
     conceptTitles: [],
     archived: false,
+    deletedAt: null,
+    deletedBy: null,
     tags: [],
     lastActivityAt: 0,
     latestRevisionId: `${title}-1`,
@@ -107,6 +109,7 @@ test("filters count what the search finds, Seen counts as underway, and an archi
     not_started: 1,
     learned: 1,
     archived: 1,
+    deleted: 0,
   });
   expect(shown).not.toContain("E");
   expect(arrange(entries, { ...ALL, filter: "archived" }, NOW).shown).toEqual([
@@ -200,6 +203,7 @@ test("a tag narrows the list and its counts, every tag stays offered, and a sear
     not_started: 1,
     learned: 1,
     archived: 1,
+    deleted: 0,
   });
   expect(tokio.tags).toEqual([
     { tag: "async", lessons: 1 },
@@ -227,4 +231,36 @@ test("a tag narrows the list and its counts, every tag stays offered, and a sear
     inTitle: false,
     concept: null,
   });
+});
+
+test("a deleted lesson is only in Deleted, by when it went, and takes its tags out of the row", () => {
+  const entries = [
+    entry("Here", "in_progress", { tags: ["tokio"] }),
+    entry("Gone first", "in_progress", {
+      deletedAt: NOW - 2 * DAY,
+      deletedBy: "claude-code",
+      tags: ["lost"],
+      updatedAt: NOW,
+    }),
+    entry("Gone last", "learned", {
+      deletedAt: NOW - DAY,
+      archived: true,
+      updatedAt: NOW - 90 * DAY,
+    }),
+  ];
+  const all = arrange(entries, ALL, NOW);
+  expect(all.shown).toEqual(["Here"]);
+  expect(all.counts).toEqual({
+    all: 1,
+    in_progress: 1,
+    not_started: 0,
+    learned: 0,
+    archived: 0,
+    deleted: 2,
+  });
+  expect(all.tags).toEqual([{ tag: "tokio", lessons: 1 }]);
+  const deleted = arrange(entries, { ...ALL, filter: "deleted" }, NOW);
+  expect(deleted.shown).toEqual(["Gone last", "Gone first"]);
+  expect(deleted.groups.map(({ id }) => id)).toEqual(["week"]);
+  expect(deleted.tags.map(({ tag }) => tag)).toEqual(["lost", "tokio"]);
 });

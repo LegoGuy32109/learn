@@ -3,31 +3,41 @@
 // and in which order and groups they appear. Pure over its input, so every rule is unit-tested.
 
 /** @typedef {import("./shelf-model.js").ShelfEntry} ShelfEntry */
-/** @typedef {"all"|"in_progress"|"not_started"|"learned"|"archived"} Filter */
+/** @typedef {"all"|"in_progress"|"not_started"|"learned"|"archived"|"deleted"} Filter */
 /** @typedef {"newest"|"studied"|"title"} Sort */
 
 /**
- * One filter tab. A lesson can be in more than one; an archived lesson is only in Archived.
+ * One filter tab. A lesson can be in more than one; an archived one is only in Archived
+ * and a deleted one only in Deleted.
  * @type {ReadonlyArray<{ id: Filter, label: string, holds: (entry: ShelfEntry) => boolean }>}
  */
 export const FILTERS = [
-  { id: "all", label: "All", holds: (entry) => !entry.archived },
+  { id: "all", label: "All", holds: (entry) => studied(entry) },
   {
     id: "in_progress",
     label: "In progress",
-    holds: (entry) => !entry.archived && underway(entry),
+    holds: (entry) => studied(entry) && underway(entry),
   },
   {
     id: "not_started",
     label: "Not started",
-    holds: (entry) => !entry.archived && entry.state === "not_started",
+    holds: (entry) => studied(entry) && entry.state === "not_started",
   },
   {
     id: "learned",
     label: "Learned",
-    holds: (entry) => !entry.archived && entry.state === "learned",
+    holds: (entry) => studied(entry) && entry.state === "learned",
   },
-  { id: "archived", label: "Archived", holds: (entry) => entry.archived },
+  {
+    id: "archived",
+    label: "Archived",
+    holds: (entry) => entry.archived && entry.deletedAt === null,
+  },
+  {
+    id: "deleted",
+    label: "Deleted",
+    holds: (entry) => entry.deletedAt !== null,
+  },
 ];
 
 /** @type {ReadonlyArray<{ id: Sort, label: string }>} */
@@ -84,6 +94,16 @@ export function tagCounts(entries) {
     .sort((a, b) => a.tag.localeCompare(b.tag));
 }
 
+/** Neither put away nor deleted. @param {ShelfEntry} entry */
+function studied(entry) {
+  return !entry.archived && entry.deletedAt === null;
+}
+
+/** What "newest" means for a lesson: when it was deleted, or else when it last changed. @param {ShelfEntry} entry */
+function arrived(entry) {
+  return entry.deletedAt ?? entry.updatedAt;
+}
+
 /** Started and not finished, with every Card read or not. @param {ShelfEntry} entry */
 function underway(entry) {
   return entry.state === "in_progress" || entry.state === "seen";
@@ -135,7 +155,7 @@ export function match(entry, words) {
 
 /** @type {Record<Sort, (a: ShelfEntry, b: ShelfEntry) => number>} */
 const COMPARE = {
-  newest: (a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title),
+  newest: (a, b) => arrived(b) - arrived(a) || a.title.localeCompare(b.title),
   studied: (a, b) =>
     b.lastActivityAt - a.lastActivityAt || b.updatedAt - a.updatedAt,
   title: (a, b) =>
@@ -201,8 +221,13 @@ export function arrange(entries, view, now = Date.now()) {
       lessons,
     ]),
   );
-  // Every tag stays listed, so the row does not move while the learner types.
-  const tags = tagCounts(entries).map(({ tag }) => ({
+  // Every tag stays listed, so the row does not move while the learner types. A deleted lesson brings
+  // its tags only to the Deleted tab.
+  const tags = tagCounts(
+    entries.filter(
+      ({ deletedAt }) => deletedAt === null || filter.id === "deleted",
+    ),
+  ).map(({ tag }) => ({
     tag,
     lessons: here.get(tag) ?? 0,
   }));
@@ -240,7 +265,7 @@ export function arrange(entries, view, now = Date.now()) {
     const heading =
       words.length || view.sort !== "newest"
         ? { id: "rest", label: current.length ? "Everything else" : null }
-        : period(entry.updatedAt, now);
+        : period(arrived(entry), now);
     place(heading, { entry, concept });
   }
   return {

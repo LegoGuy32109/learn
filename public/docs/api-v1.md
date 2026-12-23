@@ -295,7 +295,9 @@ then a `lessons:read` bearer token, then an agent's label. Nobody gets `401`; a
 token without the scope gets `403`. Responses carry `cache-control: private, no-store`.
 
 ```text
-GET /api/v1/shelf                                -> { lessons: [ShelfLesson] }
+GET /api/v1/shelf                                -> { lessons: [ShelfLesson], deleted: [DeletedLesson] }
+DELETE /api/v1/lessons/{lesson_id}               -> { lessonId, deleted, detail }
+PUT /api/v1/shelf/restore  { lessonIds }         -> { count }
 PUT /api/v1/shelf/archive  { lessonIds, archived } -> { archived, count }
 PUT /api/v1/shelf/tags     { lessonIds, add, remove } -> { lessons: [{ lessonId, tags }] }
 GET /api/v1/tags                                 -> { tags: [{ tag, lessons }] }
@@ -319,6 +321,23 @@ when the learner opens it.
 brings them back. It changes no revision, no progress and no learning URL. It
 takes the browser session, a token with `lessons:write` or a label. Lessons the account
 does not own are skipped; when it owns none of them the answer is `404`.
+
+### Deleted lessons
+
+`DELETE /api/v1/lessons/{lesson_id}` takes a token with `lessons:write` or a label, never
+the browser session. The lesson leaves `lessons`, the tags and its learning URL at once and
+moves to `deleted`, which the shelf shows as its **Deleted** tab. Its revisions, tags and
+progress stay. Nothing is purged.
+
+- A `DeletedLesson` is a `ShelfLesson` with `deletedAt` and `deletedBy`, the name the agent
+  gave, or null when a token deleted it. They are a list of their own, so a copy of the
+  application from before this change never shows one as live.
+- `PUT /api/v1/shelf/restore` puts up to 500 of them back as they were, archived ones as
+  archived. It takes the browser session only: an agent cannot restore.
+- Deleting a deleted lesson succeeds and changes nothing.
+- Reading one answers `410`. An update to it, or its document sent again, answers `409`. Both
+  carry `code: "lesson.deleted"`. Tag and archive requests skip it.
+- Progress for it is still accepted, because a device may have been offline.
 
 ### Tags
 
@@ -381,6 +400,7 @@ it opens. It never prints the label.
 | add a lesson | `POST /api/v1/lessons` |
 | update one, naming the revision it read | `POST /api/v1/lessons/{id}/revisions?base={revision_id}` |
 | tag, archive and bring back | `PUT /api/v1/shelf/tags`, `PUT /api/v1/shelf/archive` |
+| delete a lesson, which only the learner can restore | `DELETE /api/v1/lessons/{id}` |
 
 Everything else refuses it. A label records no progress, signs nobody in, makes no invite
 and manages no labels. A request with a browser session or a bearer token is answered for
@@ -421,6 +441,7 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 | `401` | `label.unknown` | The label does not work, or not any more. Ask the user for the current prompt. |
 | `403` | `label.forbidden` | This is for the user, such as progress or labels. |
 | `403` | `label.off` | Labels are off on this site for now. |
+| `409`, `410` | `lesson.deleted` | Ask the user to restore the lesson in the Deleted tab. |
 | `409` | `labels.limit` | In Settings only: the account has 10 labels. |
 | `409` | `revision.stale` | Read the lesson again and repeat the change on `latestRevisionId`. |
 | `429` | `changes.limit` | Wait for the seconds in `retry-after`. |
@@ -530,8 +551,9 @@ Current status meanings:
   a cross-site browser request.
 - `404`: route or owned resource not found, or a Lesson Revision unknown to the account for progress sync.
 - `409`: a progress push or pull at an epoch the account has discarded, an update made from
-  a revision that is no longer the newest, or an account with all its labels in use.
-- `410`: invite already used or expired.
+  a revision that is no longer the newest, a change to a deleted lesson, or an account with
+  all its labels in use.
+- `410`: invite already used or expired, or a deleted lesson.
 - `413`: request exceeds the size limit.
 - `422`: lesson document failed resolution, or progress events rejected against their revision.
 - `429`: the hourly limit on labeled changes, or the firewall's limit on requests from one

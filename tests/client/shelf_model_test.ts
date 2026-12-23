@@ -277,3 +277,23 @@ test("archived follows the server, and Concept names come from either side", () 
   expect(entry.archived).toBe(true);
   expect(entry.conceptTitles).toEqual(["One"]);
 });
+
+test("a lesson the server deleted stays known on a device that has it, with its progress", () => {
+  const [entry] = buildShelf({
+    cached: [revision(LESSON, R1, "Deleted elsewhere")],
+    remote: [
+      {
+        ...remote(LESSON, R1, "Deleted elsewhere", 1000),
+        deletedAt: 5000,
+        deletedBy: "claude-code",
+      },
+    ],
+    streams: [{ id: LESSON, revisionId: R1, epoch: 0 }],
+    learningEvents: [started(R1)],
+  });
+  expect(entry).toMatchObject({
+    deletedAt: 5000,
+    deletedBy: "claude-code",
+    state: "in_progress",
+  });
+});

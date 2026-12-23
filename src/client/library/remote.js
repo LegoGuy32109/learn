@@ -60,10 +60,24 @@ function write(path, body) {
 
 /**
  * The account's lessons, newest first.
- * @returns {Promise<Fetched<{ lessons: import("./shelf-model.js").RemoteLesson[] }>>}
+ * The account's deleted lessons are in the same list, each with `deletedAt`.
+ * @returns {Promise<Fetched<import("./shelf-model.js").RemoteLesson[]>>}
  */
-export function fetchShelf() {
-  return read("/api/v1/shelf");
+export async function fetchShelf() {
+  /** @type {Fetched<import("../../shared/api/v1.d.ts").ShelfReply>} */
+  const fetched = await read("/api/v1/shelf");
+  if (!fetched.ok) return fetched;
+  const { lessons, deleted = [] } = fetched.value;
+  return { ok: true, value: [...lessons, ...deleted] };
+}
+
+/**
+ * Put deleted lessons back on the shelf.
+ * @param {string[]} lessonIds
+ * @returns {Promise<Fetched<import("../../shared/api/v1.d.ts").RestoreReply>>}
+ */
+export function restoreLessons(lessonIds) {
+  return write("/api/v1/shelf/restore", { lessonIds });
 }
 
 /**

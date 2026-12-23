@@ -31,7 +31,7 @@ export function guide(origin: string, note: LabelNote): string {
   return `# ${new URL(origin).host} for agents
 
 ${opening(known)}Your user studies short lessons here: Cards to read, then Questions. You can read
-their lessons and progress, and add, update, tag and archive lessons.
+their lessons and progress, and add, update, tag, archive and delete lessons.
 
 Send two headers. The label is in the prompt your user gave you.
 
@@ -67,11 +67,12 @@ Their answers, with both values from the lesson's \`progress\` on the shelf:
     curl -s -H "$H" -H "$ME" --json @lesson.json \\
       "$LEARN/lessons/LESSON_ID/revisions?base=REVISION_ID"
 
-    # Tag, archive
+    # Tag, archive, delete. Only your user can bring a deleted lesson back.
     curl -s -X PUT -H "$H" -H "$ME" $LEARN/shelf/tags \\
       --json '{"lessonIds":["LESSON_ID"],"add":["tokio"]}'
     curl -s -X PUT -H "$H" -H "$ME" $LEARN/shelf/archive \\
       --json '{"lessonIds":["LESSON_ID"],"archived":true}'
+    curl -s -X DELETE -H "$H" -H "$ME" $LEARN/lessons/LESSON_ID
 
 ## Rules
 

@@ -10,33 +10,13 @@ import {
   MAX_LABELS,
 } from "../../shared/agents/label.js";
 import { field } from "../../shared/json.js";
-import { agentProblem, presentedLabel } from "../agents/access.ts";
+import { learner, presentedLabel } from "../agents/access.ts";
 import { newPhrase } from "../agents/phrase.ts";
 import { guide } from "../api-docs/guide.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { crossSite, json, jsonBody, problem } from "../http.ts";
+import { json, jsonBody, problem } from "../http.ts";
 import type { Label } from "../repositories/agents.ts";
 import { type Route, route } from "./route.ts";
-
-/** The account of the browser session. A token or a label is not enough here. */
-async function learner(
-  request: Request,
-  dependencies: Dependencies,
-): Promise<string | Response> {
-  const refused = request.method === "GET" ? null : crossSite(request);
-  if (refused) return refused;
-  const session = await dependencies.sessions.read(request);
-  if (session) return session.accountId;
-  if (await presentedLabel(request, dependencies)) {
-    return agentProblem(
-      403,
-      "Not for agents",
-      "label.forbidden",
-      "A label cannot manage labels. Your user does it in Settings.",
-    );
-  }
-  return problem(401, "Authentication required", "Sign in to manage labels.");
-}
 
 /** A label's name as the learner typed it, or null when it cannot be one. */
 function labelName(body: unknown): string | null {
@@ -72,7 +52,7 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
     }),
 
     route("GET", "/api/v1/agent-labels", async (request) => {
-      const accountId = await learner(request, dependencies);
+      const accountId = await learner(request, dependencies, "manage labels");
       if (accountId instanceof Response) return accountId;
       const labels = await agents.labels(accountId);
       return json(
@@ -86,7 +66,7 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
     }),
 
     route("POST", "/api/v1/agent-labels", async (request) => {
-      const accountId = await learner(request, dependencies);
+      const accountId = await learner(request, dependencies, "manage labels");
       if (accountId instanceof Response) return accountId;
       const parsed = await jsonBody(request);
       if (parsed instanceof Response) return parsed;
@@ -111,7 +91,7 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
     }),
 
     route("PUT", "/api/v1/agent-labels/:labelId", async (request, params) => {
-      const accountId = await learner(request, dependencies);
+      const accountId = await learner(request, dependencies, "manage labels");
       if (accountId instanceof Response) return accountId;
       const label = await agents.replaceLabel(
         accountId,
@@ -126,7 +106,7 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
       "DELETE",
       "/api/v1/agent-labels/:labelId",
       async (request, params) => {
-        const accountId = await learner(request, dependencies);
+        const accountId = await learner(request, dependencies, "manage labels");
         if (accountId instanceof Response) return accountId;
         if (!(await agents.turnOffLabel(accountId, params.labelId))) {
           return problem(404, "Not found", NO_LABEL);
