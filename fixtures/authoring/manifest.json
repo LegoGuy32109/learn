@@ -286,5 +286,53 @@
     ],
     "exact": true,
     "note": ""
+  },
+  {
+    "file": "authoring/valid/markup-allowed.json",
+    "valid": true,
+    "schemaRejects": false,
+    "codes": [],
+    "exact": true,
+    "note": "Every tag of the markup rule, nested tags, and literal characters written as references."
+  },
+  {
+    "file": "authoring/invalid/card-heading-markup.json",
+    "valid": false,
+    "schemaRejects": false,
+    "codes": [
+      "card.heading.markup"
+    ],
+    "exact": true,
+    "note": "Bold is <strong>, not <b>."
+  },
+  {
+    "file": "authoring/invalid/card-body-markup.json",
+    "valid": false,
+    "schemaRejects": false,
+    "codes": [
+      "card.body.markup"
+    ],
+    "exact": true,
+    "note": "A script never reaches the database."
+  },
+  {
+    "file": "authoring/invalid/mcq-feedback-markup.json",
+    "valid": false,
+    "schemaRejects": false,
+    "codes": [
+      "mcq.feedback.markup"
+    ],
+    "exact": true,
+    "note": "An allowed tag with an event attribute is refused."
+  },
+  {
+    "file": "authoring/invalid/question-feedback-markup.json",
+    "valid": false,
+    "schemaRejects": false,
+    "codes": [
+      "question.feedback.markup"
+    ],
+    "exact": true,
+    "note": "A tag without its pair is refused."
   }
 ]

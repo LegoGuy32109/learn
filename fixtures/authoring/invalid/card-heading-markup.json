@@ -1,0 +1,403 @@
+{
+  "schema": "lesson/v1",
+  "schemaVersion": 1,
+  "title": "How browser HTTP caching works",
+  "assumedKnowledge": "You can read HTTP request and response headers.",
+  "sources": [
+    {
+      "type": "specification",
+      "title": "HTTP Caching",
+      "locator": "https://www.rfc-editor.org/rfc/rfc9111",
+      "capturedText": null
+    }
+  ],
+  "provenance": {
+    "status": "provided",
+    "client": "Codex",
+    "harness": "Codex CLI",
+    "model": "gpt-5.6-terra",
+    "client_version": "unknown",
+    "session_reference": "initial-demo"
+  },
+  "concepts": [
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000011",
+      "title": "Freshness and age",
+      "poolId": "7a1f7700-0000-4000-8000-000000000211",
+      "statement": "Decide whether a stored response may be reused without contacting the origin, and work out how long it stays fresh.",
+      "options": [
+        {
+          "id": "reuse",
+          "text": "Reuse the stored response without contacting the origin at all."
+        },
+        {
+          "id": "revalidate",
+          "text": "Send a conditional request and reuse the stored body only on a 304."
+        },
+        {
+          "id": "refetch",
+          "text": "Fetch a complete new response, because the stored copy must not be served."
+        }
+      ],
+      "misconceptions": [
+        {
+          "id": "validate_every_time",
+          "statement": "A cache has to check with the origin before every reuse, even while the response is fresh.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000111"
+        },
+        {
+          "id": "fresh_means_newest",
+          "statement": "Fresh means the origin has not changed the resource since the cache stored it.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000111"
+        },
+        {
+          "id": "stale_is_discarded",
+          "statement": "A stale response is worthless and has to be thrown away and fetched again in full.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000112"
+        },
+        {
+          "id": "stale_still_reusable",
+          "statement": "A stale response can keep being served exactly like a fresh one until the cache needs the space.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000112"
+        }
+      ],
+      "cards": [
+        {
+          "id": "7a1f7700-0000-4000-8000-000000000111",
+          "heading": "A <b>fresh</b> response can be reused",
+          "body": [
+            "While a stored response is fresh, a cache may serve it to a matching request without contacting the origin at all. That is the whole point of freshness: it is a permission to reuse, granted in advance by the server, so the browser can answer from disk in a few milliseconds instead of waiting on a round trip.",
+            "Freshness is not a promise that the bytes are the newest ones on the origin. The server might have replaced the resource a second after it was stored. The cache has no way to know, and it is not expected to know. The origin accepted that risk when it declared a freshness lifetime with <code>Cache-Control: max-age=60</code>, which says: for 60 seconds, do not ask me.",
+            "So the question a cache asks is never <em>has this changed?</em> It is <em>am I still allowed to reuse this?</em> A fresh response answers yes."
+          ]
+        },
+        {
+          "id": "7a1f7700-0000-4000-8000-000000000112",
+          "heading": "Age measures stored time",
+          "body": [
+            "A response's current age is the number of seconds it has spent stored, in any cache, since the origin generated it. The <code>Age</code> header carries that count downstream: a shared proxy that has held a response for 120 seconds forwards it with <code>Age: 120</code>, and the browser adds its own resident time on top.",
+            "Freshness ends when current age reaches the freshness lifetime. A response with <code>max-age=300</code> that arrives already carrying <code>Age: 120</code> has 180 seconds of freshness left, not 300, because the clock started at the origin rather than at the browser.",
+            "Once age passes the lifetime the response is stale. Stale does not mean useless. The cache keeps the bytes, and the usual next step is to ask the origin whether they are still good, which the next Concept covers. Discarding a stale response outright wastes a copy that is often still perfectly valid."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000012",
+      "title": "Validators and conditional requests",
+      "poolId": "7a1f7700-0000-4000-8000-000000000212",
+      "statement": "Predict what a conditional request returns when the stored validator does or does not match the origin's current representation.",
+      "options": [
+        {
+          "id": "not_modified",
+          "text": "The origin answers 304 Not Modified and the cache keeps serving its stored body."
+        },
+        {
+          "id": "full_response",
+          "text": "The origin answers 200 with a complete body and the cache replaces its stored copy."
+        },
+        {
+          "id": "no_request",
+          "text": "The cache serves its stored body straight away without sending the origin anything."
+        }
+      ],
+      "misconceptions": [
+        {
+          "id": "match_returns_full_body",
+          "statement": "When the validator still matches, the origin resends the whole resource so the cache can be sure it is current.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000122"
+        },
+        {
+          "id": "validator_is_permission",
+          "statement": "Holding an ETag lets a cache reuse the response without any request, the same way freshness does.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000121"
+        },
+        {
+          "id": "changed_still_304",
+          "statement": "The origin answers 304 whenever the cache holds any copy at all, whether or not the resource changed.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000121"
+        }
+      ],
+      "cards": [
+        {
+          "id": "7a1f7700-0000-4000-8000-000000000121",
+          "heading": "Validators name a version",
+          "body": [
+            "A validator is a label for one exact version of a resource. <code>ETag: \"v7\"</code> is an opaque token the origin chooses; <code>Last-Modified</code> is a timestamp. Either one lets two parties agree on which bytes they are talking about without sending the bytes.",
+            "A validator is not a permission to reuse. Freshness answers <em>may I serve this?</em>; a validator answers <em>which version is this?</em> A cache that is holding a stale response with an ETag is still holding a stale response. What the ETag buys is a cheap way to find out whether that stale copy happens to be the current one.",
+            "That distinction drives the whole mechanism. When the origin's current representation carries the same ETag, the stored bytes are current. When the ETag differs, the resource changed and the stored copy is out of date, no matter how recently the cache fetched it."
+          ]
+        },
+        {
+          "id": "7a1f7700-0000-4000-8000-000000000122",
+          "heading": "Conditional requests avoid bodies",
+          "body": [
+            "A stale cache revalidates by sending its validator back in a conditional request: <code>If-None-Match: \"v7\"</code>. The origin compares that token with its current representation and answers with one of two responses.",
+            "If the token still matches, the origin sends <code>304 Not Modified</code> with fresh headers and no body. The cache keeps the body it already has, updates the freshness information, and serves the stored bytes. For a 200 kilobyte image that means about 200 kilobytes stay off the wire and a few hundred bytes of headers travel instead.",
+            "If the token no longer matches, the origin sends an ordinary <code>200 OK</code> with the complete new body, and the cache replaces its stored copy. Either way the cache learns the truth; the only difference is whether the bytes had to move."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000013",
+      "title": "Cache directives and revalidation",
+      "poolId": "7a1f7700-0000-4000-8000-000000000213",
+      "statement": "Read a Cache-Control header and say what each directive requires of a cache before and after the response turns stale.",
+      "options": [
+        {
+          "id": "never_store",
+          "text": "Do not keep any copy of the response in the cache, not even briefly."
+        },
+        {
+          "id": "serve_for_lifetime",
+          "text": "Keep a copy and serve it without asking the origin for the stated seconds."
+        },
+        {
+          "id": "revalidate_when_stale",
+          "text": "Keep a copy, but once stale never serve it without a successful check."
+        }
+      ],
+      "misconceptions": [
+        {
+          "id": "no_store_is_short_lifetime",
+          "statement": "no-store is a freshness hint, so the cache may still keep a copy for a while.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000131"
+        },
+        {
+          "id": "no_store_is_stale",
+          "statement": "no-store means stored but immediately stale, ready to be revalidated before reuse.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000131"
+        },
+        {
+          "id": "must_revalidate_forbids_storing",
+          "statement": "must-revalidate forbids the cache from storing the response at all.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000132"
+        },
+        {
+          "id": "must_revalidate_extends_freshness",
+          "statement": "must-revalidate lets the cache keep serving the response without asking, as if it were still fresh.",
+          "correctingCardId": "7a1f7700-0000-4000-8000-000000000132"
+        }
+      ],
+      "cards": [
+        {
+          "id": "7a1f7700-0000-4000-8000-000000000131",
+          "heading": "Directives set the rules",
+          "body": [
+            "<code>Cache-Control</code> is the origin telling caches how to behave, one directive at a time. <code>max-age=600</code> declares a freshness lifetime: keep a copy and serve it without asking for 600 seconds, counted from when the origin generated the response. A response with <code>max-age=600</code> that arrives carrying <code>Age: 60</code> therefore has 540 seconds of freshness left.",
+            "<code>no-store</code> is a different kind of instruction. It does not shorten freshness to zero; it forbids storage. A cache must not write any part of the request or response to durable storage, and must not hold a copy to revalidate later. A page carrying a one-time payment confirmation is the classic case.",
+            "The difference matters because <code>max-age=0</code> and <code>no-store</code> look similar and behave nothing alike. The first leaves a copy in place that a conditional request can rescue; the second leaves nothing."
+          ]
+        },
+        {
+          "id": "7a1f7700-0000-4000-8000-000000000132",
+          "heading": "must-revalidate limits stale reuse",
+          "body": [
+            "By default a cache has some freedom with stale responses. If the origin cannot be reached, it may serve the stale copy rather than an error, and some configurations allow a little stale reuse while a revalidation runs in the background.",
+            "<code>must-revalidate</code> removes that freedom. The cache still stores the response and still serves it freely while fresh. Once the response is stale, though, the cache may serve it only after a successful revalidation with the origin. If the origin is down, the cache must return an error such as <code>504 Gateway Timeout</code> instead of the stale bytes.",
+            "So <code>max-age=600, must-revalidate</code> reads as two rules in sequence: ten minutes of unquestioned reuse, then strict checking. It does not forbid storing and it does not extend freshness. Use it when serving an outdated version is worse than serving nothing, for instance an account balance."
+          ]
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000311",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000011",
+      "poolId": "7a1f7700-0000-4000-8000-000000000211",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A browser holds a stored response with Cache-Control: max-age=60 and a current age of 20 seconds. A matching request arrives. What may the cache do?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000111",
+      "key": "reuse",
+      "map": {
+        "revalidate": "validate_every_time",
+        "refetch": "fresh_means_newest"
+      },
+      "feedback": {
+        "reuse": "Correct. At 20 seconds of a 60-second lifetime the response is fresh, and freshness is permission to reuse without asking.",
+        "revalidate": "Validation is for stale responses. This one is still fresh, so the origin told the cache not to ask yet.",
+        "refetch": "Nothing forbids serving the stored copy. Freshness does not claim the origin is unchanged; it grants reuse anyway."
+      }
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000312",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000011",
+      "poolId": "7a1f7700-0000-4000-8000-000000000211",
+      "type": "numeric",
+      "reserved": false,
+      "stem": "A response arrives at a browser with Cache-Control: max-age=300 and Age: 120. For how many more seconds is it fresh?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000112",
+      "answer": 180,
+      "tolerance": 5,
+      "unit": "seconds",
+      "feedback": "180 seconds. Current age already stands at 120 of the 300-second lifetime, because the clock started at the origin."
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000313",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000011",
+      "poolId": "7a1f7700-0000-4000-8000-000000000211",
+      "type": "short",
+      "reserved": false,
+      "stem": "Which response header carries the number of seconds a response has already spent in caches?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000112",
+      "answer": "Age",
+      "aliases": [
+        "age header",
+        "the age header"
+      ],
+      "feedback": "Age. It counts seconds since the origin generated the response, and each cache passes it downstream."
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000314",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000011",
+      "poolId": "7a1f7700-0000-4000-8000-000000000211",
+      "type": "mcq",
+      "reserved": true,
+      "stem": "A browser holds a stored response with Cache-Control: max-age=60, a current age of 90 seconds, and an ETag. A matching request arrives. What should the cache do?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000112",
+      "key": "revalidate",
+      "map": {
+        "reuse": "stale_still_reusable",
+        "refetch": "stale_is_discarded"
+      },
+      "feedback": {
+        "revalidate": "Correct. At 90 seconds the response is stale, so the cache asks the origin whether its copy is still good instead of serving it blindly.",
+        "reuse": "The response is 30 seconds past its lifetime. Stale responses are not served as if fresh; they are checked first.",
+        "refetch": "Stale is not worthless. The cache keeps the bytes and asks whether they are still valid, which is usually far cheaper than a full fetch."
+      }
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000321",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000012",
+      "poolId": "7a1f7700-0000-4000-8000-000000000212",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A stale stored response carries ETag \"v7\". The browser sends If-None-Match: \"v7\" and the origin's current representation still has ETag \"v7\". What happens?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000122",
+      "key": "not_modified",
+      "map": {
+        "full_response": "match_returns_full_body",
+        "no_request": "validator_is_permission"
+      },
+      "feedback": {
+        "not_modified": "Correct. A matching validator earns a 304 with no body, and the cache keeps serving the bytes it already holds.",
+        "full_response": "A full 200 is what a changed resource gets. When the token matches there is nothing new to send, so the origin sends no body.",
+        "no_request": "The response is stale, so the cache must ask. An ETag identifies a version; it does not grant reuse."
+      }
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000322",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000012",
+      "poolId": "7a1f7700-0000-4000-8000-000000000212",
+      "type": "short",
+      "reserved": false,
+      "stem": "Which request header carries a stored ETag so the origin can compare it with its current representation?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000122",
+      "answer": "If-None-Match",
+      "aliases": [
+        "if none match"
+      ],
+      "feedback": "If-None-Match. The origin compares the token and answers 304 on a match or 200 with a new body otherwise."
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000323",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000012",
+      "poolId": "7a1f7700-0000-4000-8000-000000000212",
+      "type": "numeric",
+      "reserved": false,
+      "stem": "A browser holds a stale 200 kilobyte image with an ETag. It revalidates with If-None-Match and the origin answers 304. About how many kilobytes of body does the browser avoid downloading?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000122",
+      "answer": 200,
+      "tolerance": 10,
+      "unit": "kilobytes",
+      "feedback": "About 200 kilobytes. A 304 carries headers and no body, so the whole stored image stays where it is."
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000324",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000012",
+      "poolId": "7a1f7700-0000-4000-8000-000000000212",
+      "type": "mcq",
+      "reserved": true,
+      "stem": "A stale stored response carries ETag \"v7\". The browser sends If-None-Match: \"v7\", but the origin's current representation now has ETag \"v8\". What happens?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000121",
+      "key": "full_response",
+      "map": {
+        "not_modified": "changed_still_304",
+        "no_request": "validator_is_permission"
+      },
+      "feedback": {
+        "full_response": "Correct. The tokens differ, so the resource changed, and the origin sends a complete 200 for the cache to store in place of the old copy.",
+        "not_modified": "304 is only for a matching validator. \"v7\" and \"v8\" name different versions, so the stored copy is out of date.",
+        "no_request": "The response is stale and must be checked. An ETag names a version; it never stands in for freshness."
+      }
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000331",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000013",
+      "poolId": "7a1f7700-0000-4000-8000-000000000213",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A response arrives with Cache-Control: no-store. What does the directive require of a cache?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000131",
+      "key": "never_store",
+      "map": {
+        "serve_for_lifetime": "no_store_is_short_lifetime",
+        "revalidate_when_stale": "no_store_is_stale"
+      },
+      "feedback": {
+        "never_store": "Correct. no-store forbids keeping any copy, so there is nothing to serve and nothing to revalidate later.",
+        "serve_for_lifetime": "no-store says nothing about a lifetime. It is a ban on storage, not a short freshness window.",
+        "revalidate_when_stale": "That describes max-age=0 or must-revalidate. With no-store there is no stored copy to check."
+      }
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000332",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000013",
+      "poolId": "7a1f7700-0000-4000-8000-000000000213",
+      "type": "mcq",
+      "reserved": false,
+      "stem": "A response arrives with Cache-Control: max-age=600, must-revalidate. Eleven minutes later it is stale. What does must-revalidate require of the cache now?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000132",
+      "key": "revalidate_when_stale",
+      "map": {
+        "never_store": "must_revalidate_forbids_storing",
+        "serve_for_lifetime": "must_revalidate_extends_freshness"
+      },
+      "feedback": {
+        "revalidate_when_stale": "Correct. Once stale, the response may be served only after a successful revalidation. If the origin is down, the cache returns an error instead.",
+        "never_store": "must-revalidate does not forbid storing. The cache kept the copy and served it freely for ten minutes.",
+        "serve_for_lifetime": "The lifetime ran out at 600 seconds. must-revalidate tightens what happens after that; it never extends freshness."
+      }
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000333",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000013",
+      "poolId": "7a1f7700-0000-4000-8000-000000000213",
+      "type": "numeric",
+      "reserved": false,
+      "stem": "A response arrives at a browser with Cache-Control: max-age=600 and Age: 60. After how many more seconds does it become stale?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000131",
+      "answer": 540,
+      "tolerance": 10,
+      "unit": "seconds",
+      "feedback": "540 seconds. The 600-second lifetime is counted from the origin, and 60 of those seconds were spent upstream."
+    },
+    {
+      "id": "7a1f7700-0000-4000-8000-000000000334",
+      "conceptId": "7a1f7700-0000-4000-8000-000000000013",
+      "poolId": "7a1f7700-0000-4000-8000-000000000213",
+      "type": "short",
+      "reserved": true,
+      "stem": "Which Cache-Control directive requires a stale response to pass a successful revalidation before a cache may serve it?",
+      "correctingCardId": "7a1f7700-0000-4000-8000-000000000132",
+      "answer": "must-revalidate",
+      "aliases": [
+        "must revalidate"
+      ],
+      "feedback": "must-revalidate. It leaves fresh reuse alone and forbids serving stale bytes without a successful check."
+    }
+  ]
+}

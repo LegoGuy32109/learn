@@ -18,7 +18,7 @@ function configuredPublicOrigin(): string {
 export const PUBLIC_ORIGIN = configuredPublicOrigin();
 
 export const PLUGIN_NAME = "learn-lesson";
-export const PLUGIN_VERSION = "0.4.0";
+export const PLUGIN_VERSION = "0.5.0";
 export const SKILL_NAME = "lesson";
 export const MARKETPLACE_NAME = "learn-joshhale";
 export const ARCHIVE_FILE = "learn-lesson-plugin.zip";

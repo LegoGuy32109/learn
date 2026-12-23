@@ -437,6 +437,22 @@ test("with every request failing, learning continues, every event stays in the o
   expect(h.statuses().at(-1)).toStrictEqual("synced");
 });
 
+test("too many requests is a reason to wait, never to give up an upload", async () => {
+  const h = harness();
+  h.client.setEnabled(true);
+  h.client.attach(SCOPE);
+  h.server.fail({ status: 429 });
+  await h.repository.appendOutgoing("learning_events", event("lesson_started"));
+  h.client.kick();
+  await h.timers.run(KICK_DELAY_MS);
+  expect((await h.repository.outbox()).length).toStrictEqual(1);
+  expect(h.statuses().at(-1), "Saved on this device").toStrictEqual("local");
+  h.server.fail(null);
+  await h.timers.run(h.timers.pending()[0]);
+  expect((await h.repository.outbox()).length).toStrictEqual(0);
+  expect(h.statuses().at(-1)).toStrictEqual("synced");
+});
+
 test("the four states follow the network: local, syncing, synced, failed", async () => {
   const h = harness();
   h.client.setEnabled(true);

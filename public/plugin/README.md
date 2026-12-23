@@ -85,7 +85,7 @@ before it submits. Every code is explained in
 Every text in this plugin is generated from the site's own sources by
 `bun run plugin:generate`: the resolver's constants, the JSON Schema and the
 diagnostics catalog. Do not edit the files here; change the sources and
-regenerate. Version 0.4.0.
+regenerate. Version 0.5.0.
 
 ## Credits
 

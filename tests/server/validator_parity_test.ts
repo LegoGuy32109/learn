@@ -15,6 +15,7 @@ import {
   resolveLesson,
 } from "../../src/shared/authoring/resolver.js";
 import { app } from "../../src/app.ts";
+import { standalone } from "../../src/server/api-docs/generated.ts";
 
 const repo = new URL("../../", import.meta.url);
 
@@ -124,11 +125,12 @@ test("the generated validator and the shared resolver return byte-equivalent res
 });
 
 test("the generated validator matches the committed source", async () => {
-  const generated = await Bun.file(
-    new URL("public/tools/lesson-validator.js", repo),
-  ).text();
-  const source = await Bun.file(
-    new URL("src/shared/authoring/resolver.js", repo),
-  ).text();
+  const read = (path: string) => Bun.file(new URL(path, repo)).text();
+  const generated = await read("public/tools/lesson-validator.js");
+  const source = standalone(
+    await read("src/shared/lessons/markup.js"),
+    await read("src/shared/authoring/resolver.js"),
+  );
   assert(generated.endsWith(source), "run bun run tools:generate");
+  assert(!/^import /m.test(generated), "the download is a single file");
 });

@@ -6,7 +6,7 @@ import { diagnosticsMarkdown } from "./diagnostics-reference.ts";
 const repo = new URL("../../../", import.meta.url);
 
 const banner =
-  "// Generated from src/shared/authoring/resolver.js by bun run tools:generate.\n// Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.\n";
+  "// Generated from src/shared/authoring/resolver.js and src/shared/lessons/markup.js by bun run tools:generate.\n// Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.\n";
 
 function declarations(): string {
   const union = DIAGNOSTIC_CODES.map((code) => `  | "${code}"`).join("\n");
@@ -29,11 +29,27 @@ export declare const DRAWABLE_MIN: number;
 `;
 }
 
+const MARKUP_IMPORT =
+  'import { MARKUP_ALLOWED, markupProblems } from "../lessons/markup.js";\n';
+
+/** The resolver with the one module it imports written above it, so the download is a single file. */
+export function standalone(markup: string, resolver: string): string {
+  if (!resolver.includes(MARKUP_IMPORT)) {
+    throw new Error("The resolver's import of the markup rule has changed");
+  }
+  const rule = markup
+    .replace("// @ts-check\n", "")
+    .replaceAll(/^export /gm, "");
+  return `${resolver.replace(MARKUP_IMPORT, "")}\n${rule}`;
+}
+
 export async function generatedFiles(): Promise<Record<string, string>> {
-  const source = await Bun.file(
-    new URL("src/shared/authoring/resolver.js", repo),
-  ).text();
-  const humanDocs = await Bun.file(new URL("docs/api-v1.md", repo)).text();
+  const read = (path: string) => Bun.file(new URL(path, repo)).text();
+  const source = standalone(
+    await read("src/shared/lessons/markup.js"),
+    await read("src/shared/authoring/resolver.js"),
+  );
+  const humanDocs = await read("docs/api-v1.md");
   const diagnostics = diagnosticsMarkdown();
   return {
     "public/tools/lesson-validator.js": banner + source,

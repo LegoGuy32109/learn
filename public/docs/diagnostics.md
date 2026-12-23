@@ -24,7 +24,7 @@ schema is necessary, not sufficient.
 In paths, `<i>` and `<j>` stand for array indexes and `<optionId>` for an option
 ID of the Concept.
 
-## Errors (65)
+## Errors (69)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
@@ -48,7 +48,9 @@ ID of the Concept.
 | `concept.cards.minimum` | error | `/concepts/<i>/cards` | schema and resolver | The Concept has fewer than two Cards. | Split the idea into at least two Cards. Each Card teaches one idea. |
 | `card.id` | error | `/concepts/<i>/cards/<j>/id` | resolver only | The Card ID is not a UUIDv4 or repeats another Card's ID anywhere in the lesson. | Generate a fresh UUIDv4 for each Card. |
 | `card.heading` | error | `/concepts/<i>/cards/<j>/heading` | schema and resolver | The Card heading is missing or blank. | Give the Card a heading that states its one idea. |
+| `card.heading.markup` | error | `/concepts/<i>/cards/<j>/heading` | resolver only | The Card heading holds a tag or attribute outside the markup rule, or a tag without its pair. | Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources. |
 | `card.body.paragraphs` | error | `/concepts/<i>/cards/<j>/body` | schema and resolver | body is not a non-empty array of paragraph strings. | Write body as an array of paragraphs, one string each. |
+| `card.body.markup` | error | `/concepts/<i>/cards/<j>/body/<k>` | resolver only | A Card paragraph holds a tag or attribute outside the markup rule, or a tag without its pair. | Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources. |
 | `card.words` | error | `/concepts/<i>/cards/<j>/body` | resolver only | The Card is under 80 or over 200 words after inline HTML tags are stripped. | Write 80 to 200 words across the Card's paragraphs. |
 | `misconception.id` | error | `/concepts/<i>/misconceptions/<j>/id` | resolver only | The misconception ID repeats another misconception's ID in the Concept. | Use a short unique slug that names the belief, such as fresh_means_newest. |
 | `misconception.id.invalid` | error | `/concepts/<i>/misconceptions/<j>/id` | schema and resolver | The misconception ID is missing, does not match ^[A-Za-z0-9_-]{1,64}$, or is a reserved name. | Use a short unique slug that names the belief, such as fresh_means_newest. |
@@ -64,11 +66,13 @@ ID of the Concept.
 | `question.reserved` | error | `/questions/<i>/reserved` | schema and resolver | reserved is present but not a boolean. | Set reserved to true or false, or omit it for false. |
 | `question.correctingCard` | error | `/questions/<i>/correctingCardId` | resolver only | correctingCardId is not the ID of a Card in the Question's Concept. | Name the Card of this Concept shown after I don't know or a wrong numeric or short answer. |
 | `question.feedback` | error | `/questions/<i>/feedback` | schema and resolver | A numeric or short Question has no feedback string. | Write one or two sentences shown after any answer. |
+| `question.feedback.markup` | error | `/questions/<i>/feedback` | resolver only | The feedback of a numeric or short Question holds a tag or attribute outside the markup rule, or a tag without its pair. | Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources. |
 | `mcq.key` | error | `/questions/<i>/key` | resolver only | key is not one option ID of the Concept's shared option set. | Set key to the id of the correct option in the Concept's options. |
 | `mcq.map.shape` | error | `/questions/<i>/map` | schema and resolver | map is missing or is not an object of exactly two entries whose keys and values are local IDs. | Give map one entry per distractor: its option ID mapped to a misconception ID. |
 | `mcq.feedback.shape` | error | `/questions/<i>/feedback` | schema and resolver | feedback is missing or is not an object of exactly three entries with local-ID keys and non-empty text. | Give feedback one entry per option ID, including the key, each a sentence or two. |
 | `mcq.feedback.missing` | error | `/questions/<i>/feedback/<optionId>` | resolver only | An option of the Concept, possibly the key, has no feedback entry. | Add feedback for every option ID in the Concept's set, including the key. |
 | `mcq.feedback.extra` | error | `/questions/<i>/feedback/<optionId>` | resolver only | feedback has a key that is not an option ID of the Concept. | Remove the entry or correct the option ID. |
+| `mcq.feedback.markup` | error | `/questions/<i>/feedback/<optionId>` | resolver only | The feedback of an MCQ option holds a tag or attribute outside the markup rule, or a tag without its pair. | Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources. |
 | `mcq.map.missing` | error | `/questions/<i>/map/<optionId>` | resolver only | A distractor option has no map entry. | Map every non-key option ID to a misconception ID in the Concept. |
 | `mcq.map.unknown` | error | `/questions/<i>/map/<optionId>` | resolver only | The map entry names a misconception ID that is not in the Concept. | Use an id from the Concept's misconceptions, or add the misconception there. |
 | `mcq.map.extra` | error | `/questions/<i>/map/<optionId>` | resolver only | map has an entry for the key or for an ID that is not an option of the Concept. | Keep only the distractor option IDs in map. |

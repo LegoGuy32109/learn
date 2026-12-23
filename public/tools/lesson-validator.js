@@ -1,4 +1,4 @@
-// Generated from src/shared/authoring/resolver.js by bun run tools:generate.
+// Generated from src/shared/authoring/resolver.js and src/shared/lessons/markup.js by bun run tools:generate.
 // Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.
 // @ts-check
 // Pure lesson/v1 resolver. It runs unchanged in the browser, on the server and as the
@@ -213,6 +213,22 @@ class Report {
 }
 
 /**
+ * What is wrong with the markup in one authored text, and the fix, or null.
+ * @param {unknown} value
+ */
+function markupMessage(value) {
+  if (typeof value !== "string") return null;
+  const { refused, unpaired } = markupProblems(value);
+  if (refused.length) {
+    return `${refused.slice(0, 5).join(" ")} is not allowed here. Use only ${MARKUP_ALLOWED}, spelled exactly so. For a literal < write &lt;, and put a link in sources.`;
+  }
+  if (unpaired.length) {
+    return `${unpaired.slice(0, 5).join(" ")} has no matching tag. Close every tag, the last opened first.`;
+  }
+  return null;
+}
+
+/**
  * @typedef {object} ConceptFacts
  * @property {string} id
  * @property {string} poolId
@@ -355,6 +371,10 @@ function resolveConcept(report, raw, index, lesson) {
         "Card heading is required.",
       );
     }
+    const headingMarkup = markupMessage(card.heading);
+    if (headingMarkup) {
+      report.error("card.heading.markup", `${cardPath}/heading`, headingMarkup);
+    }
     const body =
       Array.isArray(card.body) && card.body.length > 0 && card.body.every(text)
         ? /** @type {string[]} */ (card.body)
@@ -368,6 +388,16 @@ function resolveConcept(report, raw, index, lesson) {
       return;
     }
     paragraphs.push(...body);
+    body.forEach((paragraph, paragraphIndex) => {
+      const markup = markupMessage(paragraph);
+      if (markup) {
+        report.error(
+          "card.body.markup",
+          `${cardPath}/body/${paragraphIndex}`,
+          markup,
+        );
+      }
+    });
     const words = wordCount(body.join(" "));
     if (words < CARD_WORDS_MIN || words > CARD_WORDS_MAX) {
       report.error(
@@ -444,6 +474,20 @@ function resolveConcept(report, raw, index, lesson) {
     drawable: 0,
     reserved: 0,
   };
+}
+
+/**
+ * The one feedback text of a numeric or short Question.
+ * @param {Report} report
+ * @param {unknown} feedback
+ * @param {string} path
+ */
+function resolveFeedback(report, feedback, path) {
+  if (!text(feedback)) {
+    report.error("question.feedback", path, "Feedback is required.");
+  }
+  const markup = markupMessage(feedback);
+  if (markup) report.error("question.feedback.markup", path, markup);
 }
 
 /**
@@ -570,6 +614,14 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
           "Every option needs feedback, including the key.",
         );
       }
+      const markup = markupMessage(own(feedback, optionId));
+      if (markup) {
+        report.error(
+          "mcq.feedback.markup",
+          `${path}/feedback/${optionId}`,
+          markup,
+        );
+      }
       if (optionId === key) continue;
       const misconceptionId = own(map, optionId);
       if (misconceptionId === undefined) {
@@ -662,13 +714,7 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
         "Unit must be a string when present.",
       );
     }
-    if (!text(question.feedback)) {
-      report.error(
-        "question.feedback",
-        `${path}/feedback`,
-        "Feedback is required.",
-      );
-    }
+    resolveFeedback(report, question.feedback, `${path}/feedback`);
     return result;
   }
 
@@ -690,13 +736,7 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
         "Aliases must be an array of non-empty strings when present.",
       );
     }
-    if (!text(question.feedback)) {
-      report.error(
-        "question.feedback",
-        `${path}/feedback`,
-        "Feedback is required.",
-      );
-    }
+    resolveFeedback(report, question.feedback, `${path}/feedback`);
   }
   return result;
 }
@@ -1207,13 +1247,16 @@ export const lessonSchema = /** @type {const} */ ({
       required: ["id", "heading", "body"],
       properties: {
         id: { $ref: "#/$defs/uuid" },
-        heading: { $ref: "#/$defs/text" },
+        heading: {
+          $ref: "#/$defs/text",
+          description: "The Card's one idea. It takes the same markup as body.",
+        },
         body: {
           type: "array",
           minItems: 1,
           items: { $ref: "#/$defs/text" },
           description:
-            "Paragraphs. Inline HTML such as <code> and <em> is allowed. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first.",
+            'Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first.',
         },
       },
     },
@@ -1291,7 +1334,7 @@ export const lessonSchema = /** @type {const} */ ({
           propertyNames: { $ref: "#/$defs/localId" },
           additionalProperties: { $ref: "#/$defs/text" },
           description:
-            "One sentence or two per option, including the key, keyed by option ID.",
+            "One sentence or two per option, including the key, keyed by option ID. It takes the same markup as a Card.",
         },
       },
     },
@@ -1321,7 +1364,8 @@ export const lessonSchema = /** @type {const} */ ({
         },
         feedback: {
           $ref: "#/$defs/text",
-          description: "Shown after any answer.",
+          description:
+            "Shown after any answer. It takes the same markup as a Card.",
         },
       },
     },
@@ -1342,7 +1386,8 @@ export const lessonSchema = /** @type {const} */ ({
         },
         feedback: {
           $ref: "#/$defs/text",
-          description: "Shown after any answer.",
+          description:
+            "Shown after any answer. It takes the same markup as a Card.",
         },
       },
     },
@@ -1418,3 +1463,162 @@ export const lessonSchema = /** @type {const} */ ({
     },
   },
 });
+
+// The inline markup a Card's heading and paragraphs and a Question's feedback may use. The resolver
+// refuses a document with anything else, and the browser shows nothing else, whatever is stored.
+//
+// Both sides read the text with `pieces`, which knows one exact spelling of each tag. Everything
+// that is not one of those spellings is text, so a tag, an attribute or a letter case nobody thought
+// of can never reach the page as HTML.
+
+const MARKUP_COLORS = [
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+];
+
+/** What an author may write, for messages and documents. */
+const MARKUP_ALLOWED =
+  '<code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">';
+
+const COLOR = `(?: data-color="(?:${MARKUP_COLORS.join("|")})")`;
+/** One allowed tag, where it starts. A span always names its color; a mark may. */
+const TAG = new RegExp(
+  `<(?:(code|em|strong)|(span)${COLOR}|(mark)${COLOR}?|/(code|em|strong|span|mark))>`,
+  "y",
+);
+/** Where HTML would start a tag, a comment or a declaration. A `<` before a space or a digit is text. */
+const TAG_START = /<(?=[A-Za-z/!?])/g;
+/** The longest part of a refused tag a message repeats. */
+const QUOTED_MAX = 40;
+
+/**
+ * @typedef {{ kind: "text", text: string }
+ *   | { kind: "open", name: string, text: string }
+ *   | { kind: "close", name: string, text: string }
+ *   | { kind: "refused", text: string }} Piece
+ */
+
+/**
+ * Split authored text into plain text, allowed tags and the start of anything else that HTML would
+ * read as a tag.
+ * @param {string} source
+ * @returns {Piece[]}
+ */
+function pieces(source) {
+  /** @type {Piece[]} */
+  const found = [];
+  let from = 0;
+  for (const { index } of source.matchAll(TAG_START)) {
+    if (index > from) {
+      found.push({ kind: "text", text: source.slice(from, index) });
+    }
+    TAG.lastIndex = index;
+    const tag = TAG.exec(source);
+    if (!tag) {
+      found.push({ kind: "refused", text: "<" });
+      from = index + 1;
+      continue;
+    }
+    const [text, plain, span, mark, closed] = tag;
+    const opened = plain ?? span ?? mark;
+    found.push(
+      opened
+        ? { kind: "open", name: opened, text }
+        : { kind: "close", name: closed, text },
+    );
+    from = index + text.length;
+  }
+  if (from < source.length) {
+    found.push({ kind: "text", text: source.slice(from) });
+  }
+  return found;
+}
+
+/**
+ * The refused tag that starts at `index`, short enough for a message.
+ * @param {string} source
+ * @param {number} index
+ */
+function quoted(source, index) {
+  const text = source.slice(index, index + QUOTED_MAX);
+  const end = text.indexOf(">");
+  return end < 0 ? `${text}...` : text.slice(0, end + 1);
+}
+
+/**
+ * Everything in `source` that breaks the markup rule, each named once, in reading order.
+ * @param {string} source
+ * @returns {{ refused: string[], unpaired: string[] }}
+ */
+function markupProblems(source) {
+  /** @type {Set<string>} */
+  const refused = new Set();
+  /** @type {Set<string>} */
+  const unpaired = new Set();
+  /** @type {{ name: string, text: string }[]} */
+  const open = [];
+  let index = 0;
+  for (const piece of pieces(source)) {
+    if (piece.kind === "refused") refused.add(quoted(source, index));
+    if (piece.kind === "open") open.push(piece);
+    if (piece.kind === "close") {
+      if (open.at(-1)?.name === piece.name) open.pop();
+      else unpaired.add(piece.text);
+    }
+    index += piece.text.length;
+  }
+  for (const { text } of open) unpaired.add(text);
+  return { refused: [...refused], unpaired: [...unpaired] };
+}
+
+/**
+ * Text as HTML text. A character reference such as `&lt;` stays, because the author wrote it to show
+ * that character, and inside text it can never become a tag.
+ * @param {string} text
+ */
+function asText(text) {
+  return text
+    .replace(/&(?!(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);)/gi, "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+/**
+ * Plain text, such as an option, as authored text: it reads the same once `renderMarkup` shows it.
+ * @param {string} text
+ */
+function plainAsMarkup(text) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+}
+
+/**
+ * Authored text as HTML that holds only the allowed tags, each one closed. Text the resolver would
+ * refuse today shows as it was typed: older revisions were stored before the rule.
+ * @param {string} source
+ */
+function renderMarkup(source) {
+  let html = "";
+  /** @type {string[]} */
+  const open = [];
+  for (const piece of pieces(source)) {
+    if (piece.kind === "open") {
+      open.push(piece.name);
+      html += piece.text;
+    } else if (piece.kind === "close") {
+      // A closing tag with nothing to close is dropped; one that skips a level closes that level too.
+      if (!open.includes(piece.name)) continue;
+      while (open.length) {
+        const name = open.pop();
+        html += `</${name}>`;
+        if (name === piece.name) break;
+      }
+    } else html += asText(piece.text);
+  }
+  while (open.length) html += `</${open.pop()}>`;
+  return html;
+}
