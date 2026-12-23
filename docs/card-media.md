@@ -48,7 +48,9 @@ them, and the provider decides how the player looks.
 - An arrow button stands at the bottom left and one at the bottom right. Between them is a
   dot for each slide, which also shows that there is more to swipe to. A screen reader hears
   "2 of 5".
-- A swipe on the picture moves too. After the last slide comes the first, in both directions.
+- A swipe anywhere in the box of the Slides moves too: on the picture, the sentence or the
+  buttons. A drag up or down on it still scrolls the page. After the last slide comes the
+  first, in both directions.
 - Nothing moves: not the parts of a drawing, not the picture under a finger, and not one slide
   into the next. The new picture stands where the old one stood, at the same size.
 
@@ -155,9 +157,13 @@ because code from a lesson would run on the learner's page.
   it, so any slide opens directly.
 - Each slide has a sentence. It is real text: a screen reader reads it, and the learner can
   highlight it for a comment.
-- A swipe counts only on the picture, when it is mostly sideways and starts away from the
-  edge of the screen. The page then still scrolls, the phone's own back gesture still works,
-  and text can still be selected.
+- A swipe is generous and a scroll is strict, because a thumb drifts. The first 6 pixels decide:
+  up to 55 degrees away from level is a swipe, and steeper is a scroll. That holds until the
+  finger lifts. The slide changes after 28 pixels sideways, or 12 when the finger is fast. The
+  numbers are named in one place, to tune on a real phone.
+- The browser keeps a touch that starts within 24 pixels of the screen's side (its own back
+  swipe), a long press to select text, a pinch, and any touch while the page is zoomed. A swipe
+  that starts on a button does not press it.
 - The arrow keys work while the Slides have the focus.
 - The arrows stay inside the frame of the Slides, because **Back** and **Continue** of the
   Card stand below it.
