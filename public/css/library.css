@@ -65,6 +65,9 @@
 #shelf-actions:empty {
   display: none;
 }
+#corrected-notice {
+  display: block;
+}
 .notice.undo {
   align-items: center;
   justify-content: space-between;
@@ -693,7 +696,8 @@
   justify-content: space-between;
 }
 /* Buttons that are no rows of a list, so without what a sheet gives those. */
-.threadsheet button.close {
+.threadsheet button.close,
+.correctedsheet button.close {
   display: grid;
   flex: none;
   width: 44px;
@@ -763,6 +767,22 @@
 }
 .threadsheet textarea[rows="2"] {
   min-height: 64px;
+}
+
+/* --- what a corrected Card said before --- */
+.correctedsheet .was {
+  min-height: 0;
+  overflow-y: auto;
+  color: var(--a-ink-2);
+  line-height: 1.55;
+}
+.correctedsheet .was h3 {
+  margin: 0 0 10px;
+  color: var(--a-ink);
+  font-size: calc(var(--a-fs) * 1.05);
+}
+.correctedsheet .was p + p {
+  margin-top: 12px;
 }
 
 /* --- the question before a lesson is deleted for good --- */

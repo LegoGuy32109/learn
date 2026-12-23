@@ -1,6 +1,7 @@
 // The phone shelf against a database-free server: an agent creates a lesson through the API, the
 // signed-in phone refreshes and sees it, opens it (which caches the revision), completes a Concept
-// offline, opens the learning URL as owner and as guest, sees Outdated after a second revision,
+// offline, opens the learning URL as owner and as guest, sees Outdated after a second revision that
+// lacks the Concept it completed,
 // keeps the old revision, then discards with confirmation and starts the new one from Not started.
 // A guest with no network and nothing cached sees an empty shelf with an explanation.
 import { test } from "bun:test";
@@ -9,6 +10,7 @@ import { readJson } from "../support/json.ts";
 import type { StoreName, Stores } from "../support/stores.ts";
 import { chromium, expect, type Page } from "@playwright/test";
 import {
+  anotherLesson,
   authoredLesson,
   DEMO_LESSON as fixture,
 } from "../support/demo-lesson.ts";
@@ -196,7 +198,7 @@ test("phone shelf lists the account's lessons, caches on open, works offline, an
     const revised = await readJson<RevisionReply>(
       await agent(
         `/api/v1/lessons/${created.lessonId}/revisions`,
-        document(REVISED),
+        JSON.stringify(anotherLesson(REVISED)),
       ),
     );
     expect(revised.revisionNumber).toBe(2);

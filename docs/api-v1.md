@@ -292,6 +292,12 @@ With `base`, an update that has the content of an earlier revision makes it the 
 under a new revision number. That is how an agent takes back a bad update. Without `base`
 the server answers with the revision the document already is, and the newest one stays.
 
+The reply to an update is the `StoredRevision` with `effect`, what it means for the learner:
+`applies`, `corrected` (how many Cards they read that say something else now) and `redo` (the
+titles of the Concepts whose Questions come back). `applies` is false when the revision lacks a
+Concept the learner started; they then stay on the one they have. `agent` on a revision is the
+name the agent gave that sent it with a label, and otherwise null.
+
 There is no publish API and no validation bypass.
 
 ### Reads for the phone shelf
@@ -319,9 +325,10 @@ content: `lessonId`, `title`, `conceptCount`, `conceptTitles`, `cardCount`,
 `updatedAt`, `archived`, `tags`, `progress`. The list is newest first and includes
 archived lessons.
 
-`progress` counts the account's synchronized learning events under the lesson's
-current revision and epoch: `started`, `cardsSeen`, `conceptsLearned` and
-`lastActivityAt`. It is null before the first event. A device that has never
+`progress` counts the account's synchronized learning events under the lesson's current
+epoch: `started`, `cardsSeen`, `conceptsLearned`, `toRedo` and `lastActivityAt`. `revisionId`
+is the revision to learn on. The events of every revision count, as "Corrections" says.
+It is null before the first event. A device that has never
 opened the lesson shows its state from these counts, and replays the events
 when the learner opens it.
 
@@ -722,8 +729,8 @@ with a cookie must come from the site's own origin.
 ```text
 POST /api/v1/progress/learning-events      { lessonRevisionId, epoch, events } -> { accepted, duplicates, stream }
 POST /api/v1/progress/navigation-events    same shape, navigation_checkpointed events only
-GET  /api/v1/progress/learning-events?revision=&epoch=&cursor=&limit=    -> { events, cursor, hasMore, stream }
-GET  /api/v1/progress/navigation-events?revision=&epoch=&cursor=&limit=  -> same page shape
+GET  /api/v1/progress/learning-events?lesson=&epoch=&cursor=&limit=      -> { events, cursor, hasMore, stream }
+GET  /api/v1/progress/navigation-events?lesson=&epoch=&cursor=&limit=    -> same page shape
 GET  /api/v1/progress/checkpoint?revision=&epoch=                         -> { checkpoint, frontier, learningEvents, stream }
 ```
 
@@ -759,6 +766,23 @@ GET  /api/v1/progress/checkpoint?revision=&epoch=                         -> { c
   greater event ID as a deterministic last resort, so the browser and the server
   agree without trusting either clock alone. The same rule lives in
   `src/shared/learning/sync.js` and runs on both sides.
+
+### Corrections
+
+An update to a lesson the learner started is a correction, and they go on with it. No event is
+copied or changed: each names the revision it happened on, and a pull with `lesson` returns those
+of every revision. A pull with `revision` still returns those of one. What an event means for the
+newest revision is decided by `src/shared/learning/corrections.js`, on both sides:
+
+- A Card is Seen when it was seen in any revision. It is corrected until it is seen in its newest
+  wording.
+- A Question is rewritten when it was answered in one wording and the newest revision has another:
+  the type, the stem, the options, the unit or the right answer. Spacing does not matter.
+- An answer counts unless a Question of its Concept is rewritten and had another wording in the
+  revision the answer was given on. One that counts is marked against the newest revision.
+- A Concept is to redo while it has answers that stopped counting and none that count.
+- A revision that lacks a Concept the learner started is another lesson. The learner stays on the
+  newest one that has them all.
 
 Short-answer text syncs as typed. Unsubmitted drafts and drill evidence never
 leave the device.

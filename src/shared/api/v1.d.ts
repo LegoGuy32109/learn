@@ -62,6 +62,8 @@ export interface PullReply {
   cursor: string;
   hasMore: boolean;
   stream: StreamState | null;
+  /** The Lesson's newest revision, when the pull named the Lesson. */
+  newestRevisionId?: string;
 }
 
 /** `GET /api/v1/progress/checkpoint`: the canonical resume position for one revision and epoch. */
@@ -77,12 +79,17 @@ export interface CheckpointReply {
  * that has never opened the lesson show the right state; the exact progress is replayed on open.
  */
 export interface ShelfProgress {
-  /** The revision and epoch the progress belongs to. */
+  /**
+   * The revision to learn on: the newest, unless it lacks a Concept the learner started. Then it is
+   * the newest one that has them all.
+   */
   revisionId: string;
   epoch: number;
   started: boolean;
   cardsSeen: number;
   conceptsLearned: number;
+  /** Concepts whose Questions come back, because a correction rewrote one that was answered. */
+  toRedo: number;
   /** When the server last received a learning event for it, in milliseconds, or null for none. */
   lastActivityAt: number | null;
 }
@@ -202,6 +209,23 @@ export interface RevisionReply {
   fingerprint: string;
   content: Lesson;
   createdAt: number;
+  /** The name the agent gave that sent it with a label. Null without one, and when the learner undid a change. */
+  agent: string | null;
+}
+
+/** What a new revision means for a learner who had started the lesson. */
+export interface RevisionEffect {
+  /** False when it lacks a Concept the learner started: they stay on the revision they have. */
+  applies: boolean;
+  /** Cards the learner read that say something else now. */
+  corrected: number;
+  /** The titles of the Concepts whose Questions come back. */
+  redo: string[];
+}
+
+/** `POST /api/v1/lessons/{id}/revisions`: the revision, and what it did. */
+export interface RevisedReply extends RevisionReply {
+  effect: RevisionEffect;
 }
 
 /** One device that can sign in: a passkey, and what Settings shows about it. */

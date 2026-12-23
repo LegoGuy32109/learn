@@ -1,13 +1,15 @@
 // @ts-check
 // Boot module: seeds the inlined lesson, builds the shelf from the server and this device, picks the
 // surface from the URL and routes between surface entries. One learner session exists at a time,
-// for the Lesson Revision the opened Lesson is pinned to.
+// for the Lesson Revision the opened Lesson is pinned to. A correction moves the learner to the
+// Lesson's newest revision: on opening it, on Continue from a Card, and on leaving feedback.
 //
 // The overview and the learning shell share the stable URL `/learn/<lesson-id>`, so the URL alone
 // cannot name the surface. Every history entry therefore records its surface in `history.state`,
 // which survives reload and comes back with browser Back and Forward. Boot and `popstate` restore
 // the surface from that record and the flows from the saved checkpoints; the URL and the surface
 // on screen never disagree.
+import { movedFlow } from "../../src/client/learning/moved.js";
 import { createSession } from "../../src/client/learning/session.js";
 import { field } from "../../src/shared/json.js";
 import { commentStore } from "../../src/client/comments/store.js";
@@ -15,6 +17,7 @@ import { holdFor } from "../../src/client/storage/holder.js";
 import { localRepository } from "../../src/client/storage/repository.js";
 import {
   buildShelf,
+  correctedTo,
   discardTo,
   pinOnOpen,
 } from "../../src/client/library/shelf-model.js";
@@ -42,7 +45,7 @@ import {
   shelfScroll,
 } from "./shelf.js";
 import { renderOverview } from "./overview.js";
-import { renderLearning } from "./learn.js";
+import { newAttempt, renderLearning } from "./learn.js";
 import { renderDrill } from "./drill.js";
 import { renderDeleted } from "./deleted.js";
 import { renderSettings } from "./settings.js";
@@ -88,13 +91,19 @@ const showSync = mountSyncStatus(document.querySelector("#sync-status"), {
 let synced = { status: "hidden", remote: null, message: null, outbox: 0 };
 /** The shelf is being fetched, which the learner sees as syncing too. */
 let fetching = false;
+/** The last reading of the server's list, so that a second one can wait for it. */
+let loading = Promise.resolve();
 const sync = createSyncClient({
   repository: localRepository,
   transport: createTransport(),
   onStatus: (next) => {
+    const sent =
+      synced.outbox > 0 && next.outbox === 0 && next.status === "synced";
     synced = next;
     if (!fetching || next.status === "hidden") showSync(next);
+    if (sent) countAgain();
   },
+  hold: holdRevisions,
 });
 sync.setEnabled(account.signedIn);
 comments.setSignedIn(account.signedIn);
@@ -125,6 +134,8 @@ const state = {
   entry: null,
   /** @type {import("../../src/client/learning/session.js").Session|null} */
   session: null,
+  /** A newer revision of the open lesson, on this device and waiting for a moment to move to it. @type {import("../../src/shared/lessons/types.d.ts").Lesson|null} */
+  correction: null,
   /** The overview is asking the learner to confirm a discard. */
   confirmingDiscard: false,
   /** This page is the offline shell, on a device that keeps an account's list. */
@@ -167,7 +178,29 @@ async function keptShelf() {
 }
 
 /** Ask the server for the account's lessons, then rebuild. An unreachable server keeps the last known list. */
-async function loadShelf() {
+function loadShelf() {
+  loading = readShelf();
+  return loading;
+}
+
+/**
+ * The server has this device's last events now, and its list may be older than that. How far a lesson
+ * with a newer revision got is known from its counts alone, so the shelf asks for them again.
+ */
+async function countAgain() {
+  await loading;
+  const behind = state.shelf.some(
+    (entry) =>
+      entry.state !== "not_started" &&
+      entry.latestRevisionId !== null &&
+      entry.latestRevisionId !== entry.revisionId,
+  );
+  if (state.surface !== "shelf" || !behind) return;
+  await loadShelf();
+  if (state.surface === "shelf") await render();
+}
+
+async function readShelf() {
   if (!nav.account.signedIn) {
     if (!state.away) state.remote = null;
     state.remoteStatus = state.away ? "offline" : "guest";
@@ -258,33 +291,158 @@ async function ensureCached(entry) {
       ? "This lesson is not on this device yet. Connect to load it."
       : `Could not load this lesson. ${fetched.message}`;
   }
-  await localRepository.seed(fetched.value);
-  entry.lesson = fetched.value;
+  const { lesson, origin } = fetched.value;
+  await localRepository.seed(lesson, origin);
+  entry.lesson = lesson;
   return null;
 }
 
 /**
- * Open one Lesson: cache its pinned revision, pin the stream, and load its learner session.
+ * Bring the content of these revisions to this device, and to the open session if they are its.
+ * @type {import("../../src/client/sync/client.js").HoldRevisions}
+ */
+async function holdRevisions(lessonId, revisionIds) {
+  for (const revisionId of revisionIds) {
+    let lesson = await localRepository.lesson(revisionId);
+    if (!lesson) {
+      const fetched = await fetchRevision(lessonId, revisionId);
+      if (!fetched.ok) return fetched;
+      ({ lesson } = fetched.value);
+      await localRepository.seed(lesson, fetched.value.origin);
+    }
+    if (state.session?.lesson.lessonId === lessonId) {
+      state.session.know([lesson]);
+    }
+  }
+  return null;
+}
+
+/** The revisions of one Lesson on this device. @param {string} lessonId */
+async function revisionsOf(lessonId) {
+  const cached = await localRepository.revisions();
+  return cached.filter(({ lesson }) => lesson.lessonId === lessonId);
+}
+
+/**
+ * The content of a newer revision that corrects the entry's, or null when there is none to move to:
+ * it could not be loaded, or it is another lesson.
+ * @param {ShelfEntry} entry
+ * @param {string|null} newest
+ */
+async function correctionOf(entry, newest) {
+  if (!newest || newest === entry.revisionId) return null;
+  if (await holdRevisions(entry.lessonId, [newest])) return null;
+  const contents = new Map(
+    (await revisionsOf(entry.lessonId)).map(({ lesson }) => [
+      lesson.revisionId,
+      lesson,
+    ]),
+  );
+  const lesson = contents.get(newest);
+  const events = await localRepository.events("learning_events");
+  return lesson ? correctedTo(entry, lesson, contents, events) : null;
+}
+
+/**
+ * A pull named the lesson's newest revision. When it corrects the open one, it waits for the learner
+ * to finish what is on screen; the overview shows it at once.
+ * @param {string} newest
+ */
+async function noticeNewest(newest) {
+  const { entry, session } = state;
+  if (!entry || !session || entry.revisionId === newest) return;
+  if (state.correction?.revisionId === newest) return;
+  const lesson = await correctionOf(entry, newest);
+  if (!lesson || state.session !== session) return;
+  state.correction = lesson;
+  if (state.surface === "overview" && (await takeCorrection())) await render();
+}
+
+/**
+ * Move the open lesson to the correction that waits, with the learner's place in it.
+ * @returns {Promise<boolean>}
+ */
+async function takeCorrection() {
+  const { entry, session: before, correction: lesson } = state;
+  if (!entry || !before || !lesson) return false;
+  // The kept list may be older than this; it must not lead back to the earlier revision.
+  state.remote = (state.remote ?? []).map((one) =>
+    one.lessonId === entry.lessonId
+      ? { ...one, latestRevisionId: lesson.revisionId, sameAsLatest: [] }
+      : one,
+  );
+  await localRepository.projection(SHELF_PROJECTION, state.remote);
+  await enter({
+    ...entry,
+    title: lesson.title,
+    revisionId: lesson.revisionId,
+    latestRevisionId: lesson.revisionId,
+    lesson,
+    outdated: false,
+  });
+  const { session } = state;
+  if (!session) return false;
+  session.surface = before.surface;
+  session.flow =
+    before.flow &&
+    movedFlow(
+      before.lesson,
+      lesson,
+      before.flow,
+      session.standing(),
+      session.learningEvents,
+      newAttempt(),
+    );
+  return true;
+}
+
+/**
+ * Open one Lesson: cache its pinned revision, move to a correction if there is one, pin the stream,
+ * and load its learner session.
  * @param {ShelfEntry} entry
  * @returns {Promise<string|null>}  A message when the Lesson could not be opened
  */
 async function openEntry(entry) {
   const failure = await ensureCached(entry);
   if (failure) return failure;
+  const lesson = entry.outdated
+    ? null
+    : await correctionOf(entry, entry.latestRevisionId);
+  await enter(
+    lesson
+      ? {
+          ...entry,
+          title: lesson.title,
+          revisionId: lesson.revisionId,
+          lesson,
+        }
+      : entry,
+  );
+  return state.session ? null : "Could not load this lesson.";
+}
+
+/** Pin the stream to the entry's revision, which is on this device, and load its session. @param {ShelfEntry} entry */
+async function enter(entry) {
   const streams = await localRepository.streams();
   const stream = pinOnOpen(
     streams.find((candidate) => candidate.id === entry.lessonId),
     entry,
   );
   await localRepository.saveStream(stream);
-  // ensureCached answered no failure, so the revision is on the entry.
-  if (!entry.lesson) return "Could not load this lesson.";
-  const session = createSession(entry.lesson, stream, {
-    onEvidence: () => sync.kick(),
-  });
+  if (!entry.lesson) {
+    state.session = null;
+    return;
+  }
+  const session = createSession(
+    entry.lesson,
+    stream,
+    { onEvidence: () => sync.kick() },
+    await revisionsOf(entry.lessonId),
+  );
   await session.load();
   state.entry = entry;
   state.session = session;
+  state.correction = null;
   state.confirmingDiscard = false;
   sync.attach(
     {
@@ -293,8 +451,8 @@ async function openEntry(entry) {
       epoch: stream.epoch,
     },
     mergeRemoteEvidence,
+    noticeNewest,
   );
-  return null;
 }
 
 /** Remote events were stored on this device: replay the reducers and redraw, keeping any typed draft. */
@@ -403,8 +561,10 @@ const nav = {
     }
     if (lessonSurface(surface) === "shelf" && surface !== "prompt") {
       state.session = null;
+      state.correction = null;
       sync.attach(null);
     }
+    if (surface === "overview") await takeCorrection();
     if (path !== undefined && !replace) {
       history.pushState({ surface }, "", path);
     } else history.replaceState({ surface }, "", path ?? location.pathname);
@@ -412,6 +572,17 @@ const nav = {
   },
   async refresh() {
     await render();
+  },
+  /**
+   * The learner leaves a Card or feedback for `flow`. A correction that waited is taken now.
+   * @param {import("../../src/client/learning/session.js").Session} session
+   * @param {import("../../src/client/learning/flow.js").Flow} flow
+   * @returns {Promise<import("../../src/client/learning/session.js").Session>}  The session to go on with
+   */
+  async goOn(session, flow) {
+    session.flow = flow;
+    if (state.session === session) await takeCorrection();
+    return state.session ?? session;
   },
   /** Drop the kept list and comments, so the next person on this device does not see them. */
   async forgetShelf() {
@@ -762,7 +933,7 @@ async function openFromUrl(lessonId, recorded) {
     session.drillFlow = session.savedDrillCheckpoint;
     state.surface = "drill";
   } else if (recorded === "learn" && session.savedCheckpoint) {
-    session.flow = session.savedCheckpoint;
+    session.flow = session.resume(newAttempt());
     state.surface = "learn";
   } else {
     state.surface = "overview";
@@ -777,7 +948,7 @@ async function openFromUrl(lessonId, recorded) {
 
 async function main() {
   const inlined = page.__LESSON__;
-  if (inlined) await localRepository.seed(inlined);
+  if (inlined) await localRepository.seed(inlined, page.__ORIGIN__);
   await comments.load();
   // The page puts itself back where it was; the browser would do it before the lessons are drawn.
   history.scrollRestoration = "manual";

@@ -90,6 +90,28 @@
 .cardbody p.eyebrow {
   color: var(--a-ink-3);
 }
+.cardtop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* As high as the line it stands on, and still easy to hit. */
+.cardtop .corrected {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  margin-block: -4px;
+  padding-block: 4px;
+  font-size: calc(var(--a-fs) * 0.85);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.cardtop .corrected::after {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
 .footer {
   margin-top: auto;
   display: flex;

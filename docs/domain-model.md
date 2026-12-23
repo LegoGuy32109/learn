@@ -193,9 +193,15 @@ Raw short-answer text will sync by default when accounts exist.
 
 ## Revisions and publication boundary
 
-Progress is pinned to an exact Lesson Revision. A new revision does not transfer
-progress. The UI must strongly mark the old revision as outdated, and the
-learner must explicitly discard its progress before moving to the new revision.
+Every event names the exact Lesson Revision it happened on and never changes. A
+new revision corrects the lesson: the learner moves to it by itself, keeps their
+place, and the events of every revision count for it as "Corrections" in
+`docs/api-v1.md` says. A Question they answered that now asks something else
+brings its Concept back.
+
+A new revision without a Concept the learner started is another lesson. The UI
+must then strongly mark theirs as outdated, and the learner must explicitly
+discard its progress before moving to the new revision.
 Old revisions remain available from existing progress and direct links but stop
 appearing in discovery and stop scheduling new reviews.
 
