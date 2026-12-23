@@ -133,3 +133,43 @@ test("behind a TLS-terminating edge, a same-site call passes and a cross-site on
     '"https://learn.example/openapi.json"',
   );
 });
+
+// The inline scripts hold the theme, the lesson and the invite. One without the nonce would not run, and
+// the page would stay empty.
+test("every page names what it may run, and its own inline scripts carry the nonce", async () => {
+  const closed = createApp({
+    ...(await fixtureDependencies()),
+    guests: "closed",
+  });
+  const pages: [string, Response][] = [];
+  for (const path of ["/", "/shell", "/plugin", "/sign-in/unknown"]) {
+    pages.push([path, await app(new Request(`https://learn.example${path}`))]);
+  }
+  pages.push(["closed", await closed(new Request("https://learn.example/"))]);
+  const nonces = new Set<string>();
+  for (const [path, response] of pages) {
+    const policy = response.headers.get("content-security-policy") ?? "";
+    const nonce = policy.match(/script-src 'self' 'nonce-([\w-]+)';/)?.[1];
+    assert(nonce, `${path}: ${policy}`);
+    nonces.add(nonce);
+    expect(policy, path).toContain("default-src 'none'");
+    expect(policy, path).not.toContain("unsafe-eval");
+    const text = await response.text();
+    const scripts = [...text.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag);
+    expect(scripts.length, path).toBeGreaterThan(0);
+    for (const tag of scripts) {
+      const own = /^<script type="module" src="\/js\/[\w-]+\.js">$/.test(tag);
+      assert(own || tag === `<script nonce="${nonce}">`, `${path}: ${tag}`);
+    }
+    expect(text, path).not.toMatch(/\son[a-z]+="/);
+  }
+  expect(nonces.size).toBe(pages.length);
+});
+
+test("an answer that is not a page has no page policy", async () => {
+  const response = await app(
+    new Request("https://learn.example/api/v1/capabilities"),
+  );
+  expect(response.headers.get("content-security-policy")).toBeNull();
+  await response.body?.cancel();
+});

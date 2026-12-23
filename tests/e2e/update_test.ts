@@ -8,7 +8,7 @@ import {
   computeBuild,
   readShellFiles,
 } from "../../src/server/build.ts";
-import { page as shell } from "../../src/server/views/page.ts";
+import { SHELL_TEXT } from "../../src/server/routes/pwa.ts";
 
 /** A page under the first build's worker, and a way to deploy the next one. */
 async function world(
@@ -18,10 +18,7 @@ async function world(
     deploy(hash: string): void;
   }) => Promise<void>,
 ) {
-  const disk = await computeBuild(
-    await readShellFiles(),
-    shell(null, { signedIn: false, displayName: null }),
-  );
+  const disk = await computeBuild(await readShellFiles(), SHELL_TEXT);
   let build: Build = { ...disk, hash: "000000000001" };
   const app = createApp({
     ...(await fixtureDependencies()),

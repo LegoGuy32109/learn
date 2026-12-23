@@ -12,15 +12,12 @@ import {
   readShellFiles,
 } from "../../src/server/build.ts";
 import { FixtureLessonRepository } from "../../src/server/repositories/lessons.ts";
-import { page as shell } from "../../src/server/views/page.ts";
+import { SHELL_TEXT } from "../../src/server/routes/pwa.ts";
 
 const origin = "http://127.0.0.1:8003";
 
 test("phone reopens a cached lesson offline and takes an update between Questions", async () => {
-  const disk = await computeBuild(
-    await readShellFiles(),
-    shell(null, { signedIn: false, displayName: null }),
-  );
+  const disk = await computeBuild(await readShellFiles(), SHELL_TEXT);
   let build: Build = disk;
   const app = createApp({
     ...(await fixtureDependencies()),

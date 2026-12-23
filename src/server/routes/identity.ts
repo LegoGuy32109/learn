@@ -10,7 +10,7 @@ import type {
 } from "../../shared/api/v1.d.ts";
 import { authorize, callerAddress, learner } from "../agents/access.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { crossSite, json, jsonBody, problem } from "../http.ts";
+import { crossSite, html, json, jsonBody, problem } from "../http.ts";
 import {
   INVITE_PATH_PREFIX,
   PasskeyError,
@@ -121,12 +121,8 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
       }
       const status =
         lookup.state === "valid" ? 200 : lookup.state === "unknown" ? 404 : 410;
-      return new Response(invitePage(lookup, params.token), {
-        status,
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          "cache-control": "private, no-store",
-        },
+      return html(invitePage(lookup, params.token), status, {
+        "cache-control": "private, no-store",
       });
     }),
 
