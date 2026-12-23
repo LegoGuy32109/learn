@@ -6,7 +6,7 @@
     "dev": "bun --env-file=.env --watch server.ts",
     "fmt": "bun fmt",
     "fmt:check": "bun fmt --check",
-    "lint": "bun lint/no-any.ts",
+    "lint": "bun lint --max-warnings 0",
     "check": "tsc --project tsconfig.json && tsc --project tsconfig.worker.json",
     "verify": "bun run fmt:check && bun run lint && bun run check && bun run audit:contract:local",
     "hooks": "git config core.hooksPath .githooks",

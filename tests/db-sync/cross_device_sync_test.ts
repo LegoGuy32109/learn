@@ -1135,6 +1135,7 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
       },
     );
   } catch (error) {
+    // eslint-disable-next-line preserve-caught-error -- the original error can hold a bearer token.
     throw new Error(
       redactBearerTokens(
         error instanceof Error

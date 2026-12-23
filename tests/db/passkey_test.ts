@@ -278,6 +278,7 @@ test("passkey sign-in in an ephemeral database", async () => {
       },
     );
   } catch (error) {
+    // eslint-disable-next-line preserve-caught-error -- the original error can hold a bearer token.
     throw new Error(
       redactBearerTokens(
         error instanceof Error

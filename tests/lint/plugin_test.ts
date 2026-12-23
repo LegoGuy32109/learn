@@ -1,20 +1,37 @@
-// no-any: every `any` written as a type, in TypeScript or in JSDoc, is reported at its own
-// position, and nothing outside a type is.
+// jsdoc-no-any: every `any` inside a JSDoc type is reported at its own position, and nothing
+// outside a type is.
 import { expect, test } from "bun:test";
-import { findJsdocAny, lintSource, position } from "../../lint/no-any.ts";
+import plugin, { findJsdocAny, type RuleContext } from "../../lint/plugin.ts";
 
-/** The source text each finding points at, in order. */
-function reported(source: string): string[] {
-  return lintSource("sample.js", source).map(({ start, end }) =>
-    source.slice(start, end),
-  );
-}
-
-/** Finding positions as 1-based `line:column`. */
-function positions(source: string): string[] {
-  return lintSource("sample.js", source).map(({ start }) =>
-    position(source, start),
-  );
+/** What the rule reports on a source, run the way the linter runs it: the text and its position. */
+function reported(source: string): { text: string; at: string }[] {
+  const found: { text: string; at: string }[] = [];
+  const context: RuleContext = {
+    sourceCode: {
+      getAllComments: () =>
+        [...source.matchAll(/\/\*([\s\S]*?)\*\//g)].map((match) => ({
+          type: "Block",
+          value: match[1],
+          range: [match.index, match.index + match[0].length],
+        })),
+      getLocFromIndex(index) {
+        const before = source.slice(0, index).split("\n");
+        return {
+          line: before.length,
+          column: before[before.length - 1].length,
+        };
+      },
+    },
+    report({ loc: { start, end } }) {
+      const line = source.split("\n")[start.line - 1];
+      found.push({
+        text: line.slice(start.column, end.column),
+        at: `${start.line}:${start.column + 1}`,
+      });
+    },
+  };
+  plugin.rules["jsdoc-no-any"].create(context).Program();
+  return found;
 }
 
 test("any is reported in every type-bearing tag, at its own position", () => {
@@ -32,16 +49,10 @@ test("any is reported in every type-bearing tag, at its own position", () => {
     "/** @template {any} T */",
     "",
   ].join("\n");
-  expect(reported(source)).toStrictEqual([
-    "any",
-    "any",
-    "any",
-    "any",
-    "any",
-    "any",
-    "any",
-  ]);
-  expect(positions(source)).toStrictEqual([
+  expect(new Set(reported(source).map(({ text }) => text))).toStrictEqual(
+    new Set(["any"]),
+  );
+  expect(reported(source).map(({ at }) => at)).toStrictEqual([
     "3:12",
     "4:18",
     "5:37",
@@ -101,18 +112,4 @@ test("prose, names containing any, string literal types and plain comments are n
 
 test("an unclosed type is skipped rather than read past the comment", () => {
   expect(findJsdocAny("* @param {Array<any a")).toStrictEqual([]);
-});
-
-test("the any keyword is reported in TypeScript, and a value or string named any is not", () => {
-  const source = [
-    "const a: any = 1;",
-    "const b = a as any;",
-    "type Row = Record<string, any>;",
-    'const any = "any";',
-    "const c: unknown = any;",
-    "",
-  ].join("\n");
-  expect(
-    lintSource("sample.ts", source).map(({ start }) => position(source, start)),
-  ).toStrictEqual(["1:10", "2:16", "3:27"]);
 });

@@ -12,7 +12,13 @@ nothing on Vercel holds data.
 | Entrypoint | `server.ts` |
 | Production branch | `main` |
 
-Vercel's Bun runtime is in beta.
+Vercel's Bun runtime is in beta. The newest version it offers is 1.4, so the app
+runs on 1.4 there. Local tooling and CI use Bun 1.5, the first version with
+`bun lint`. CI also runs the unit tests on 1.4, so an API that exists only in 1.5
+fails there first.
+
+Do not set `engines.bun` in `package.json` to a range that leaves out 1.4. It
+overrides `bunVersion`, and Vercel then falls back to Bun 1.3 without a warning.
 
 ## How a request is served
 

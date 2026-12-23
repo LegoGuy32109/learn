@@ -21,7 +21,7 @@ archive before you implement the interface. The screenshot
 reference is authoritative. Reuse its conventions and assets. Do not preserve
 older vocabulary or behavior when it conflicts with the project documents.
 
-Use Bun: its runtime, package manager and test runner. Browser code is JavaScript with `// @ts-check` and JSDoc. Server and
+Use Bun 1.5 or later: its runtime, package manager, test runner, formatter and linter. Browser code is JavaScript with `// @ts-check` and JSDoc. Server and
 script code can use TypeScript. Use core Datastar where hypermedia behavior is
 useful. Do not add Datastar Rocket.
 

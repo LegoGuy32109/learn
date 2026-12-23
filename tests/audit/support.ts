@@ -472,7 +472,7 @@ export async function visual(page: Page, name: string) {
     let safeArea = false;
     if (container) {
       for (const sheet of [...document.styleSheets]) {
-        let rules: CSSRule[] = [];
+        let rules: CSSRule[];
         try {
           rules = [...sheet.cssRules];
         } catch {
