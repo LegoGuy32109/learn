@@ -280,6 +280,8 @@ The account associated with the bearer token receives ownership and authorship.
 Submitting the same fingerprint again for that account returns the existing
 revision instead of duplicating it. An account can have 500 lessons, deleted ones included:
 the next one gets `409`, `lessons.limit`, and an update to a lesson it has still works.
+Together the lessons can take 25 MB, with every revision and the deleted ones. After that a
+new lesson and an update get `409`, `lessons.full`.
 
 An update can name the revision it was made from, as `POST
 .../revisions?base=<revision_id>`. When that revision is no longer the newest, the
@@ -471,6 +473,7 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 | `403` | `label.off` | Labels are off on this site for now. |
 | `409`, `410` | `lesson.deleted` | Ask the user to restore the lesson in the Deleted tab. |
 | `409` | `lessons.limit` | The account has 500 lessons, deleted ones included. Tell the user. |
+| `409` | `lessons.full` | The account's lessons take 25 MB, with every revision and the deleted ones. Tell the user. |
 | `409` | `labels.limit` | In Settings only: the account has 10 labels. |
 | `409` | `revision.stale` | Read the lesson again and repeat the change on `latestRevisionId`. |
 | `429` | `changes.limit` | Wait for the seconds in `retry-after`. |
@@ -642,6 +645,12 @@ GET  /api/v1/progress/checkpoint?revision=&epoch=                         -> { c
   `422` with `code: "events.rejected"` and one `rejections` entry per fault. An
   unknown revision, or one of a lesson the account does not own,
   answers `404` with `code: "revision.unknown"`.
+- **What is stored.** Only the fields that an event's type has; anything else is dropped. An
+  answer has at most 2,000 characters, and a checkpoint 20,000 besides its frontier.
+- **Limits.** A lesson takes 10,000 events, and an account 50,000 events or 25 MB, in every
+  epoch together. That is about 100 times through one lesson. A push that does not fit stores
+  nothing and answers `409` with `code: "progress.full"`. The browser goes on, and the progress
+  from there stays on the device.
 - **Epochs.** The server keeps one stream per account and Lesson: the revision
   being learned and the current epoch. A push at a higher epoch advances it,
   including an empty push, which the browser sends right after a discard. A push
@@ -680,8 +689,8 @@ Current status meanings:
   a cross-site browser request.
 - `404`: route or owned resource not found, or a Lesson Revision unknown to the account for progress sync.
 - `409`: a progress push or pull at an epoch the account has discarded, an update made from
-  a revision that is no longer the newest, a change to a deleted lesson, or an account with
-  all its labels in use.
+  a revision that is no longer the newest, a change to a deleted lesson, or an account that
+  has all its labels in use or no room for more lessons or progress.
 - `410`: invite already used or expired, or a deleted lesson.
 - `413`: request exceeds the size limit.
 - `422`: lesson document failed resolution, or progress events rejected against their revision.

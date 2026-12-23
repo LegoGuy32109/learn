@@ -22,6 +22,7 @@ import {
   DeletedLessonError,
   NotFoundError,
   StaleRevisionError,
+  LessonsFullError,
   TooManyLessonsError,
 } from "./server/errors.ts";
 import { problem } from "./server/http.ts";
@@ -173,6 +174,11 @@ export function createApp(dependencies: Dependencies) {
       if (error instanceof DeletedLessonError) {
         return problem(409, "Deleted lesson", error.message, {
           code: "lesson.deleted",
+        });
+      }
+      if (error instanceof LessonsFullError) {
+        return problem(409, "No room for more lessons", error.message, {
+          code: "lessons.full",
         });
       }
       if (error instanceof TooManyLessonsError) {

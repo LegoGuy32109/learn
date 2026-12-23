@@ -214,7 +214,16 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
           validated.accepted,
           Date.now(),
         );
-        if (!outcome.ok) return staleEpoch(outcome.stream);
+        if (!outcome.ok) {
+          return outcome.reason === "full"
+            ? problem(
+                409,
+                "No room for more progress",
+                "This account has stored as much progress as it can. Nothing was stored. What you do from here stays on this device.",
+                { code: "progress.full" },
+              )
+            : staleEpoch(outcome.stream);
+        }
         return privateJson({
           accepted: outcome.accepted,
           duplicates: outcome.duplicates,

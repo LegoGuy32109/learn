@@ -26,6 +26,16 @@ export class TooManyLessonsError extends Error {
   }
 }
 
+/** The account's lessons take as much room as they can. `createApp` answers it with a 409 problem. */
+export class LessonsFullError extends Error {
+  constructor(bytes: number) {
+    super(
+      `An account can store ${bytes / 1_000_000} MB of lessons, with every revision and the deleted ones. Tell your user. Nothing was stored.`,
+    );
+    this.name = "LessonsFullError";
+  }
+}
+
 /** An update was made from a revision that is not the newest anymore. `createApp` answers it with a 409 problem. */
 export class StaleRevisionError extends Error {
   constructor(readonly latestRevisionId: string) {
