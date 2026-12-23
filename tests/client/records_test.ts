@@ -25,6 +25,7 @@ import {
   isLessonRecord,
   isProgressStream,
   readable,
+  tracesOf,
   upcastEvent,
   upcastOutboxEntry,
 } from "../../src/client/storage/records.js";
@@ -170,4 +171,63 @@ test("a cached lesson and a pin are read only when they can be opened", () => {
   expect(isLessonRecord({ id: lesson.revisionId })).toStrictEqual(false);
   assert(isProgressStream({ id: "l1", revisionId: "r1", epoch: 0 }));
   expect(isProgressStream({ id: "l1", revisionId: "r1" })).toStrictEqual(false);
+});
+
+test("the traces of a lesson are everything filed under it or its revisions, and nothing of its neighbours", () => {
+  const event = (id: string, lessonRevisionId: string) => ({
+    id,
+    type: "card_seen",
+    lessonRevisionId,
+  });
+  const cached = (id: string, lessonId: string) => ({
+    id,
+    lesson: { ...lesson, lessonId, revisionId: id },
+  });
+  const contents = {
+    lessons: [
+      cached("old", "gone"),
+      // This build cannot open it, and it is still a trace.
+      { id: "broken", lesson: { lessonId: "gone" } },
+      cached("kept", "stays"),
+    ],
+    // Pinned to a revision that is no longer cached here.
+    progress_streams: [
+      { id: "gone", revisionId: "pinned", epoch: 2 },
+      { id: "stays", revisionId: "kept", epoch: 0 },
+    ],
+    learning_events: [
+      event("l1", "old"),
+      event("l2", "pinned"),
+      event("l3", "kept"),
+    ],
+    navigation_events: [event("n1", "kept"), event("n2", "pinned")],
+    drill_events: [event("d1", "old"), event("d2", "kept")],
+    outbox: [
+      { id: "l1", store: "learning_events", event: event("l1", "old") },
+      { id: "l3", store: "learning_events", event: event("l3", "kept") },
+    ],
+    projections: [
+      { id: "shelf", value: [] },
+      { id: "progress:old:0", value: {} },
+      { id: "checkpoint:pinned:2", value: {} },
+      { id: "progress:kept:0", value: {} },
+    ],
+    sync_cursors: [
+      { id: "learning_events:pinned:2", cursor: "c" },
+      { id: "learning_events:kept:0", cursor: "c" },
+    ],
+  };
+  expect(tracesOf("gone", contents)).toStrictEqual({
+    lessons: ["old", "broken"],
+    progress_streams: ["gone"],
+    learning_events: ["l1", "l2"],
+    navigation_events: ["n2"],
+    drill_events: ["d1"],
+    outbox: ["l1"],
+    projections: ["progress:old:0", "checkpoint:pinned:2"],
+    sync_cursors: ["learning_events:pinned:2"],
+  });
+  expect(
+    Object.values(tracesOf("never heard of", contents)).flat(),
+  ).toStrictEqual([]);
 });

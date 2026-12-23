@@ -164,6 +164,23 @@ async function loadShelf() {
 }
 
 /**
+ * Those of these lessons that only this device has, or null when the server could not say. The list
+ * is asked for again first: an old one could lack a lesson that arrived since, and what follows from
+ * the answer cannot be undone.
+ * @param {string[]} lessonIds
+ * @returns {Promise<string[]|null>}
+ */
+async function onlyHere(lessonIds) {
+  const missing = () => {
+    const held = new Set((state.remote ?? []).map(({ lessonId }) => lessonId));
+    return lessonIds.filter((lessonId) => !held.has(lessonId));
+  };
+  if (!missing().length) return [];
+  await loadShelf();
+  return state.remoteStatus === "ok" ? missing() : null;
+}
+
+/**
  * Make sure the entry's pinned revision is on this device, fetching it from the server if it is not.
  * @param {ShelfEntry} entry
  * @returns {Promise<string|null>}  A message when the revision could not be loaded
@@ -317,29 +334,56 @@ const nav = {
     await localRepository.projection(SHELF_PROJECTION, []);
   },
   /**
-   * Put lessons away, or bring them back. The shelf changes only once the server has agreed.
+   * Put lessons away, or bring them back. The shelf changes only once the server has agreed. A
+   * lesson the server does not have cannot be put away; it is left as it is and named in the answer.
    * @param {string[]} lessonIds
    * @param {boolean} archived
-   * @returns {Promise<boolean>}
+   * @returns {Promise<{ moved: string[], onlyHere: string[] }|null>}  Null when it failed
    */
   async archive(lessonIds, archived) {
     state.notice = null;
-    const outcome = await setArchived(lessonIds, archived);
+    const local = archived ? await onlyHere(lessonIds) : [];
+    if (!local) {
+      state.notice =
+        "Could not archive. The server did not answer when asked which lessons it has.";
+      await render();
+      return null;
+    }
+    const moved = lessonIds.filter((lessonId) => !local.includes(lessonId));
+    if (!moved.length) return { moved, onlyHere: local };
+    const outcome = await setArchived(moved, archived);
     if (!outcome.ok) {
       state.notice = archived
         ? `Could not archive. ${outcome.message}`
         : `Could not restore. ${outcome.message}`;
       await render();
-      return false;
+      return null;
     }
-    const changed = new Set(lessonIds);
+    const changed = new Set(moved);
     state.remote = (state.remote ?? []).map((lesson) =>
       changed.has(lesson.lessonId) ? { ...lesson, archived } : lesson,
     );
     await localRepository.projection(SHELF_PROJECTION, state.remote);
     await rebuildShelf();
     await render();
-    return true;
+    return { moved, onlyHere: local };
+  },
+  /**
+   * Erase lessons that only this device has. The learner confirmed; the server is asked once more,
+   * because the question may have stood open for a while.
+   * @param {string[]} lessonIds
+   * @returns {Promise<number>}  How many are gone
+   */
+  async erase(lessonIds) {
+    state.notice = null;
+    const local = await onlyHere(lessonIds);
+    if (!local) {
+      state.notice =
+        "Nothing was deleted. The server did not answer when asked which lessons it has.";
+      return 0;
+    }
+    for (const lessonId of local) await localRepository.forget(lessonId);
+    return local.length;
   },
   /**
    * Add tags to lessons and take tags off them. The shelf changes only once the server has agreed.

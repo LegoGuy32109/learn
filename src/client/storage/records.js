@@ -10,7 +10,7 @@
 //   one; an event it cannot read is kept in the store and skipped, and the skip is logged.
 // - Cached lessons, pins and cursors fall back to what a first launch would do: fetch the lesson
 //   again, pin on open, pull from the start.
-import { isRecord } from "../../shared/json.js";
+import { field, isRecord } from "../../shared/json.js";
 
 /** @typedef {import("../learning/session.js").RecordedEvent} RecordedEvent */
 /** @typedef {import("../learning/session.js").Checkpoint} Checkpoint */
@@ -213,4 +213,48 @@ export function readable(records, read, store) {
     );
   }
   return kept;
+}
+
+/**
+ * The keys of everything one Lesson left on this device, by store. Events, projections and cursors
+ * name a revision and not a Lesson, so they are found through the revisions this device cached or
+ * pinned. Records are read as they lie: one this build cannot use is a trace as well.
+ * @param {string} lessonId
+ * @param {Record<string, unknown[]>} contents  Every record of every store
+ * @returns {Record<string, string[]>}
+ */
+export function tracesOf(lessonId, contents) {
+  /** @type {Set<unknown>} */
+  const revisions = new Set();
+  for (const record of contents.lessons ?? []) {
+    if (field(field(record, "lesson"), "lessonId") === lessonId) {
+      revisions.add(field(record, "id"));
+    }
+  }
+  for (const stream of contents.progress_streams ?? []) {
+    if (field(stream, "id") === lessonId) {
+      revisions.add(field(stream, "revisionId"));
+    }
+  }
+  /** Projections and cursors are keyed `<kind>:<revision>:<epoch>`. @param {unknown} record */
+  const keyed = (record) => String(field(record, "id")).split(":")[1];
+  /** @type {Record<string, (record: unknown) => boolean>} */
+  const belongs = {
+    lessons: (record) => revisions.has(field(record, "id")),
+    progress_streams: (record) => field(record, "id") === lessonId,
+    outbox: (record) =>
+      revisions.has(field(field(record, "event"), "lessonRevisionId")),
+    projections: (record) => revisions.has(keyed(record)),
+    sync_cursors: (record) => revisions.has(keyed(record)),
+  };
+  /** @param {unknown} record */
+  const event = (record) => revisions.has(field(record, "lessonRevisionId"));
+  return Object.fromEntries(
+    Object.entries(contents).map(([store, records]) => [
+      store,
+      records
+        .filter(belongs[store] ?? event)
+        .map((record) => String(field(record, "id"))),
+    ]),
+  );
 }

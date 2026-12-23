@@ -21,6 +21,7 @@ import {
   terms,
 } from "../../src/client/library/shelf-view.js";
 import { field } from "../../src/shared/json.js";
+import { confirmErase } from "./erase.js";
 import { openTags, tagText } from "./tags.js";
 import { accountMessage, accountPanel, handleAccount } from "./account.js";
 
@@ -49,6 +50,8 @@ const view = readView();
 let picked = null;
 /** The last archive or restore, which Undo reverses. @type {{ lessonIds: string[], archived: boolean }|null} */
 let undoable = null;
+/** How many lessons the last action erased from this device. */
+let erased = 0;
 /** An archive request is on its way; a second tap waits for it. */
 let busy = false;
 let scrolled = 0;
@@ -273,7 +276,10 @@ function notes(nav) {
         undoable.lessonIds.length,
       )} ${undoable.archived ? "archived" : "restored"}.</span><button class="textbtn" data-action="undo">Undo</button></p>`
     : "";
-  return `${guest}${connection}${notice}${undo}`;
+  const gone = erased
+    ? `<p class="notice" id="shelf-erased">${plural(erased)} deleted from this device.</p>`
+    : "";
+  return `${guest}${connection}${notice}${undo}${gone}`;
 }
 
 /** @param {number} count */
@@ -510,10 +516,12 @@ async function handle(action, nav) {
   const value = rest.join(":");
   if (verb === "open") {
     undoable = null;
+    erased = 0;
     return nav.open(value);
   }
   if (verb === "refresh") {
     undoable = null;
+    erased = 0;
     const button = document.querySelector('[data-action="refresh"]');
     button?.classList.add("turning");
     // Without a connection this page was served to nobody in particular; only a new load signs it in.
@@ -557,7 +565,8 @@ async function handle(action, nav) {
 }
 
 /**
- * Archive or restore, then offer the way back.
+ * Archive or restore, then offer the way back. The server cannot archive a lesson it does not have,
+ * so for one that only this device holds the choice is to delete it for good, after a question.
  * @param {string[]} lessonIds
  * @param {boolean} archived
  * @param {Nav} nav
@@ -567,14 +576,48 @@ export async function move(lessonIds, archived, nav, offerUndo = true) {
   if (busy) return;
   busy = true;
   undoable = null;
+  erased = 0;
+  /** @type {string[]} */
+  let left = [];
   try {
-    if (await nav.archive(lessonIds, archived)) {
-      picked = null;
-      undoable = offerUndo ? { lessonIds, archived } : null;
+    const outcome = await nav.archive(lessonIds, archived);
+    if (outcome) {
+      left = outcome.onlyHere;
+      // What waits for the question stays ticked, so after a no trying again is one tap.
+      if (picked) picked = left.length ? new Set(left) : null;
+      undoable =
+        offerUndo && outcome.moved.length
+          ? { lessonIds: outcome.moved, archived }
+          : null;
     }
   } finally {
     busy = false;
   }
+  await nav.refresh();
+  if (left.length) await erase(left, nav);
+}
+
+/**
+ * Ask, then erase lessons that only this device has.
+ * @param {string[]} lessonIds
+ * @param {Nav} nav
+ */
+async function erase(lessonIds, nav) {
+  const titles = nav.shelf
+    .filter(({ lessonId }) => lessonIds.includes(lessonId))
+    .map(({ title }) => title);
+  if (!(await confirmErase(titles))) {
+    const opener =
+      document.querySelector('.selectbar [data-action="archive"]') ??
+      [...document.querySelectorAll("[data-lesson]")].find(
+        (row) =>
+          /** @type {HTMLElement} */ (row).dataset.lesson === lessonIds[0],
+      );
+    if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    return;
+  }
+  erased = await nav.erase(lessonIds);
+  if (erased) picked = null;
   await nav.refresh();
 }
 
