@@ -4,7 +4,7 @@ One file. The site validates and stores it; nothing else is authored. This
 reference is rendered from the JSON Schema served at https://learn.joshhale.me/api/v1/schemas/lesson/v1,
 so the field names and counts below are the server's own.
 
-One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.
+One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.
 
 ## Shape
 
@@ -168,6 +168,7 @@ slugs local to their Concept.
 | `concepts` | yes | array of [concept](#concept) (min 1) | Concepts in teaching order. Each owns its Cards, shared option set, misconceptions and one Pool ID. |
 | `questions` | yes | array of [question](#question) (min 4) | All Questions, top level, each naming its Concept and that Concept's Pool. Every Pool needs at least three drawable Questions and one reserved Question. |
 | `sources` | yes | array of [source](#source) (min 1) | Structured sources the lesson was authored from. |
+| `media` | no | array of [media](#media) | Optional. The Slides that stand between the paragraphs of the Cards, each with its place. Two at one place show in the order of this list. A Card has at most 3. |
 | `provenance` | yes | [provenance](#provenance) |  |
 
 Unknown top-level fields are rejected by the schema as likely typos. The
@@ -243,6 +244,63 @@ Unknown fields are rejected by the schema as likely typos.
 | `body` | yes | array of [text](#text) (min 1) | Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first. |
 
 Unknown fields are rejected by the schema as likely typos.
+
+### media
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `at` | yes | object of any |  |
+| `slides` | yes | [slides](#slides) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### slides
+
+One still picture, or several that the learner goes through. They share one drawing, and each slide names what is different in it.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `box` | yes | array of number (min 2, max 2) | Width and height of the drawing. 320 wide fits a phone. Text is 13 high unless font-size says otherwise. |
+| `svg` | yes | string (non-empty) | The drawing, without an outer <svg>. Only the elements and attributes in /docs/api-v1.md, "Slides". Colors are names. |
+| `steps` | yes | array of [slide](#slide) (min 1, max 10) | The slides in order. One slide is one picture. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### slide
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `say` | yes | string (non-empty) | The sentence under the picture, in plain text. It says in words what the picture shows. It counts toward the words of the Card. |
+| `do` | no | array of [change](#change) (max 60) | What changes on this slide. It stays changed on the slides after it. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### change
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | string (pattern `^[A-Za-z][A-Za-z0-9_-]{0,39}$`) | The id attribute of a part of the drawing. |
+| `show` | no | `true` | A part whose first change is show is hidden until then. |
+| `hide` | no | `true` |  |
+| `move` | no | [twoNumbers](#twonumbers) | [x, y]: how far the part stands from where it was drawn. |
+| `turn` | no | [threeNumbers](#threenumbers) | [degrees, x, y]: turned clockwise around the point x, y of the drawing. |
+| `scale` | no | [threeNumbers](#threenumbers) | [factor, x, y]: its size, with the point x, y of the drawing staying in place. |
+| `fill` | no | [drawingColor](#drawingcolor) |  |
+| `stroke` | no | [drawingColor](#drawingcolor) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### twoNumbers
+
+Type: array of number (min 2, max 2).
+
+### threeNumbers
+
+Type: array of number (min 3, max 3).
+
+### drawingColor
+
+Type: `"none"` or `"ink"` or `"soft"` or `"line"` or `"paper"` or `"black"` or `"white"` or `"red"` or `"orange"` or `"yellow"` or `"green"` or `"blue"` or `"purple"`.
 
 ### questionBase
 

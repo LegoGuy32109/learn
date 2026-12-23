@@ -5,37 +5,80 @@
 /** @typedef {import("../../shared/lessons/types.js").Concept} Concept */
 /** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
 /** @typedef {import("../../shared/lessons/types.js").Question} Question */
+/** @typedef {import("../../shared/lessons/types.js").Slides} Slides */
+/** @typedef {ReturnType<typeof cardFlow>} CardFlow */
 // Renders the Card, Question, feedback, corrective and summary views of the learning shell.
 import { shuffled } from "../../shared/learning/shuffle.js";
-import { card as findCard } from "../../shared/lessons/lesson.js";
+import { drawSlide } from "../../shared/lessons/drawing.js";
+import { cardFlow, card as findCard } from "../../shared/lessons/lesson.js";
 import { renderMarkup } from "../../shared/lessons/markup.js";
 import { describeOutcome } from "../../shared/learning/drill.js";
 import {
   actionButton,
+  BACK,
   backButton,
   CHECK,
+  CHEVRON,
   escape,
   icon,
 } from "../ui/controls.js";
 
 /**
- * Card paragraphs. An agent wrote them, so only the markup in `markup.js` reaches the page as HTML.
- * `data-part` marks the text of a Card that a comment can be about: the heading, then each paragraph.
- * @param {string[]} body
+ * A Card's paragraphs and Slides. An agent wrote them, so only the markup in `markup.js` and the
+ * drawings of `drawing.js` reach the page as HTML. `data-part` marks the text of a Card that a comment
+ * can be about: the heading, then each paragraph and each sentence on a slide, in reading order.
+ * @param {CardFlow} flow
  */
-export function paragraphs(body) {
-  return body
-    .map((paragraph) => `<p data-part>${renderMarkup(paragraph)}</p>`)
+export function cardParts(flow) {
+  return flow
+    .map((part) =>
+      "text" in part
+        ? `<p data-part>${renderMarkup(part.text)}</p>`
+        : slidesView(part.slides),
+    )
     .join("");
 }
 
 /**
+ * One picture, or several with arrows and dots. Every slide is on the page, and `public/js/slides.js`
+ * chooses the one that shows. The longest sentence keeps the box at one size, and a comment finds its
+ * words on any slide.
+ * @param {Slides} slides
+ */
+export function slidesView(slides) {
+  const { steps } = slides;
+  const pictures = steps
+    .map(
+      (_, index) =>
+        `<div class="picture${index ? " off" : ""}">${drawSlide(slides, index)}</div>`,
+    )
+    .join("");
+  const says = steps
+    .map(
+      ({ say }, index) =>
+        `<p data-part${index ? ' class="off"' : ""}>${escape(say)}</p>`,
+    )
+    .join("");
+  const picture = `${pictures}<div class="says">${says}</div>`;
+  if (steps.length === 1) return `<div class="slides">${picture}</div>`;
+  const dots = steps
+    .map((_, index) => `<i${index ? "" : ' class="on"'}></i>`)
+    .join("");
+  return `<div class="slides" role="group" aria-label="${steps.length} slides" tabindex="0" data-slides>${picture}<div class="slidesnav"><button type="button" class="turn" data-turn="-1" aria-label="Previous slide">${icon(
+    BACK,
+  )}</button><span class="dots" aria-hidden="true">${dots}</span><button type="button" class="turn" data-turn="1" aria-label="Next slide">${icon(
+    CHEVRON,
+  )}</button></div><p class="sr" role="status"></p></div>`;
+}
+
+/**
+ * @param {Lesson} lesson
  * @param {Concept} concept
  * @param {Card} card
  * @param {ShellFlow} flow
  * @param {boolean} [corrected]  The learner read this Card in another wording
  */
-export function cardView(concept, card, flow, corrected = false) {
+export function cardView(lesson, concept, card, flow, corrected = false) {
   const notice =
     flow.screen === "corrective"
       ? '<div class="notice"><span><strong>Correcting card.</strong> Review this idea, then return to the question.</span></div>'
@@ -46,24 +89,27 @@ export function cardView(concept, card, flow, corrected = false) {
   const mark = corrected
     ? '<button class="textbtn corrected" data-action="corrected">Corrected</button>'
     : "";
-  return `${notice}<div class="cardbody" data-card="${escape(card.id)}"><div class="cardtop"><p class="eyebrow">${position}</p>${mark}</div><h2 data-part>${renderMarkup(card.heading)}</h2>${paragraphs(
-    card.body,
+  return `${notice}<div class="cardbody" data-card="${escape(card.id)}"><div class="cardtop"><p class="eyebrow">${position}</p>${mark}</div><h2 data-part>${renderMarkup(card.heading)}</h2>${cardParts(
+    cardFlow(lesson, card),
   )}</div>`;
 }
 
 /**
- * The correcting Card clamped to its first paragraph. The rest folds behind a disclosure so the
- * action row above it stays reachable without scrolling.
+ * The correcting Card clamped to its first paragraph. The rest folds behind a disclosure, its Slides
+ * with it, so the action row above it stays reachable without scrolling.
+ * @param {Lesson} lesson
  * @param {Card} card
  */
-export function clampedCardView(card) {
-  const [first, ...rest] = card.body;
+export function clampedCardView(lesson, card) {
+  const flow = cardFlow(lesson, card);
+  const [first] = flow.filter((part) => "text" in part);
+  const rest = flow.filter((part) => part !== first);
   const more = rest.length
-    ? `<details class="more"><summary>Read the rest of this card</summary>${paragraphs(
+    ? `<details class="more"><summary>Read the rest of this card</summary>${cardParts(
         rest,
       )}</details>`
     : "";
-  return `<aside class="corrects" data-card="${escape(card.id)}" aria-label="Correcting card"><p class="eyebrow">Corrected by</p><h3 data-part>${renderMarkup(card.heading)}</h3>${paragraphs([first])}${more}</aside>`;
+  return `<aside class="corrects" data-card="${escape(card.id)}" aria-label="Correcting card"><p class="eyebrow">Corrected by</p><h3 data-part>${renderMarkup(card.heading)}</h3>${cardParts([first])}${more}</aside>`;
 }
 
 /**
@@ -218,7 +264,7 @@ export function regionView(lesson, flow, concept, item, corrected) {
     if (!item || !("heading" in item)) {
       throw new Error(`The ${flow.screen} screen has no Card to show`);
     }
-    return cardView(concept, item, flow, corrected);
+    return cardView(lesson, concept, item, flow, corrected);
   }
   if (flow.feedback) return feedbackView(flow.feedback);
   if (!item || !("stem" in item)) {
@@ -235,7 +281,7 @@ export function regionView(lesson, flow, concept, item, corrected) {
 export function afterFooterView(lesson, flow) {
   if (flow.screen !== "question" || !flow.feedback?.cardId) return "";
   const card = findCard(lesson, flow.feedback.cardId);
-  return card ? clampedCardView(card) : "";
+  return card ? clampedCardView(lesson, card) : "";
 }
 
 /**

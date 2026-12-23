@@ -5,6 +5,16 @@
 // Diagnostics carry a stable code, a JSON Pointer path and a severity. Errors make the
 // document invalid. Warnings return with `valid: true`. Diagnostics are sorted by path,
 // then code, so the same document always produces the same output.
+import {
+  BOX,
+  CHANGES_ALLOWED,
+  DRAWING_CHARACTERS,
+  DRAWING_COLORS,
+  isChange,
+  MAX_CHANGES,
+  MAX_STEPS,
+  readDrawing,
+} from "../lessons/drawing.js";
 import { MARKUP_ALLOWED, markupProblems } from "../lessons/markup.js";
 
 const UUID_V4 =
@@ -29,6 +39,8 @@ export const CARD_WORDS_MAX = 200;
 export const OPTION_RATIO_MAX = 1.35;
 export const KEY_LONGEST_MAX = 1 / 3;
 export const DRAWABLE_MIN = 3;
+export const CARD_MEDIA_MAX = 3;
+export const SAY_MAX = 300;
 const UNBOUND_REFERENCE =
   /\b(the (second|third|other|above|former|latter)|besides the|other than the|this approach|as mentioned|that same|the previous)\b/i;
 
@@ -237,6 +249,7 @@ function markupMessage(value) {
  * @property {Map<string, { correctingCardId: string, index: number }>} misconceptions
  * @property {Set<string>} usedMisconceptions
  * @property {Set<string>} cardIds
+ * @property {Map<string, number>} cardParagraphs  Card ID -> how many paragraphs it has
  * @property {string} prose
  * @property {number} drawable
  * @property {number} reserved
@@ -247,7 +260,7 @@ function markupMessage(value) {
  * @param {Report} report
  * @param {unknown} raw
  * @param {number} index
- * @param {{ conceptIds: Set<string>, poolIds: Set<string>, cardIds: Set<string> }} lesson
+ * @param {{ conceptIds: Set<string>, poolIds: Set<string>, cardIds: Set<string>, said: Map<string, string> }} lesson
  * @returns {ConceptFacts}
  */
 function resolveConcept(report, raw, index, lesson) {
@@ -340,6 +353,8 @@ function resolveConcept(report, raw, index, lesson) {
 
   /** @type {Set<string>} */
   const cardIds = new Set();
+  /** @type {Map<string, number>} */
+  const cardParagraphs = new Map();
   /** @type {string[]} */
   const paragraphs = [];
   const cards = Array.isArray(concept.cards) ? concept.cards : [];
@@ -397,12 +412,16 @@ function resolveConcept(report, raw, index, lesson) {
         );
       }
     });
-    const words = wordCount(body.join(" "));
+    if (uuid(card.id)) cardParagraphs.set(card.id, body.length);
+    const said = lesson.said.get(String(card.id)) ?? "";
+    const words = wordCount(`${body.join(" ")} ${said}`);
     if (words < CARD_WORDS_MIN || words > CARD_WORDS_MAX) {
       report.error(
         "card.words",
         `${cardPath}/body`,
-        `Card is ${words} words; write ${CARD_WORDS_MIN} to ${CARD_WORDS_MAX}.`,
+        `Card is ${words} words${
+          said ? ", with the sentences on its Slides" : ""
+        }; write ${CARD_WORDS_MIN} to ${CARD_WORDS_MAX}.`,
       );
     }
     if (body.length < 2) {
@@ -469,6 +488,7 @@ function resolveConcept(report, raw, index, lesson) {
     misconceptions,
     usedMisconceptions: new Set(),
     cardIds,
+    cardParagraphs,
     prose: paragraphs.join(" "),
     drawable: 0,
     reserved: 0,
@@ -740,6 +760,222 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
   return result;
 }
 
+/**
+ * The words on the Slides of each Card, which count toward its length.
+ * @param {unknown} media
+ * @returns {Map<string, string>}
+ */
+function saidOnCards(media) {
+  /** @type {Map<string, string>} */
+  const said = new Map();
+  for (const raw of Array.isArray(media) ? media : []) {
+    const card = object(object(raw)?.at)?.card;
+    const steps = object(object(raw)?.slides)?.steps;
+    if (typeof card !== "string" || !Array.isArray(steps)) continue;
+    const words = steps.map((step) => object(step)?.say).filter(text);
+    said.set(card, [said.get(card) ?? "", ...words].join(" ").trim());
+  }
+  return said;
+}
+
+/** @param {Record<string, unknown>} record @param {string[]} allowed */
+function onlyKeys(record, allowed) {
+  return Object.keys(record).every((key) => allowed.includes(key));
+}
+
+/** @param {unknown} value @param {number[]} range */
+function within(value, [least, most]) {
+  return typeof value === "number" && value >= least && value <= most;
+}
+
+/**
+ * Validate the list of what stands between the words of a lesson. An entry with a property that is not
+ * in the contract is refused, because a picture that is silently left out would be missed by nobody.
+ * @param {Report} report
+ * @param {unknown} media
+ * @param {Map<string, number>} cards  Card ID -> how many paragraphs it has
+ */
+function resolveMedia(report, media, cards) {
+  if (media === undefined) return;
+  if (!Array.isArray(media)) {
+    report.error("media.list", "/media", "media must be an array.");
+    return;
+  }
+  /** @type {Map<string, number>} */
+  const onCard = new Map();
+  media.forEach((raw, index) => {
+    const path = `/media/${index}`;
+    const entry = object(raw);
+    if (!entry || !onlyKeys(entry, ["at", "slides"]) || !("slides" in entry)) {
+      report.error(
+        "media.entry",
+        path,
+        "An entry has at, which says where it shows, and slides, and nothing else.",
+      );
+      return;
+    }
+    const at = object(entry.at);
+    if (
+      !at ||
+      !onlyKeys(at, ["card", "after"]) ||
+      !uuid(at.card) ||
+      !Number.isInteger(at.after) ||
+      Number(at.after) < 0
+    ) {
+      report.error(
+        "media.at",
+        `${path}/at`,
+        "at is { card, after }: a Card ID, and the number of paragraphs above it, 0 for the top.",
+      );
+    } else {
+      const paragraphs = cards.get(at.card);
+      if (paragraphs === undefined) {
+        report.error(
+          "media.at.card",
+          `${path}/at/card`,
+          "No Card in this lesson has this ID.",
+        );
+      } else if (Number(at.after) > paragraphs) {
+        report.error(
+          "media.at.after",
+          `${path}/at/after`,
+          `The Card has ${paragraphs} paragraphs, so after is 0 to ${paragraphs}.`,
+        );
+      }
+      const count = (onCard.get(at.card) ?? 0) + 1;
+      onCard.set(at.card, count);
+      if (count > CARD_MEDIA_MAX) {
+        report.error(
+          "media.card.limit",
+          path,
+          `A Card has at most ${CARD_MEDIA_MAX} of these. One is usually enough.`,
+        );
+      }
+    }
+    resolveSlides(report, entry.slides, `${path}/slides`);
+  });
+}
+
+/**
+ * @param {Report} report
+ * @param {unknown} raw
+ * @param {string} path
+ */
+function resolveSlides(report, raw, path) {
+  const slides = object(raw);
+  if (!slides || !onlyKeys(slides, ["box", "svg", "steps"])) {
+    report.error(
+      "slides.shape",
+      path,
+      "slides is { box, svg, steps } and nothing else.",
+    );
+    return;
+  }
+  const { box, svg, steps } = slides;
+  if (
+    !Array.isArray(box) ||
+    box.length !== 2 ||
+    !within(box[0], BOX.width) ||
+    !within(box[1], BOX.height)
+  ) {
+    report.error(
+      "slides.box",
+      `${path}/box`,
+      `box is [width, height]: a width of ${BOX.width.join(" to ")} and a height of ${BOX.height.join(" to ")}. 320 wide fits a phone.`,
+    );
+  }
+  /** @type {Set<string>|null} */
+  let ids = null;
+  if (!text(svg) || svg.length > DRAWING_CHARACTERS) {
+    report.error(
+      "slides.svg",
+      `${path}/svg`,
+      `svg is the drawing as text, 1 to ${DRAWING_CHARACTERS} characters.`,
+    );
+  } else {
+    const drawing = readDrawing(svg);
+    ids = drawing.ids;
+    if (drawing.problems.length) {
+      report.error(
+        "slides.svg.drawing",
+        `${path}/svg`,
+        drawing.problems.slice(0, 5).join(" "),
+      );
+    }
+  }
+  if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS) {
+    report.error(
+      "slides.steps",
+      `${path}/steps`,
+      `steps is a list of 1 to ${MAX_STEPS} slides. One slide is one picture.`,
+    );
+    return;
+  }
+  steps.forEach((rawStep, index) => {
+    const step = object(rawStep);
+    const stepPath = `${path}/steps/${index}`;
+    if (!step || !onlyKeys(step, ["say", "do"])) {
+      report.error(
+        "slides.step",
+        stepPath,
+        "A slide is { say, do } and nothing else. do can be left out.",
+      );
+      return;
+    }
+    if (!text(step.say) || step.say.length > SAY_MAX) {
+      report.error(
+        "slides.step.say",
+        `${stepPath}/say`,
+        `say is the sentence under the picture, 1 to ${SAY_MAX} characters.`,
+      );
+    }
+    if (step.do === undefined) return;
+    if (!Array.isArray(step.do) || step.do.length > MAX_CHANGES) {
+      report.error(
+        "slides.step.do",
+        `${stepPath}/do`,
+        `do is a list of at most ${MAX_CHANGES} changes.`,
+      );
+      return;
+    }
+    step.do.forEach((change, changeIndex) => {
+      const changePath = `${stepPath}/do/${changeIndex}`;
+      if (!isChange(change)) {
+        report.error(
+          "slides.change",
+          changePath,
+          `A change names a part with id and has one or more of ${CHANGES_ALLOWED}. show and hide are true, move is [x, y], turn is [degrees, x, y] and scale is [factor, x, y], both around the point x, y, and a color is none or one of ${DRAWING_COLORS.join(", ")}.`,
+        );
+      } else if (ids && !ids.has(change.id)) {
+        report.error(
+          "slides.change.part",
+          `${changePath}/id`,
+          `No part of the drawing has the ID ${change.id}. ${
+            ids.size
+              ? `It has ${[...ids].slice(0, 20).join(", ")}.`
+              : "Give the part an id attribute."
+          }`,
+        );
+      }
+    });
+  });
+}
+
+/** @param {import("../lessons/types.d.ts").MediaInput} entry @returns {import("../lessons/types.d.ts").Media} */
+function normalizeMedia({ at, slides }) {
+  return {
+    at: { card: at.card, after: at.after },
+    slides: {
+      box: slides.box,
+      svg: slides.svg.trim(),
+      steps: slides.steps.map((step) => {
+        const say = step.say.trim();
+        return step.do?.length ? { say, do: step.do } : { say };
+      }),
+    },
+  };
+}
+
 /** @param {import("../lessons/types.d.ts").ConceptInput} concept */
 function normalizeConcept(concept) {
   const normalized = {
@@ -916,6 +1152,7 @@ export async function resolveLesson(input) {
     conceptIds: new Set(),
     poolIds: new Set(),
     cardIds: new Set(),
+    said: saidOnCards(source.media),
   };
   /** @type {Map<string, ConceptFacts>} */
   const byConcept = new Map();
@@ -970,6 +1207,12 @@ export async function resolveLesson(input) {
       }
     }
   }
+
+  resolveMedia(
+    report,
+    source.media,
+    new Map(facts.flatMap(({ cardParagraphs }) => [...cardParagraphs])),
+  );
 
   sources.forEach((raw, index) => {
     const record = object(raw) ?? {};
@@ -1065,6 +1308,10 @@ export async function resolveLesson(input) {
     ),
     provenance: normalizedProvenance,
   };
+  // Without media the key is absent, so a lesson from before it keeps its fingerprint.
+  if (valid.media?.length) {
+    normalizedLesson.media = valid.media.map(normalizeMedia);
+  }
   const { provenance: _ignored, ...fingerprintInput } = normalizedLesson;
   const fingerprint = `sha256:${await sha256(
     JSON.stringify(sortValue(fingerprintInput)),
@@ -1087,7 +1334,7 @@ export const lessonSchema = /** @type {const} */ ({
   $id: "https://learn.joshhale.me/api/v1/schemas/lesson/v1",
   title: "learn.joshhale.me lesson/v1",
   description:
-    "One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.",
+    "One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.",
   type: "object",
   additionalProperties: false,
   required: [
@@ -1138,6 +1385,11 @@ export const lessonSchema = /** @type {const} */ ({
       minItems: 1,
       items: { $ref: "#/$defs/source" },
       description: "Structured sources the lesson was authored from.",
+    },
+    media: {
+      type: "array",
+      items: { $ref: "#/$defs/media" },
+      description: `Optional. The Slides that stand between the paragraphs of the Cards, each with its place. Two at one place show in the order of this list. A Card has at most ${CARD_MEDIA_MAX}.`,
     },
     provenance: { $ref: "#/$defs/provenance" },
   },
@@ -1258,6 +1510,159 @@ export const lessonSchema = /** @type {const} */ ({
             'Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first.',
         },
       },
+    },
+    media: {
+      type: "object",
+      additionalProperties: false,
+      required: ["at", "slides"],
+      properties: {
+        at: {
+          type: "object",
+          additionalProperties: false,
+          required: ["card", "after"],
+          properties: {
+            card: { $ref: "#/$defs/uuid", description: "A Card's ID." },
+            after: {
+              type: "integer",
+              minimum: 0,
+              description:
+                "How many of the Card's paragraphs stand above it. 0 is the top, under the heading.",
+            },
+          },
+        },
+        slides: { $ref: "#/$defs/slides" },
+      },
+    },
+    slides: {
+      type: "object",
+      additionalProperties: false,
+      required: ["box", "svg", "steps"],
+      description:
+        "One still picture, or several that the learner goes through. They share one drawing, and each slide names what is different in it.",
+      properties: {
+        box: {
+          type: "array",
+          minItems: 2,
+          maxItems: 2,
+          prefixItems: [
+            {
+              type: "number",
+              minimum: BOX.width[0],
+              maximum: BOX.width[1],
+            },
+            {
+              type: "number",
+              minimum: BOX.height[0],
+              maximum: BOX.height[1],
+            },
+          ],
+          items: { type: "number" },
+          description:
+            "Width and height of the drawing. 320 wide fits a phone. Text is 13 high unless font-size says otherwise.",
+        },
+        svg: {
+          type: "string",
+          minLength: 1,
+          maxLength: DRAWING_CHARACTERS,
+          pattern: "\\S",
+          description:
+            'The drawing, without an outer <svg>. Only the elements and attributes in /docs/api-v1.md, "Slides". Colors are names.',
+        },
+        steps: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_STEPS,
+          items: { $ref: "#/$defs/slide" },
+          description: "The slides in order. One slide is one picture.",
+        },
+      },
+    },
+    slide: {
+      type: "object",
+      additionalProperties: false,
+      required: ["say"],
+      properties: {
+        say: {
+          type: "string",
+          minLength: 1,
+          maxLength: SAY_MAX,
+          pattern: "\\S",
+          description:
+            "The sentence under the picture, in plain text. It says in words what the picture shows. It counts toward the words of the Card.",
+        },
+        do: {
+          type: "array",
+          maxItems: MAX_CHANGES,
+          items: { $ref: "#/$defs/change" },
+          description:
+            "What changes on this slide. It stays changed on the slides after it.",
+        },
+      },
+    },
+    change: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      minProperties: 2,
+      properties: {
+        id: {
+          type: "string",
+          pattern: "^[A-Za-z][A-Za-z0-9_-]{0,39}$",
+          description: "The id attribute of a part of the drawing.",
+        },
+        show: {
+          const: true,
+          description:
+            "A part whose first change is show is hidden until then.",
+        },
+        hide: { const: true },
+        move: {
+          $ref: "#/$defs/twoNumbers",
+          description:
+            "[x, y]: how far the part stands from where it was drawn.",
+        },
+        turn: {
+          $ref: "#/$defs/threeNumbers",
+          description:
+            "[degrees, x, y]: turned clockwise around the point x, y of the drawing.",
+        },
+        scale: {
+          $ref: "#/$defs/threeNumbers",
+          description:
+            "[factor, x, y]: its size, with the point x, y of the drawing staying in place.",
+        },
+        fill: { $ref: "#/$defs/drawingColor" },
+        stroke: { $ref: "#/$defs/drawingColor" },
+      },
+    },
+    twoNumbers: {
+      type: "array",
+      minItems: 2,
+      maxItems: 2,
+      items: { type: "number", minimum: -10000, maximum: 10000 },
+    },
+    threeNumbers: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: { type: "number", minimum: -10000, maximum: 10000 },
+    },
+    drawingColor: {
+      enum: [
+        "none",
+        "ink",
+        "soft",
+        "line",
+        "paper",
+        "black",
+        "white",
+        "red",
+        "orange",
+        "yellow",
+        "green",
+        "blue",
+        "purple",
+      ],
     },
     questionBase: {
       type: "object",

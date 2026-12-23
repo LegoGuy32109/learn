@@ -109,14 +109,16 @@ Slides show a drawing or staves, not both in one set.
 - **A drawing** is one SVG and what changes on each step. It takes ten elements: `g`, `path`,
   `line`, `polyline`, `polygon`, `rect`, `circle`, `ellipse`, `text` and `tspan`. Every
   attribute and value passes an allow list. There is no `style`, `class`, `href`, `url()`, script
-  or outside file. It has at most 8,000 characters, 200 elements and 10 steps.
+  or outside file. It has at most 8,000 characters, 200 elements and 10 steps. It is 240 to 400
+  wide, about its size on a phone, so its text stays readable.
 - **A step changes named parts:** show, hide, move, turn, scale, fill or stroke. `move` says where
-  a part stands on that slide. Each slide is computed from the drawing and the changes up to it,
+  a part stands on that slide, and `turn` and `scale` name the point that stays in place. Each slide is computed from the drawing and the changes up to it,
   so any slide opens directly.
 - **A part whose first change is `show` starts hidden.** Changes are measured from the drawing as it
   is written and not from the slide before. IDs belong to one set of Slides.
 - **Colors are names**, as in Card markup. The application picks the shade for light and dark.
-  `black` and `white` stay the same in both, for things such as piano keys.
+  `black` and `white` stay the same in both, for things such as piano keys. `yellow` is pale, for a
+  fill such as a lit key.
 - **A staff** is ABC text on each step, in place of `box`, `svg` and `do`. A chord can then grow
   note by note, and nobody has to draw a clef by hand. *Proposal.*
 
@@ -211,7 +213,8 @@ the author to compare the two.
 
 ### Giving the answer away
 
-The guide tells agents not to show or name the answer before the learner has answered.
+From step 3 on, the guide tells agents not to show or name the answer before the learner has
+answered.
 
 The server can see words that show before the answer: the right option or an accepted answer in
 `say`, in `alt`, in the text of a drawing or in words on a staff. It can also see that a Question
@@ -259,7 +262,7 @@ Small pull requests in this order. Each ships alone. There is no migration, and 
 that exists today changes.
 
 1. **Built.** **The security header.** A Content-Security-Policy on every page. Nothing changes on screen.
-2. **Slides on a Card.** The `media` list and its checker, drawings, one picture or several, arrows,
+2. **Built.** **Slides on a Card.** The `media` list and its checker, drawings, one picture or several, arrows,
    dots, swipes, comments on the sentence, **Corrected**, and the fade at the bottom edge. The
    guide, `docs/api-v1.md` and the validator that agents download say how to write them. After this
    an AI can put drawings on a Card.
@@ -279,8 +282,9 @@ list and the checker is proven before the notes arrive.
 confirmed there. The installed application also has no frame around it, unlike the sample. The
 sample's readout, which says what each touch did, does not ship.
 
-Until a step is live the server refuses what it adds. So no lesson can hold something that the
-application does not show.
+From step 2 on, the server refuses an entry that the application cannot show yet, such as a Sound.
+Everywhere else in a lesson it drops what it does not know without a word, and here an agent would
+think that the learner sees it.
 
 Each step also corrects the older documents where they say otherwise: `docs/agent-api.md` and
 `docs/api-v1.md` on what a Card holds, and `docs/domain-model.md` where it says that a Card is text.

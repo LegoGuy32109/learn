@@ -18,6 +18,7 @@ export type LessonInput = FromSchema<
 export type ConceptInput = LessonInput["concepts"][number];
 export type QuestionInput = LessonInput["questions"][number];
 export type SourceInput = LessonInput["sources"][number];
+export type MediaInput = NonNullable<LessonInput["media"]>[number];
 
 // ------------------------------------------------------------------------------------------------
 // The normalized lesson the resolver emits (`normalizedLesson`), and as the server stores and serves
@@ -43,6 +44,10 @@ export type Question = McqQuestion | NumericQuestion | ShortQuestion;
 export type Source = Omit<Defaulted["sources"][number], "capturedText"> & {
   capturedText: string | null;
 };
+
+/** Slides, and where in the lesson they show. */
+export type Media = NonNullable<Defaulted["media"]>[number];
+export type Slides = Media["slides"];
 
 export type Provenance = Defaulted["provenance"];
 

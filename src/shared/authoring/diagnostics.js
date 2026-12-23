@@ -220,8 +220,8 @@ export const DIAGNOSTICS = [
     path: "/concepts/<i>/cards/<j>/body",
     schema: false,
     meaning:
-      "The Card is under 80 or over 200 words after inline HTML tags are stripped.",
-    fix: "Write 80 to 200 words across the Card's paragraphs.",
+      "The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count.",
+    fix: "Write 80 to 200 words across the Card's paragraphs and the sentences on its Slides.",
   },
   {
     code: "card.paragraphs.single",
@@ -538,6 +538,141 @@ export const DIAGNOSTICS = [
     meaning:
       "The Pool has fewer than three drawable (non-reserved) Questions, so the Check cannot ask once and re-ask twice.",
     fix: "Add drawable Questions to the Pool until it has at least three, plus one reserved.",
+  },
+
+  // Slides on Cards.
+  {
+    code: "media.list",
+    severity: "error",
+    path: "/media",
+    schema: true,
+    meaning: "media is not an array.",
+    fix: "Send a list of entries, or leave media out.",
+  },
+  {
+    code: "media.entry",
+    severity: "error",
+    path: "/media/<i>",
+    schema: true,
+    meaning:
+      "An entry has no slides, or a property that is not in the contract.",
+    fix: "Give each entry at and slides, and nothing else.",
+  },
+  {
+    code: "media.at",
+    severity: "error",
+    path: "/media/<i>/at",
+    schema: true,
+    meaning: "The place is not { card, after }.",
+    fix: "Name the Card's ID, and the number of its paragraphs that stand above: 0 is the top, under the heading.",
+  },
+  {
+    code: "media.at.card",
+    severity: "error",
+    path: "/media/<i>/at/card",
+    schema: false,
+    meaning: "No Card in the lesson has this ID.",
+    fix: "Copy the id of the Card the Slides belong to.",
+  },
+  {
+    code: "media.at.after",
+    severity: "error",
+    path: "/media/<i>/at/after",
+    schema: false,
+    meaning: "after is larger than the number of paragraphs in the Card.",
+    fix: "Use the number of paragraphs that stand above, up to all of them.",
+  },
+  {
+    code: "media.card.limit",
+    severity: "error",
+    path: "/media/<i>",
+    schema: false,
+    meaning: "The Card already has three sets of Slides.",
+    fix: "Join two sets into one with more slides, or move one to another Card.",
+  },
+  {
+    code: "slides.shape",
+    severity: "error",
+    path: "/media/<i>/slides",
+    schema: true,
+    meaning:
+      "slides is not an object with box, svg and steps, or has another property.",
+    fix: "Send box, svg and steps, and nothing else.",
+  },
+  {
+    code: "slides.box",
+    severity: "error",
+    path: "/media/<i>/slides/box",
+    schema: true,
+    meaning: "box is not [width, height] within the limits.",
+    fix: "Use a width of 240 to 400 and a height of 40 to 400. 320 wide fits a phone.",
+  },
+  {
+    code: "slides.svg",
+    severity: "error",
+    path: "/media/<i>/slides/svg",
+    schema: true,
+    meaning: "The drawing is missing, empty or over 8,000 characters.",
+    fix: "Write the drawing as one string, without an outer <svg>. Round the numbers in long paths.",
+  },
+  {
+    code: "slides.svg.drawing",
+    severity: "error",
+    path: "/media/<i>/slides/svg",
+    schema: false,
+    meaning:
+      "The drawing holds an element, an attribute or a value outside the lists, a part ID twice, or a tag without its pair.",
+    fix: "Follow the message, which names the first five. The lists are in /docs/api-v1.md, under Slides.",
+  },
+  {
+    code: "slides.steps",
+    severity: "error",
+    path: "/media/<i>/slides/steps",
+    schema: true,
+    meaning: "steps is not a list of 1 to 10 slides.",
+    fix: "Write one entry for each slide. A single picture has one.",
+  },
+  {
+    code: "slides.step",
+    severity: "error",
+    path: "/media/<i>/slides/steps/<j>",
+    schema: true,
+    meaning:
+      "A slide is not an object, or has a property other than say and do.",
+    fix: "Give the slide say, and do when something changes.",
+  },
+  {
+    code: "slides.step.say",
+    severity: "error",
+    path: "/media/<i>/slides/steps/<j>/say",
+    schema: true,
+    meaning: "The slide has no sentence, or one over 300 characters.",
+    fix: "Say in one or two plain sentences what this picture shows.",
+  },
+  {
+    code: "slides.step.do",
+    severity: "error",
+    path: "/media/<i>/slides/steps/<j>/do",
+    schema: true,
+    meaning: "do is not a list, or has more than 60 changes.",
+    fix: "List the changes. Put parts that change together in one <g> with an id.",
+  },
+  {
+    code: "slides.change",
+    severity: "error",
+    path: "/media/<i>/slides/steps/<j>/do/<k>",
+    schema: true,
+    meaning:
+      "A change has no part ID, no change, or one outside show, hide, move, turn, scale, fill and stroke.",
+    fix: "Follow the message, which gives the shape of each.",
+  },
+  {
+    code: "slides.change.part",
+    severity: "error",
+    path: "/media/<i>/slides/steps/<j>/do/<k>/id",
+    schema: false,
+    meaning: "No part of the drawing has this ID.",
+    fix: "Use an id that an element of the drawing has. The message lists them.",
   },
 
   // Sources.

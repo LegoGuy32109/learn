@@ -576,6 +576,111 @@ span.fresh {
   flex: none;
   color: var(--a-ink-3);
 }
+/* Slides on a Card: public/js/slides.js. Every picture stands in the same place at the same size. */
+.slides {
+  margin: 18px 0;
+  padding: 12px;
+  border: 1px solid var(--a-line);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+  /* Sideways belongs to the slides, and up and down to the page. */
+  touch-action: pan-y pinch-zoom;
+  --draw-ink: var(--a-ink);
+  --draw-soft: var(--a-ink-3);
+  --draw-line: var(--a-track-edge);
+  --draw-paper: var(--a-surface);
+  --draw-black: var(--a-draw-black);
+  --draw-white: var(--a-draw-white);
+  --draw-red: var(--a-text-red);
+  --draw-orange: var(--a-text-orange);
+  --draw-yellow: var(--a-draw-yellow);
+  --draw-green: var(--a-text-green);
+  --draw-blue: var(--a-text-blue);
+  --draw-purple: var(--a-text-purple);
+}
+.slides:last-child {
+  margin-bottom: 0;
+}
+.slides .picture {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.slides .picture.off {
+  display: none;
+}
+.slides svg {
+  display: block;
+}
+.slides .picture svg {
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  font-family: var(--a-body);
+}
+/* The sentences stand on each other, so the longest one sets the height for all. */
+.slides .says {
+  display: grid;
+  margin-top: 10px;
+}
+.slides .says p {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.slides .says p.off {
+  visibility: hidden;
+}
+.slidesnav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.slidesnav .turn {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 44px;
+  border: 1px solid var(--a-line);
+  border-radius: var(--a-r);
+  background: var(--a-bg);
+  color: var(--a-ink);
+}
+.slidesnav .turn svg {
+  width: 20px;
+  height: 20px;
+}
+/* One target from arrow to arrow: a tap goes to the nearest dot. */
+.slidesnav .dots {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.slidesnav .dots i {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--a-ink-3);
+  border-radius: 50%;
+}
+.slidesnav .dots i.on {
+  border-color: var(--a-acc);
+  background: var(--a-acc);
+  transform: scale(1.25);
+}
+/* More of the Card below the screen. */
+.morebelow {
+  position: fixed;
+  inset: auto 0 0;
+  height: 72px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--a-bg), transparent);
+}
 /* The two buttons under highlighted text: public/js/comments.js. */
 .quotebar {
   position: absolute;

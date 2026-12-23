@@ -397,6 +397,24 @@ one thing, never to carry a meaning the words leave out. Write \`&lt;\` for a
 literal \`<\`, as in \`Vec&lt;T&gt;\`, and put a link in \`sources\`. The resolver
 refuses everything else (\`card.body.markup\`).
 
+### A picture on a Card
+
+A Card can show a drawing, or several slides of one drawing, between its paragraphs.
+The shape and everything a drawing may hold are in the API document, under
+"Slides". Use one when the idea is a place, a shape, an order or a change that words
+make the learner build in their head. Leave it out when it only decorates.
+
+- One set on a Card is usually enough, and three or four slides usually are. Show one
+  change on each slide.
+- The Card must still teach with the picture unseen: \`say\` states what each slide
+  shows, in words. Those words count toward the Card's length.
+- Work out the coordinates. A drawing can pass every check and still show the wrong
+  thing, such as two lines that meet at the wrong place.
+- Point with one color and leave the rest \`ink\`, \`soft\` and \`line\`. Color never
+  carries the meaning alone.
+- Never draw the answer to a Question into its own Card as a hint about which option is
+  right.
+
 Structure that reliably lands in range:
 
 1. The claim, stated as a conclusion. Not background, not a definition.

@@ -1,5 +1,542 @@
-// Generated from src/shared/authoring/resolver.js and src/shared/lessons/markup.js by bun run tools:generate.
+// Generated from src/shared/authoring/resolver.js, src/shared/lessons/drawing.js and src/shared/lessons/markup.js by bun run tools:generate.
 // Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.
+// The drawings that Slides show. A drawing is a small SVG that an agent wrote as text, and each slide
+// names what it changes in it. The resolver refuses a drawing with anything outside the lists below,
+// and the browser builds its picture from the same lists, whatever is stored.
+//
+// Nothing an author wrote is copied to the page as it is. The text is read into elements and
+// attributes, each one is checked, and only what passed is written out again.
+
+/** Colors with a shade of their own in each theme. `black` and `white` are the same in both. */
+const DRAWING_COLORS = [
+  "ink",
+  "soft",
+  "line",
+  "paper",
+  "black",
+  "white",
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+];
+const DRAWING_CHARACTERS = 8000;
+const DRAWING_ELEMENTS = 200;
+const DRAWING_DEPTH = 12;
+/** The most slides in one set. */
+const MAX_STEPS = 10;
+/** The most changes on one slide. */
+const MAX_CHANGES = 60;
+/** Phones show a drawing at about its own size, so a wider one would have text too small to read. */
+const BOX = { width: [240, 400], height: [40, 400] };
+const DRAWING_TAGS = [
+  "g",
+  "path",
+  "line",
+  "polyline",
+  "polygon",
+  "rect",
+  "circle",
+  "ellipse",
+  "text",
+  "tspan",
+];
+
+const NUMBER = "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
+const isNumber = new RegExp(`^${NUMBER}$`);
+const isNumbers = new RegExp(`^${NUMBER}(?:[ ,]+${NUMBER})*$`);
+const isPath = /^[Mm][MmLlHhVvCcSsQqTtAaZz\d\s,.+-]*$/;
+const isTransform = new RegExp(
+  `^(?:(?:translate|rotate|scale)\\(${NUMBER}(?:[ ,]+${NUMBER}){0,2}\\) *)+$`,
+);
+/** @param {string} value */
+const isColor = (value) => value === "none" || DRAWING_COLORS.includes(value);
+/** @param {string[]} words @returns {(value: string) => boolean} */
+const oneOf = (words) => (value) => words.includes(value);
+/** @param {string} value */
+const isFontSize = (value) =>
+  isNumber.test(value) && Number(value) >= 9 && Number(value) <= 60;
+/** @param {string} value */
+const isShare = (value) =>
+  isNumber.test(value) && Number(value) >= 0 && Number(value) <= 1;
+
+/** Every attribute a drawing can have, with the test of its value. @type {Map<string, (value: string) => boolean>} */
+const ATTRIBUTES = new Map([
+  ["id", (/** @type {string} */ value) => partId(value)],
+  ["d", (/** @type {string} */ value) => isPath.test(value)],
+  ["points", (/** @type {string} */ value) => isNumbers.test(value)],
+  ["transform", (/** @type {string} */ value) => isTransform.test(value)],
+  ["fill", isColor],
+  ["stroke", isColor],
+  ["opacity", isShare],
+  ["font-size", isFontSize],
+  ["font-weight", oneOf(["400", "600", "normal", "bold"])],
+  ["text-anchor", oneOf(["start", "middle", "end"])],
+  ["stroke-linecap", oneOf(["butt", "round", "square"])],
+  ["stroke-linejoin", oneOf(["miter", "round", "bevel"])],
+  ["stroke-dasharray", (/** @type {string} */ value) => isNumbers.test(value)],
+  ...[
+    "stroke-width",
+    "x",
+    "y",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+    "cx",
+    "cy",
+    "r",
+    "rx",
+    "ry",
+    "dx",
+    "dy",
+    "width",
+    "height",
+  ].map(
+    (name) =>
+      /** @type {[string, (value: string) => boolean]} */ ([
+        name,
+        (value) => isNumber.test(value),
+      ]),
+  ),
+]);
+
+/** What a slide can do to a part, for messages. */
+const CHANGES_ALLOWED = "show, hide, move, turn, scale, fill or stroke";
+
+/** @typedef {{ tag: string, attributes: Map<string, string>, children: (DrawnElement | string)[] }} DrawnElement */
+/** @typedef {{ id: string, show?: true, hide?: true, move?: number[], turn?: number[], scale?: number[], fill?: string, stroke?: string }} Change */
+/** @typedef {{ box: readonly number[], svg: string, steps: readonly { say?: string, do?: readonly Change[] }[] }} Drawing */
+
+/** The ID of a part of a drawing. @param {unknown} value @returns {value is string} */
+function partId(value) {
+  return typeof value === "string" && /^[A-Za-z][\w-]{0,39}$/.test(value);
+}
+
+/** One tag as an author writes it: its name, its attributes in double quotes, and `/` when it closes itself. */
+const DRAWN_TAG = /<(\/?)([A-Za-z][\w:-]*)((?:\s+[\w:-]+="[^"<]*")*)\s*(\/?)>/y;
+const DRAWN_ATTRIBUTE = /([\w:-]+)="([^"<]*)"/g;
+
+/** A short piece of what the author wrote, for a message. @param {string} text */
+function shortened(text) {
+  const line = text.trim().replace(/\s+/g, " ");
+  return line.length > 40 ? `${line.slice(0, 40)}...` : line;
+}
+
+/**
+ * Read a drawing. `root` holds only what the lists allow, and `problems` says what was left out.
+ * @param {string} svg
+ * @returns {{ root: DrawnElement, ids: Set<string>, problems: string[] }}
+ */
+function readDrawing(svg) {
+  /** @type {Set<string>} */
+  const problems = new Set();
+  /** @type {Set<string>} */
+  const ids = new Set();
+  /** @type {DrawnElement} */
+  const root = { tag: "g", attributes: new Map(), children: [] };
+  /** The open elements. One that is not allowed is open too, so its end is found, and is not in the drawing. */
+  const open = [{ name: "", element: root }];
+  const source = svg.slice(0, DRAWING_CHARACTERS);
+  let count = 0;
+  let from = 0;
+
+  /** @param {string} text */
+  const words = (text) => {
+    if (!text.trim()) return;
+    const { element } = open[open.length - 1];
+    if (element.tag === "text" || element.tag === "tspan") {
+      element.children.push(text);
+    } else {
+      problems.add(`"${shortened(text)}" stands outside a <text> element.`);
+    }
+  };
+
+  while (from < source.length) {
+    const start = source.indexOf("<", from);
+    words(source.slice(from, start < 0 ? undefined : start));
+    if (start < 0) break;
+    DRAWN_TAG.lastIndex = start;
+    const found = DRAWN_TAG.exec(source);
+    if (!found) {
+      problems.add(
+        `${shortened(source.slice(start, start + 60))} is not a tag a drawing can have. Write each attribute as name="value", and &lt; for a literal <.`,
+      );
+      from = start + 1;
+      continue;
+    }
+    from = start + found[0].length;
+    const [, closing, name, written, empty] = found;
+    if (closing) {
+      if (open.length > 1 && open[open.length - 1].name === name) open.pop();
+      else problems.add(`</${name}> closes nothing.`);
+      continue;
+    }
+    /** @type {DrawnElement} */
+    const element = { tag: name, attributes: new Map(), children: [] };
+    count += 1;
+    const allowed = DRAWING_TAGS.includes(name);
+    if (!allowed) {
+      problems.add(
+        `<${shortened(name)}> is not allowed. Use only ${DRAWING_TAGS.join(", ")}, without an outer <svg>.`,
+      );
+    }
+    for (const [, attribute, value] of allowed
+      ? written.matchAll(DRAWN_ATTRIBUTE)
+      : []) {
+      const passes = ATTRIBUTES.get(attribute);
+      if (!passes) {
+        problems.add(
+          `<${name}> has ${shortened(attribute)}. Use only ${[...ATTRIBUTES.keys()].join(", ")}.`,
+        );
+      } else if (!passes(value)) {
+        const colors =
+          attribute === "fill" || attribute === "stroke"
+            ? ` Colors are names: none, ${DRAWING_COLORS.join(", ")}.`
+            : "";
+        problems.add(
+          `${attribute}="${shortened(value)}" on <${name}> is not a value it can have.${colors}`,
+        );
+      } else if (attribute === "id" && ids.has(value)) {
+        problems.add(`Two parts have the ID ${value}.`);
+      } else {
+        if (attribute === "id") ids.add(value);
+        element.attributes.set(attribute, value);
+      }
+    }
+    const deep = open.length > DRAWING_DEPTH;
+    if (deep) {
+      problems.add(
+        `Elements stand in each other ${DRAWING_DEPTH} deep at most.`,
+      );
+    }
+    if (allowed && !deep && count <= DRAWING_ELEMENTS) {
+      open[open.length - 1].element.children.push(element);
+    }
+    if (!empty) open.push({ name, element });
+  }
+  if (open.length > 1) {
+    problems.add(`<${open[open.length - 1].name}> is never closed.`);
+  }
+  if (svg.length > DRAWING_CHARACTERS) {
+    problems.add(
+      `The drawing has ${svg.length} characters; the most is ${DRAWING_CHARACTERS}.`,
+    );
+  }
+  if (count > DRAWING_ELEMENTS) {
+    problems.add(
+      `The drawing has ${count} elements; the most is ${DRAWING_ELEMENTS}.`,
+    );
+  }
+  if (!count) problems.add("The drawing is empty.");
+  return { root, ids, problems: [...problems] };
+}
+
+/** @param {unknown} value @param {number} length @returns {value is number[]} */
+function numbers(value, length) {
+  return (
+    Array.isArray(value) &&
+    value.length === length &&
+    value.every((one) => typeof one === "number" && Math.abs(one) <= 10_000)
+  );
+}
+
+/** Every change with the test of its value. @type {Map<string, (value: unknown) => boolean>} */
+const CHANGES = new Map([
+  ["show", (/** @type {unknown} */ value) => value === true],
+  ["hide", (/** @type {unknown} */ value) => value === true],
+  ["move", (/** @type {unknown} */ value) => numbers(value, 2)],
+  ["turn", (/** @type {unknown} */ value) => numbers(value, 3)],
+  ["scale", (/** @type {unknown} */ value) => numbers(value, 3)],
+  [
+    "fill",
+    (/** @type {unknown} */ value) =>
+      typeof value === "string" && isColor(value),
+  ],
+  [
+    "stroke",
+    (/** @type {unknown} */ value) =>
+      typeof value === "string" && isColor(value),
+  ],
+]);
+
+/** Whether a value is one change to one part, in the shape the JSON Schema gives it. @param {unknown} value @returns {value is Change} */
+function isChange(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const { id, ...rest } = /** @type {Record<string, unknown>} */ (value);
+  const changes = Object.entries(rest);
+  return (
+    partId(id) &&
+    changes.length > 0 &&
+    changes.every(([name, given]) => CHANGES.get(name)?.(given) === true)
+  );
+}
+
+/** @typedef {{ hidden: boolean, move: number[], turn: number[] | null, scale: number[] | null, fill: string | null, stroke: string | null }} PartState */
+
+/**
+ * How every changed part looks on one slide, computed from the drawing and the changes up to it, so
+ * any slide opens directly. A part whose first change is `show` is hidden until then.
+ * @param {Drawing["steps"]} steps
+ * @param {number} slide  From 0
+ * @returns {Map<string, PartState>}
+ */
+function partsOnSlide(steps, slide) {
+  /** @type {Map<string, PartState>} */
+  const parts = new Map();
+  steps.forEach((step, index) => {
+    for (const change of step.do ?? []) {
+      let part = parts.get(change.id);
+      if (!part) {
+        part = {
+          hidden: change.show === true,
+          move: [0, 0],
+          turn: null,
+          scale: null,
+          fill: null,
+          stroke: null,
+        };
+        parts.set(change.id, part);
+      }
+      if (index > slide) continue;
+      if (change.show) part.hidden = false;
+      if (change.hide) part.hidden = true;
+      part.move = change.move ?? part.move;
+      part.turn = change.turn ?? part.turn;
+      part.scale = change.scale ?? part.scale;
+      part.fill = change.fill ?? part.fill;
+      part.stroke = change.stroke ?? part.stroke;
+    }
+  });
+  return parts;
+}
+
+/** Text or an attribute's value for the page. A character reference stays, because the author wrote it. @param {string} text */
+function drawnText(text) {
+  return text
+    .replace(/&(?!(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);)/gi, "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+/** What moves, turns and scales a part, or nothing. `turn` and `scale` name the point that stays in place. @param {PartState} part */
+function placedAs({ move: [x, y], turn, scale }) {
+  const steps = [];
+  if (x || y) steps.push(`translate(${x} ${y})`);
+  if (turn) steps.push(`rotate(${turn.join(" ")})`);
+  if (scale) {
+    const [size, cx, cy] = scale;
+    steps.push(
+      `translate(${cx} ${cy}) scale(${size}) translate(${-cx} ${-cy})`,
+    );
+  }
+  return steps.join(" ");
+}
+
+/**
+ * One slide as an `<svg>` element for the page. The style sheet gives each color its shade.
+ * @param {Drawing} drawing
+ * @param {number} slide  From 0
+ * @param {(color: string) => string} [shade]
+ */
+function drawSlide(
+  { box, svg, steps },
+  slide,
+  shade = (color) => `var(--draw-${color})`,
+) {
+  const parts = partsOnSlide(steps, slide);
+  /** @param {DrawnElement | string} node @returns {string} */
+  const write = (node) => {
+    if (typeof node === "string") return drawnText(node);
+    const { tag, children } = node;
+    const attributes = new Map(node.attributes);
+    const part = parts.get(attributes.get("id") ?? "");
+    attributes.delete("id");
+    if (part?.hidden) return "";
+    if (part?.fill) attributes.set("fill", part.fill);
+    if (part?.stroke) attributes.set("stroke", part.stroke);
+    for (const name of ["fill", "stroke"]) {
+      const color = attributes.get(name);
+      if (color && color !== "none") attributes.set(name, shade(color));
+    }
+    const written = [...attributes]
+      .map(([name, value]) => ` ${name}="${drawnText(value)}"`)
+      .join("");
+    const element = `<${tag}${written}>${children.map(write).join("")}</${tag}>`;
+    const placed = part ? placedAs(part) : "";
+    return placed ? `<g transform="${placed}">${element}</g>` : element;
+  };
+  const [width, height] = box.map(Number);
+  const { root } = readDrawing(svg);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" fill="${shade("ink")}" font-size="13" aria-hidden="true">${root.children
+    .map(write)
+    .join("")}</svg>`;
+}
+
+// The inline markup a Card's heading and paragraphs and a Question's feedback may use. The resolver
+// refuses a document with anything else, and the browser shows nothing else, whatever is stored.
+//
+// Both sides read the text with `pieces`, which knows one exact spelling of each tag. Everything
+// that is not one of those spellings is text, so a tag, an attribute or a letter case nobody thought
+// of can never reach the page as HTML.
+
+const MARKUP_COLORS = [
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+];
+
+/** What an author may write, for messages and documents. */
+const MARKUP_ALLOWED =
+  '<code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">';
+
+const COLOR = `(?: data-color="(?:${MARKUP_COLORS.join("|")})")`;
+/** One allowed tag, where it starts. A span always names its color; a mark may. */
+const TAG = new RegExp(
+  `<(?:(code|em|strong)|(span)${COLOR}|(mark)${COLOR}?|/(code|em|strong|span|mark))>`,
+  "y",
+);
+/** Where HTML would start a tag, a comment or a declaration. A `<` before a space or a digit is text. */
+const TAG_START = /<(?=[A-Za-z/!?])/g;
+/** The longest part of a refused tag a message repeats. */
+const QUOTED_MAX = 40;
+
+/**
+ * @typedef {{ kind: "text", text: string }
+ *   | { kind: "open", name: string, text: string }
+ *   | { kind: "close", name: string, text: string }
+ *   | { kind: "refused", text: string }} Piece
+ */
+
+/**
+ * Split authored text into plain text, allowed tags and the start of anything else that HTML would
+ * read as a tag.
+ * @param {string} source
+ * @returns {Piece[]}
+ */
+function pieces(source) {
+  /** @type {Piece[]} */
+  const found = [];
+  let from = 0;
+  for (const { index } of source.matchAll(TAG_START)) {
+    if (index > from) {
+      found.push({ kind: "text", text: source.slice(from, index) });
+    }
+    TAG.lastIndex = index;
+    const tag = TAG.exec(source);
+    if (!tag) {
+      found.push({ kind: "refused", text: "<" });
+      from = index + 1;
+      continue;
+    }
+    const [text, plain, span, mark, closed] = tag;
+    const opened = plain ?? span ?? mark;
+    found.push(
+      opened
+        ? { kind: "open", name: opened, text }
+        : { kind: "close", name: closed, text },
+    );
+    from = index + text.length;
+  }
+  if (from < source.length) {
+    found.push({ kind: "text", text: source.slice(from) });
+  }
+  return found;
+}
+
+/**
+ * The refused tag that starts at `index`, short enough for a message.
+ * @param {string} source
+ * @param {number} index
+ */
+function quoted(source, index) {
+  const text = source.slice(index, index + QUOTED_MAX);
+  const end = text.indexOf(">");
+  return end < 0 ? `${text}...` : text.slice(0, end + 1);
+}
+
+/**
+ * Everything in `source` that breaks the markup rule, each named once, in reading order.
+ * @param {string} source
+ * @returns {{ refused: string[], unpaired: string[] }}
+ */
+function markupProblems(source) {
+  /** @type {Set<string>} */
+  const refused = new Set();
+  /** @type {Set<string>} */
+  const unpaired = new Set();
+  /** @type {{ name: string, text: string }[]} */
+  const open = [];
+  let index = 0;
+  for (const piece of pieces(source)) {
+    if (piece.kind === "refused") refused.add(quoted(source, index));
+    if (piece.kind === "open") open.push(piece);
+    if (piece.kind === "close") {
+      if (open.at(-1)?.name === piece.name) open.pop();
+      else unpaired.add(piece.text);
+    }
+    index += piece.text.length;
+  }
+  for (const { text } of open) unpaired.add(text);
+  return { refused: [...refused], unpaired: [...unpaired] };
+}
+
+/**
+ * Text as HTML text. A character reference such as `&lt;` stays, because the author wrote it to show
+ * that character, and inside text it can never become a tag.
+ * @param {string} text
+ */
+function asText(text) {
+  return text
+    .replace(/&(?!(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);)/gi, "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+/**
+ * Plain text, such as an option, as authored text: it reads the same once `renderMarkup` shows it.
+ * @param {string} text
+ */
+function plainAsMarkup(text) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+}
+
+/**
+ * Authored text as HTML that holds only the allowed tags, each one closed. Text the resolver would
+ * refuse today shows as it was typed: older revisions were stored before the rule.
+ * @param {string} source
+ */
+function renderMarkup(source) {
+  let html = "";
+  /** @type {string[]} */
+  const open = [];
+  for (const piece of pieces(source)) {
+    if (piece.kind === "open") {
+      open.push(piece.name);
+      html += piece.text;
+    } else if (piece.kind === "close") {
+      // A closing tag with nothing to close is dropped; one that skips a level closes that level too.
+      if (!open.includes(piece.name)) continue;
+      while (open.length) {
+        const name = open.pop();
+        html += `</${name}>`;
+        if (name === piece.name) break;
+      }
+    } else html += asText(piece.text);
+  }
+  while (open.length) html += `</${open.pop()}>`;
+  return html;
+}
+
 // @ts-check
 // Pure lesson/v1 resolver. It runs unchanged in the browser, on the server and as the
 // downloadable validator, so it must not touch the DOM, the network or any storage.
@@ -30,6 +567,8 @@ export const CARD_WORDS_MAX = 200;
 export const OPTION_RATIO_MAX = 1.35;
 export const KEY_LONGEST_MAX = 1 / 3;
 export const DRAWABLE_MIN = 3;
+export const CARD_MEDIA_MAX = 3;
+export const SAY_MAX = 300;
 const UNBOUND_REFERENCE =
   /\b(the (second|third|other|above|former|latter)|besides the|other than the|this approach|as mentioned|that same|the previous)\b/i;
 
@@ -238,6 +777,7 @@ function markupMessage(value) {
  * @property {Map<string, { correctingCardId: string, index: number }>} misconceptions
  * @property {Set<string>} usedMisconceptions
  * @property {Set<string>} cardIds
+ * @property {Map<string, number>} cardParagraphs  Card ID -> how many paragraphs it has
  * @property {string} prose
  * @property {number} drawable
  * @property {number} reserved
@@ -248,7 +788,7 @@ function markupMessage(value) {
  * @param {Report} report
  * @param {unknown} raw
  * @param {number} index
- * @param {{ conceptIds: Set<string>, poolIds: Set<string>, cardIds: Set<string> }} lesson
+ * @param {{ conceptIds: Set<string>, poolIds: Set<string>, cardIds: Set<string>, said: Map<string, string> }} lesson
  * @returns {ConceptFacts}
  */
 function resolveConcept(report, raw, index, lesson) {
@@ -341,6 +881,8 @@ function resolveConcept(report, raw, index, lesson) {
 
   /** @type {Set<string>} */
   const cardIds = new Set();
+  /** @type {Map<string, number>} */
+  const cardParagraphs = new Map();
   /** @type {string[]} */
   const paragraphs = [];
   const cards = Array.isArray(concept.cards) ? concept.cards : [];
@@ -398,12 +940,16 @@ function resolveConcept(report, raw, index, lesson) {
         );
       }
     });
-    const words = wordCount(body.join(" "));
+    if (uuid(card.id)) cardParagraphs.set(card.id, body.length);
+    const said = lesson.said.get(String(card.id)) ?? "";
+    const words = wordCount(`${body.join(" ")} ${said}`);
     if (words < CARD_WORDS_MIN || words > CARD_WORDS_MAX) {
       report.error(
         "card.words",
         `${cardPath}/body`,
-        `Card is ${words} words; write ${CARD_WORDS_MIN} to ${CARD_WORDS_MAX}.`,
+        `Card is ${words} words${
+          said ? ", with the sentences on its Slides" : ""
+        }; write ${CARD_WORDS_MIN} to ${CARD_WORDS_MAX}.`,
       );
     }
     if (body.length < 2) {
@@ -470,6 +1016,7 @@ function resolveConcept(report, raw, index, lesson) {
     misconceptions,
     usedMisconceptions: new Set(),
     cardIds,
+    cardParagraphs,
     prose: paragraphs.join(" "),
     drawable: 0,
     reserved: 0,
@@ -741,6 +1288,222 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
   return result;
 }
 
+/**
+ * The words on the Slides of each Card, which count toward its length.
+ * @param {unknown} media
+ * @returns {Map<string, string>}
+ */
+function saidOnCards(media) {
+  /** @type {Map<string, string>} */
+  const said = new Map();
+  for (const raw of Array.isArray(media) ? media : []) {
+    const card = object(object(raw)?.at)?.card;
+    const steps = object(object(raw)?.slides)?.steps;
+    if (typeof card !== "string" || !Array.isArray(steps)) continue;
+    const words = steps.map((step) => object(step)?.say).filter(text);
+    said.set(card, [said.get(card) ?? "", ...words].join(" ").trim());
+  }
+  return said;
+}
+
+/** @param {Record<string, unknown>} record @param {string[]} allowed */
+function onlyKeys(record, allowed) {
+  return Object.keys(record).every((key) => allowed.includes(key));
+}
+
+/** @param {unknown} value @param {number[]} range */
+function within(value, [least, most]) {
+  return typeof value === "number" && value >= least && value <= most;
+}
+
+/**
+ * Validate the list of what stands between the words of a lesson. An entry with a property that is not
+ * in the contract is refused, because a picture that is silently left out would be missed by nobody.
+ * @param {Report} report
+ * @param {unknown} media
+ * @param {Map<string, number>} cards  Card ID -> how many paragraphs it has
+ */
+function resolveMedia(report, media, cards) {
+  if (media === undefined) return;
+  if (!Array.isArray(media)) {
+    report.error("media.list", "/media", "media must be an array.");
+    return;
+  }
+  /** @type {Map<string, number>} */
+  const onCard = new Map();
+  media.forEach((raw, index) => {
+    const path = `/media/${index}`;
+    const entry = object(raw);
+    if (!entry || !onlyKeys(entry, ["at", "slides"]) || !("slides" in entry)) {
+      report.error(
+        "media.entry",
+        path,
+        "An entry has at, which says where it shows, and slides, and nothing else.",
+      );
+      return;
+    }
+    const at = object(entry.at);
+    if (
+      !at ||
+      !onlyKeys(at, ["card", "after"]) ||
+      !uuid(at.card) ||
+      !Number.isInteger(at.after) ||
+      Number(at.after) < 0
+    ) {
+      report.error(
+        "media.at",
+        `${path}/at`,
+        "at is { card, after }: a Card ID, and the number of paragraphs above it, 0 for the top.",
+      );
+    } else {
+      const paragraphs = cards.get(at.card);
+      if (paragraphs === undefined) {
+        report.error(
+          "media.at.card",
+          `${path}/at/card`,
+          "No Card in this lesson has this ID.",
+        );
+      } else if (Number(at.after) > paragraphs) {
+        report.error(
+          "media.at.after",
+          `${path}/at/after`,
+          `The Card has ${paragraphs} paragraphs, so after is 0 to ${paragraphs}.`,
+        );
+      }
+      const count = (onCard.get(at.card) ?? 0) + 1;
+      onCard.set(at.card, count);
+      if (count > CARD_MEDIA_MAX) {
+        report.error(
+          "media.card.limit",
+          path,
+          `A Card has at most ${CARD_MEDIA_MAX} of these. One is usually enough.`,
+        );
+      }
+    }
+    resolveSlides(report, entry.slides, `${path}/slides`);
+  });
+}
+
+/**
+ * @param {Report} report
+ * @param {unknown} raw
+ * @param {string} path
+ */
+function resolveSlides(report, raw, path) {
+  const slides = object(raw);
+  if (!slides || !onlyKeys(slides, ["box", "svg", "steps"])) {
+    report.error(
+      "slides.shape",
+      path,
+      "slides is { box, svg, steps } and nothing else.",
+    );
+    return;
+  }
+  const { box, svg, steps } = slides;
+  if (
+    !Array.isArray(box) ||
+    box.length !== 2 ||
+    !within(box[0], BOX.width) ||
+    !within(box[1], BOX.height)
+  ) {
+    report.error(
+      "slides.box",
+      `${path}/box`,
+      `box is [width, height]: a width of ${BOX.width.join(" to ")} and a height of ${BOX.height.join(" to ")}. 320 wide fits a phone.`,
+    );
+  }
+  /** @type {Set<string>|null} */
+  let ids = null;
+  if (!text(svg) || svg.length > DRAWING_CHARACTERS) {
+    report.error(
+      "slides.svg",
+      `${path}/svg`,
+      `svg is the drawing as text, 1 to ${DRAWING_CHARACTERS} characters.`,
+    );
+  } else {
+    const drawing = readDrawing(svg);
+    ids = drawing.ids;
+    if (drawing.problems.length) {
+      report.error(
+        "slides.svg.drawing",
+        `${path}/svg`,
+        drawing.problems.slice(0, 5).join(" "),
+      );
+    }
+  }
+  if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS) {
+    report.error(
+      "slides.steps",
+      `${path}/steps`,
+      `steps is a list of 1 to ${MAX_STEPS} slides. One slide is one picture.`,
+    );
+    return;
+  }
+  steps.forEach((rawStep, index) => {
+    const step = object(rawStep);
+    const stepPath = `${path}/steps/${index}`;
+    if (!step || !onlyKeys(step, ["say", "do"])) {
+      report.error(
+        "slides.step",
+        stepPath,
+        "A slide is { say, do } and nothing else. do can be left out.",
+      );
+      return;
+    }
+    if (!text(step.say) || step.say.length > SAY_MAX) {
+      report.error(
+        "slides.step.say",
+        `${stepPath}/say`,
+        `say is the sentence under the picture, 1 to ${SAY_MAX} characters.`,
+      );
+    }
+    if (step.do === undefined) return;
+    if (!Array.isArray(step.do) || step.do.length > MAX_CHANGES) {
+      report.error(
+        "slides.step.do",
+        `${stepPath}/do`,
+        `do is a list of at most ${MAX_CHANGES} changes.`,
+      );
+      return;
+    }
+    step.do.forEach((change, changeIndex) => {
+      const changePath = `${stepPath}/do/${changeIndex}`;
+      if (!isChange(change)) {
+        report.error(
+          "slides.change",
+          changePath,
+          `A change names a part with id and has one or more of ${CHANGES_ALLOWED}. show and hide are true, move is [x, y], turn is [degrees, x, y] and scale is [factor, x, y], both around the point x, y, and a color is none or one of ${DRAWING_COLORS.join(", ")}.`,
+        );
+      } else if (ids && !ids.has(change.id)) {
+        report.error(
+          "slides.change.part",
+          `${changePath}/id`,
+          `No part of the drawing has the ID ${change.id}. ${
+            ids.size
+              ? `It has ${[...ids].slice(0, 20).join(", ")}.`
+              : "Give the part an id attribute."
+          }`,
+        );
+      }
+    });
+  });
+}
+
+/** @param {import("../lessons/types.d.ts").MediaInput} entry @returns {import("../lessons/types.d.ts").Media} */
+function normalizeMedia({ at, slides }) {
+  return {
+    at: { card: at.card, after: at.after },
+    slides: {
+      box: slides.box,
+      svg: slides.svg.trim(),
+      steps: slides.steps.map((step) => {
+        const say = step.say.trim();
+        return step.do?.length ? { say, do: step.do } : { say };
+      }),
+    },
+  };
+}
+
 /** @param {import("../lessons/types.d.ts").ConceptInput} concept */
 function normalizeConcept(concept) {
   const normalized = {
@@ -917,6 +1680,7 @@ export async function resolveLesson(input) {
     conceptIds: new Set(),
     poolIds: new Set(),
     cardIds: new Set(),
+    said: saidOnCards(source.media),
   };
   /** @type {Map<string, ConceptFacts>} */
   const byConcept = new Map();
@@ -971,6 +1735,12 @@ export async function resolveLesson(input) {
       }
     }
   }
+
+  resolveMedia(
+    report,
+    source.media,
+    new Map(facts.flatMap(({ cardParagraphs }) => [...cardParagraphs])),
+  );
 
   sources.forEach((raw, index) => {
     const record = object(raw) ?? {};
@@ -1066,6 +1836,10 @@ export async function resolveLesson(input) {
     ),
     provenance: normalizedProvenance,
   };
+  // Without media the key is absent, so a lesson from before it keeps its fingerprint.
+  if (valid.media?.length) {
+    normalizedLesson.media = valid.media.map(normalizeMedia);
+  }
   const { provenance: _ignored, ...fingerprintInput } = normalizedLesson;
   const fingerprint = `sha256:${await sha256(
     JSON.stringify(sortValue(fingerprintInput)),
@@ -1088,7 +1862,7 @@ export const lessonSchema = /** @type {const} */ ({
   $id: "https://learn.joshhale.me/api/v1/schemas/lesson/v1",
   title: "learn.joshhale.me lesson/v1",
   description:
-    "One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.",
+    "One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.",
   type: "object",
   additionalProperties: false,
   required: [
@@ -1139,6 +1913,11 @@ export const lessonSchema = /** @type {const} */ ({
       minItems: 1,
       items: { $ref: "#/$defs/source" },
       description: "Structured sources the lesson was authored from.",
+    },
+    media: {
+      type: "array",
+      items: { $ref: "#/$defs/media" },
+      description: `Optional. The Slides that stand between the paragraphs of the Cards, each with its place. Two at one place show in the order of this list. A Card has at most ${CARD_MEDIA_MAX}.`,
     },
     provenance: { $ref: "#/$defs/provenance" },
   },
@@ -1259,6 +2038,159 @@ export const lessonSchema = /** @type {const} */ ({
             'Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first.',
         },
       },
+    },
+    media: {
+      type: "object",
+      additionalProperties: false,
+      required: ["at", "slides"],
+      properties: {
+        at: {
+          type: "object",
+          additionalProperties: false,
+          required: ["card", "after"],
+          properties: {
+            card: { $ref: "#/$defs/uuid", description: "A Card's ID." },
+            after: {
+              type: "integer",
+              minimum: 0,
+              description:
+                "How many of the Card's paragraphs stand above it. 0 is the top, under the heading.",
+            },
+          },
+        },
+        slides: { $ref: "#/$defs/slides" },
+      },
+    },
+    slides: {
+      type: "object",
+      additionalProperties: false,
+      required: ["box", "svg", "steps"],
+      description:
+        "One still picture, or several that the learner goes through. They share one drawing, and each slide names what is different in it.",
+      properties: {
+        box: {
+          type: "array",
+          minItems: 2,
+          maxItems: 2,
+          prefixItems: [
+            {
+              type: "number",
+              minimum: BOX.width[0],
+              maximum: BOX.width[1],
+            },
+            {
+              type: "number",
+              minimum: BOX.height[0],
+              maximum: BOX.height[1],
+            },
+          ],
+          items: { type: "number" },
+          description:
+            "Width and height of the drawing. 320 wide fits a phone. Text is 13 high unless font-size says otherwise.",
+        },
+        svg: {
+          type: "string",
+          minLength: 1,
+          maxLength: DRAWING_CHARACTERS,
+          pattern: "\\S",
+          description:
+            'The drawing, without an outer <svg>. Only the elements and attributes in /docs/api-v1.md, "Slides". Colors are names.',
+        },
+        steps: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_STEPS,
+          items: { $ref: "#/$defs/slide" },
+          description: "The slides in order. One slide is one picture.",
+        },
+      },
+    },
+    slide: {
+      type: "object",
+      additionalProperties: false,
+      required: ["say"],
+      properties: {
+        say: {
+          type: "string",
+          minLength: 1,
+          maxLength: SAY_MAX,
+          pattern: "\\S",
+          description:
+            "The sentence under the picture, in plain text. It says in words what the picture shows. It counts toward the words of the Card.",
+        },
+        do: {
+          type: "array",
+          maxItems: MAX_CHANGES,
+          items: { $ref: "#/$defs/change" },
+          description:
+            "What changes on this slide. It stays changed on the slides after it.",
+        },
+      },
+    },
+    change: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      minProperties: 2,
+      properties: {
+        id: {
+          type: "string",
+          pattern: "^[A-Za-z][A-Za-z0-9_-]{0,39}$",
+          description: "The id attribute of a part of the drawing.",
+        },
+        show: {
+          const: true,
+          description:
+            "A part whose first change is show is hidden until then.",
+        },
+        hide: { const: true },
+        move: {
+          $ref: "#/$defs/twoNumbers",
+          description:
+            "[x, y]: how far the part stands from where it was drawn.",
+        },
+        turn: {
+          $ref: "#/$defs/threeNumbers",
+          description:
+            "[degrees, x, y]: turned clockwise around the point x, y of the drawing.",
+        },
+        scale: {
+          $ref: "#/$defs/threeNumbers",
+          description:
+            "[factor, x, y]: its size, with the point x, y of the drawing staying in place.",
+        },
+        fill: { $ref: "#/$defs/drawingColor" },
+        stroke: { $ref: "#/$defs/drawingColor" },
+      },
+    },
+    twoNumbers: {
+      type: "array",
+      minItems: 2,
+      maxItems: 2,
+      items: { type: "number", minimum: -10000, maximum: 10000 },
+    },
+    threeNumbers: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: { type: "number", minimum: -10000, maximum: 10000 },
+    },
+    drawingColor: {
+      enum: [
+        "none",
+        "ink",
+        "soft",
+        "line",
+        "paper",
+        "black",
+        "white",
+        "red",
+        "orange",
+        "yellow",
+        "green",
+        "blue",
+        "purple",
+      ],
     },
     questionBase: {
       type: "object",
@@ -1463,162 +2395,3 @@ export const lessonSchema = /** @type {const} */ ({
     },
   },
 });
-
-// The inline markup a Card's heading and paragraphs and a Question's feedback may use. The resolver
-// refuses a document with anything else, and the browser shows nothing else, whatever is stored.
-//
-// Both sides read the text with `pieces`, which knows one exact spelling of each tag. Everything
-// that is not one of those spellings is text, so a tag, an attribute or a letter case nobody thought
-// of can never reach the page as HTML.
-
-const MARKUP_COLORS = [
-  "red",
-  "orange",
-  "yellow",
-  "green",
-  "blue",
-  "purple",
-];
-
-/** What an author may write, for messages and documents. */
-const MARKUP_ALLOWED =
-  '<code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">';
-
-const COLOR = `(?: data-color="(?:${MARKUP_COLORS.join("|")})")`;
-/** One allowed tag, where it starts. A span always names its color; a mark may. */
-const TAG = new RegExp(
-  `<(?:(code|em|strong)|(span)${COLOR}|(mark)${COLOR}?|/(code|em|strong|span|mark))>`,
-  "y",
-);
-/** Where HTML would start a tag, a comment or a declaration. A `<` before a space or a digit is text. */
-const TAG_START = /<(?=[A-Za-z/!?])/g;
-/** The longest part of a refused tag a message repeats. */
-const QUOTED_MAX = 40;
-
-/**
- * @typedef {{ kind: "text", text: string }
- *   | { kind: "open", name: string, text: string }
- *   | { kind: "close", name: string, text: string }
- *   | { kind: "refused", text: string }} Piece
- */
-
-/**
- * Split authored text into plain text, allowed tags and the start of anything else that HTML would
- * read as a tag.
- * @param {string} source
- * @returns {Piece[]}
- */
-function pieces(source) {
-  /** @type {Piece[]} */
-  const found = [];
-  let from = 0;
-  for (const { index } of source.matchAll(TAG_START)) {
-    if (index > from) {
-      found.push({ kind: "text", text: source.slice(from, index) });
-    }
-    TAG.lastIndex = index;
-    const tag = TAG.exec(source);
-    if (!tag) {
-      found.push({ kind: "refused", text: "<" });
-      from = index + 1;
-      continue;
-    }
-    const [text, plain, span, mark, closed] = tag;
-    const opened = plain ?? span ?? mark;
-    found.push(
-      opened
-        ? { kind: "open", name: opened, text }
-        : { kind: "close", name: closed, text },
-    );
-    from = index + text.length;
-  }
-  if (from < source.length) {
-    found.push({ kind: "text", text: source.slice(from) });
-  }
-  return found;
-}
-
-/**
- * The refused tag that starts at `index`, short enough for a message.
- * @param {string} source
- * @param {number} index
- */
-function quoted(source, index) {
-  const text = source.slice(index, index + QUOTED_MAX);
-  const end = text.indexOf(">");
-  return end < 0 ? `${text}...` : text.slice(0, end + 1);
-}
-
-/**
- * Everything in `source` that breaks the markup rule, each named once, in reading order.
- * @param {string} source
- * @returns {{ refused: string[], unpaired: string[] }}
- */
-function markupProblems(source) {
-  /** @type {Set<string>} */
-  const refused = new Set();
-  /** @type {Set<string>} */
-  const unpaired = new Set();
-  /** @type {{ name: string, text: string }[]} */
-  const open = [];
-  let index = 0;
-  for (const piece of pieces(source)) {
-    if (piece.kind === "refused") refused.add(quoted(source, index));
-    if (piece.kind === "open") open.push(piece);
-    if (piece.kind === "close") {
-      if (open.at(-1)?.name === piece.name) open.pop();
-      else unpaired.add(piece.text);
-    }
-    index += piece.text.length;
-  }
-  for (const { text } of open) unpaired.add(text);
-  return { refused: [...refused], unpaired: [...unpaired] };
-}
-
-/**
- * Text as HTML text. A character reference such as `&lt;` stays, because the author wrote it to show
- * that character, and inside text it can never become a tag.
- * @param {string} text
- */
-function asText(text) {
-  return text
-    .replace(/&(?!(?:[a-z][a-z0-9]*|#\d+|#x[0-9a-f]+);)/gi, "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-/**
- * Plain text, such as an option, as authored text: it reads the same once `renderMarkup` shows it.
- * @param {string} text
- */
-function plainAsMarkup(text) {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-}
-
-/**
- * Authored text as HTML that holds only the allowed tags, each one closed. Text the resolver would
- * refuse today shows as it was typed: older revisions were stored before the rule.
- * @param {string} source
- */
-function renderMarkup(source) {
-  let html = "";
-  /** @type {string[]} */
-  const open = [];
-  for (const piece of pieces(source)) {
-    if (piece.kind === "open") {
-      open.push(piece.name);
-      html += piece.text;
-    } else if (piece.kind === "close") {
-      // A closing tag with nothing to close is dropped; one that skips a level closes that level too.
-      if (!open.includes(piece.name)) continue;
-      while (open.length) {
-        const name = open.pop();
-        html += `</${name}>`;
-        if (name === piece.name) break;
-      }
-    } else html += asText(piece.text);
-  }
-  while (open.length) html += `</${open.pop()}>`;
-  return html;
-}

@@ -3,6 +3,7 @@ import { applies, carry } from "../../src/shared/learning/corrections.js";
 import { evaluateAnswer } from "../../src/shared/learning/evaluate.js";
 import { reduceProgress } from "../../src/shared/learning/progress.js";
 import type { Lesson, Question } from "../../src/shared/lessons/types.d.ts";
+import { DOT } from "../support/slides.ts";
 import demo from "../../fixtures/lessons/browser-http-cache.json";
 
 type Given = {
@@ -123,6 +124,33 @@ test("a corrected title and Card leave answers alone, and the Card says so until
   });
   const again = { ...read(B)[0] };
   expect(meaning(B, map(A, B), [...events, again]).corrected).toEqual([]);
+});
+
+test("a changed picture marks its Card as corrected, and no other", () => {
+  const [card, next] = concept.cards;
+  const seen = [card, next].map(({ id }) => ({
+    id: `seen ${id}`,
+    type: "card_seen",
+    lessonRevisionId: "A",
+    conceptId: concept.id,
+    cardId: id,
+  }));
+  const at = { card: card.id, after: 1 };
+  const shown = revision(
+    "A",
+    (lesson) => (lesson.media = [{ at, slides: DOT }]),
+  );
+  const same = revision(
+    "B",
+    (lesson) => (lesson.media = [{ at, slides: DOT }]),
+  );
+  expect(carry(same, map(shown, same), seen).corrected).toEqual([]);
+  const redrawn = revision("B", (lesson) => {
+    lesson.media = [{ at, slides: { ...DOT, svg: '<circle r="9"/>' } }];
+  });
+  expect(carry(redrawn, map(shown, redrawn), seen).corrected).toEqual([
+    card.id,
+  ]);
 });
 
 test("a rewritten Question that was answered brings its Concept back, and only that one", () => {
