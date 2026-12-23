@@ -430,7 +430,7 @@
 .selectbar {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   padding: 10px calc(var(--a-pad) * 1.35)
     calc(10px + env(safe-area-inset-bottom, 0px));
   background: var(--a-bar);
@@ -447,7 +447,7 @@
 }
 
 /* --- the tag sheet --- */
-.sheet {
+.tagsheet {
   width: min(440px, 100%);
   max-width: none;
   max-height: min(620px, 82dvh);
@@ -458,35 +458,35 @@
   background: var(--a-surface);
   color: var(--a-ink);
 }
-.sheet[open] {
+.tagsheet[open] {
   display: flex;
   flex-direction: column;
 }
-.sheet::backdrop {
+.tagsheet::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
-.sheet header {
+.tagsheet header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 12px 6px 18px;
 }
-.sheet h2 {
+.tagsheet h2 {
   margin: 0;
   font-size: calc(var(--a-fs) * 1.1);
   font-weight: 600;
 }
-.sheet .iconbtn {
+.tagsheet .iconbtn {
   border-color: transparent;
   background: none;
 }
-.sheet form {
+.tagsheet form {
   display: flex;
   gap: 8px;
   padding: 4px 18px 12px;
 }
-.sheet input {
+.tagsheet input {
   flex: 1;
   min-width: 0;
   min-height: 48px;
@@ -497,20 +497,20 @@
   color: var(--a-ink);
   font: inherit;
 }
-.sheet input::placeholder {
+.tagsheet input::placeholder {
   color: var(--a-ink-3);
   opacity: 1;
 }
-.sheet .go {
+.tagsheet .go {
   flex: none;
   width: auto;
   min-height: 48px;
   padding-inline: 20px;
 }
-.sheet .notice {
+.tagsheet .notice {
   margin: 0 18px 12px;
 }
-.sheet .notice[hidden] {
+.tagsheet .notice[hidden] {
   display: none;
 }
 #tags-list {
@@ -662,7 +662,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .sheet {
+  .tagsheet {
     margin: auto;
     border-radius: calc(var(--a-r) + 6px);
   }

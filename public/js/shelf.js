@@ -445,7 +445,7 @@ function selectionBar(arranged) {
     picked.size ? "" : " disabled"
   }>Tags</button><button class="go" data-action="archive"${
     picked.size && !busy ? "" : " disabled"
-  }>${picked.size ? `${verb} ${plural(picked.size)}` : verb}</button></div>`;
+  }${picked.size ? ` aria-label="${verb} ${plural(picked.size)}"` : ""}>${verb}${picked.size ? ` ${picked.size}` : ""}</button></div>`;
 }
 
 /** Placeholder rows while the first list loads. */
@@ -586,6 +586,8 @@ export async function move(lessonIds, archived, nav, offerUndo = true) {
 export function shelfKey(event, nav) {
   const search = /** @type {HTMLInputElement|null} */ (region("shelf-search"));
   if (!search || event.ctrlKey || event.metaKey || event.altKey) return;
+  // An open sheet has the keys: its Escape closes it and leaves the search alone.
+  if (document.querySelector("dialog[open]")) return;
   const typing =
     event.target instanceof HTMLInputElement ||
     event.target instanceof HTMLSelectElement;

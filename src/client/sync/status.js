@@ -14,8 +14,8 @@ export const LABELS = {
   failed: "Sync failed",
 };
 
-/** A sync usually takes a few milliseconds. Its light crosses the word once before the word changes. */
-const SYNCING_MS = 1100;
+/** A sync usually takes a few milliseconds. The light in sync.css crosses the word once, in this time, before it changes. */
+const SYNCING_MS = 1400;
 /** How long Synced stays before it fades. */
 const SYNCED_MS = 1600;
 
