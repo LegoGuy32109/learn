@@ -86,7 +86,7 @@ export function renderSettings(root, nav) {
     "shelf",
     "Back to shelf",
   )}<h1>Settings</h1></div>${appearance}${nav.account.signedIn ? AGENTS_SECTION : ""}${account}</section>`;
-  if (nav.account.signedIn) mountAgents(root);
+  if (nav.account.signedIn) mountAgents(root, () => nav.reloadShelf());
   else forgetAgents();
   bind(
     root,

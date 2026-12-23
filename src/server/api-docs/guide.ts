@@ -67,6 +67,8 @@ Their answers, with both values from the lesson's \`progress\` on the shelf:
     curl -s -H "$H" -H "$ME" --json @lesson.json \\
       "$LEARN/lessons/LESSON_ID/revisions?base=REVISION_ID"
 
+    # To take an update back, send the earlier revision's content the same way.
+
     # Tag, archive, delete. Only your user can bring a deleted lesson back.
     curl -s -X PUT -H "$H" -H "$ME" $LEARN/shelf/tags \\
       --json '{"lessonIds":["LESSON_ID"],"add":["tokio"]}'

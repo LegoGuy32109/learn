@@ -74,9 +74,8 @@ changed. There the learner can:
 - **Replace** one: the old phrase stops at once and a new one takes its name; or
 - **Turn off** one.
 
-Built, except for one part that comes with undoing an update (step 6): after a
-leak, Settings also offers what that label changed since a time the learner
-picks, so its changes can be undone together.
+After a leak, Settings also offers what that label changed since a time the
+learner picks, so its changes can be undone together: `docs/api-v1.md`, "Undoing changes".
 
 The label is not a sign-in. It cannot open Settings, make another label, restore
 a lesson or write progress. But anyone who has it can use it, so Settings says
@@ -138,9 +137,8 @@ stores it as the next Lesson Revision and never edits an old one.
   cannot overwrite each other unseen: the second reads the lesson again and
   repeats its change.
 - Every older revision stays readable, so a bad update is undone by sending the
-  earlier content as a new revision. Today the same content is recognized by its
-  fingerprint and returned as the old revision, without becoming the newest.
-  Undoing an update needs that rule to change.
+  earlier content as a new revision. The account's fingerprints are unique in the database,
+  so such a revision is stored with its number behind the fingerprint; no reply shows that.
 
 ### Agents change lessons, and only the learner makes progress
 
@@ -359,7 +357,7 @@ allow. There `learn.joshhale.me` has to be on the list first.
    check for a stale revision came with it, because an update has to name its base from
    its first day.
 5. **Built.** Delete, with the Deleted tab.
-6. Undoing an update, and undoing what one label changed.
+6. **Built.** Undoing an update, and undoing what one label changed.
 7. Comments: the table and routes, then the tooltip and the highlights.
 8. Adding and removing devices, and the recovery code.
 9. Reads limited to one account, the account limits and **Delete my account**.

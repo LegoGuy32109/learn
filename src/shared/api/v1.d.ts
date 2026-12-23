@@ -98,6 +98,8 @@ export interface ShelfLessonReply {
   questionCount: number;
   latestRevisionId: string;
   latestRevisionNumber: number;
+  /** Older revisions with the same content as the newest, after an update was undone. Progress on one is not outdated. */
+  sameAsLatest: string[];
   status: RevisionStatus;
   updatedAt: number;
   /** The account put this lesson away. It stays readable and keeps its progress. */
@@ -227,13 +229,49 @@ export interface AgentLabelReply {
   prompt: string;
   createdAt: number;
   lastUsedAt: number | null;
-  /** How many different lessons calls with this label changed. */
+  /** How many different lessons calls with this label changed, without the changes that were undone. */
   lessonsChanged: number;
+}
+
+/** A label that was turned off or replaced, whose changes can still be undone. */
+export interface FormerLabelReply {
+  id: string;
+  name: string;
+  turnedOffAt: number;
+  lessonsChanged: number;
+}
+
+/** One lesson that calls with a label changed, and how. */
+export interface AgentChangeReply {
+  lessonId: string;
+  /** Null when the lesson's title cannot be read anymore. */
+  title: string | null;
+  /** The names the agents gave. */
+  agents: string[];
+  actions: Array<"add" | "update" | "tags" | "archive" | "delete">;
+  lastChangedAt: number;
+}
+
+/** `GET /api/v1/agent-labels/{label_id}/changes`: the last changed lesson first. */
+export interface AgentChangesReply {
+  lessons: AgentChangeReply[];
+}
+
+/** `POST /api/v1/agent-labels/{label_id}/undo`. */
+export interface UndoReply {
+  /** How many lessons went back to how they were. */
+  undone: number;
+  /** Lessons that somebody else deleted since, which stay deleted. */
+  failed: number;
+  /** Lessons this request did not get to. Send it again while this is not 0. */
+  left: number;
 }
 
 /** `GET /api/v1/agent-labels`: the labels that work, oldest first. */
 export interface AgentLabelsReply {
   labels: AgentLabelReply[];
+  /** Labels that do not work anymore but whose changes stand. */
+  former: FormerLabelReply[];
   /** The most an account can have. */
   max: number;
 }

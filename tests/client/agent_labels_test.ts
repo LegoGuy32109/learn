@@ -4,6 +4,7 @@ import {
   createLabel,
   listLabels,
   turnOffLabel,
+  undoLabel,
 } from "../../src/client/agents/labels.js";
 import {
   labelFacts,
@@ -22,6 +23,9 @@ const label = {
 };
 const state: LabelsState = {
   labels: [label],
+  former: [],
+  undo: null,
+  done: null,
   max: 10,
   open: null,
   confirm: null,
@@ -86,4 +90,47 @@ test("an account at its limit reads why there is no form", () => {
   const full = labelsView({ ...state, max: 1 });
   expect(full).not.toContain("<form>");
   expect(full).toContain("Turn one off");
+});
+
+test("what a label changed is text too, and an undo asks until nothing is left", async () => {
+  const hostile = '<img src=x onerror="alert(1)">';
+  const html = labelsView({
+    ...state,
+    labels: [],
+    former: [
+      { id: "old", name: hostile, turnedOffAt: Date.now(), lessonsChanged: 1 },
+    ],
+    undo: {
+      id: "old",
+      span: "all",
+      since: 0,
+      lessons: [
+        {
+          lessonId: "l",
+          title: hostile,
+          agents: [hostile],
+          actions: ["tags", "delete"],
+          lastChangedAt: 1,
+        },
+      ],
+    },
+  });
+  expect(html).not.toContain("<img");
+  expect(html).toContain("tagged, deleted by");
+  expect(html).toContain("Undo in 1 lesson");
+
+  const replies = [
+    { undone: 50, failed: 0, left: 12 },
+    { undone: 11, failed: 1, left: 0 },
+  ];
+  const outcome = await undoLabel("old", 5, async (_input, init) => {
+    expect(init?.body).toBe('{"since":5}');
+    return Response.json(replies.shift());
+  });
+  expect(outcome).toEqual({ ok: true, value: { undone: 61, failed: 1 } });
+  // A round that moves nothing ends it, whatever the server says is left.
+  const stuck = await undoLabel("old", 0, async () =>
+    Response.json({ undone: 0, failed: 50, left: 3 }),
+  );
+  expect(stuck).toEqual({ ok: true, value: { undone: 0, failed: 53 } });
 });

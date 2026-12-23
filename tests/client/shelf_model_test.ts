@@ -297,3 +297,15 @@ test("a lesson the server deleted stays known on a device that has it, with its 
     state: "in_progress",
   });
 });
+
+test("after an undo, progress on the original revision is not outdated", () => {
+  const build = (sameAsLatest: string[]) =>
+    buildShelf({
+      cached: [revision(LESSON, R1, "Undone")],
+      remote: [{ ...remote(LESSON, R2, "Undone", 1000), sameAsLatest }],
+      streams: [{ id: LESSON, revisionId: R1, epoch: 0 }],
+      learningEvents: [started(R1)],
+    })[0];
+  expect(build([R1])).toMatchObject({ revisionId: R1, outdated: false });
+  expect(build([])).toMatchObject({ revisionId: R1, outdated: true });
+});

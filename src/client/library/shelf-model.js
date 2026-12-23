@@ -14,6 +14,7 @@ import { evidenceFor } from "../learning/session.js";
  * @property {number} [cardCount]
  * @property {number} questionCount
  * @property {string} latestRevisionId
+ * @property {string[]} [sameAsLatest]
  * @property {number} updatedAt  Milliseconds
  * @property {boolean} [archived]
  * @property {string[]} [tags]
@@ -126,6 +127,7 @@ export function buildShelf({
     const outdated =
       latestRevisionId !== null &&
       latestRevisionId !== pinned &&
+      !server?.sameAsLatest?.includes(pinned) &&
       state !== "not_started";
     const source = cachedPinned ?? revisions.at(-1)?.lesson ?? null;
     entries.push({

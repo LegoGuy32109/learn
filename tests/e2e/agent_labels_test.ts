@@ -7,6 +7,7 @@ import {
   FIXTURE_ACCOUNT,
   fixtureDependencies,
 } from "../../src/app.ts";
+import { DEMO_LESSON } from "../support/demo-lesson.ts";
 
 test("a label made in Settings works for an agent until it is replaced or turned off", async () => {
   const dependencies = await fixtureDependencies();
@@ -91,10 +92,36 @@ test("a label made in Settings works for an agent until it is replaced or turned
       ),
     ).toBeLessThanOrEqual(0);
 
+    // The agent deletes the only lesson. The label is turned off, and its changes are undone after that.
+    const lessonId = String(DEMO_LESSON.lessonId);
+    const deleted = await fetch(`${origin}/api/v1/lessons/${lessonId}`, {
+      method: "DELETE",
+      headers: {
+        "x-learn-label": next.match(/x-learn-label: ([^"]+)"/)![1],
+        "x-learn-agent": "claude-code",
+      },
+    });
+    expect(deleted.status).toBe(200);
     await page.getByRole("button", { name: "Turn off" }).click();
     await page.getByRole("button", { name: "Turn off" }).click();
-    await expect(row).toHaveCount(0);
     expect(await status(next)).toBe(401);
+    await expect(
+      page.getByRole("heading", { name: "Turned off" }),
+    ).toBeVisible();
+    await expect(row).toHaveCount(1);
+    await page.getByRole("button", { name: /^Undo changes/ }).click();
+    await expect(page.locator(".changed li")).toHaveText(
+      `${DEMO_LESSON.title} deleted by claude-code`,
+    );
+    await page.getByLabel("Changes from").selectOption("the last hour");
+    await expect(page.locator(".changed li")).toHaveCount(1);
+    await page.getByRole("button", { name: "Undo in 1 lesson" }).click();
+    await expect(
+      page.getByText("1 lesson is back to how it was.").first(),
+    ).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to shelf" }).click();
+    await expect(page.locator(".lesson[data-lesson]")).toHaveCount(1);
   } finally {
     await browser.close();
     await server.stop(true);

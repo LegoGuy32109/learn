@@ -1,8 +1,11 @@
 // What an agent reads first, and where the learner manages the labels their agents use. Labels are
 // made and turned off only from the learner's own browser: a label can never make another one.
 import type {
+  AgentChangeReply,
+  AgentChangesReply,
   AgentLabelReply,
   AgentLabelsReply,
+  UndoReply,
 } from "../../shared/api/v1.d.ts";
 import {
   agentPrompt,
@@ -12,10 +15,11 @@ import {
 import { field } from "../../shared/json.js";
 import { learner, presentedLabel } from "../agents/access.ts";
 import { newPhrase } from "../agents/phrase.ts";
+import { undoChanges } from "../agents/undo.ts";
 import { guide } from "../api-docs/guide.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { json, jsonBody, problem } from "../http.ts";
-import type { Label } from "../repositories/agents.ts";
+import type { Label, LoggedChange } from "../repositories/agents.ts";
 import { type Route, route } from "./route.ts";
 
 /** A label's name as the learner typed it, or null when it cannot be one. */
@@ -24,6 +28,45 @@ function labelName(body: unknown): string | null {
   if (typeof name !== "string") return null;
   const trimmed = name.replaceAll(/\s+/g, " ").trim();
   return trimmed && trimmed.length <= MAX_LABEL_NAME ? trimmed : null;
+}
+
+/** A time in milliseconds; none is the beginning. Null when it is not one. */
+function moment(value: unknown): number | null {
+  const time = Number(value ?? 0);
+  return Number.isSafeInteger(time) && time >= 0 && value !== "" ? time : null;
+}
+
+function invalidSince(): Response {
+  return problem(
+    422,
+    "Invalid time",
+    "Send since as a time in milliseconds, or leave it out for every change.",
+  );
+}
+
+/** The log as the learner reads it: one entry for each lesson, the last changed first. */
+function byLesson(
+  changes: LoggedChange[],
+  titles: Map<string, string>,
+): AgentChangeReply[] {
+  const entries = new Map<string, AgentChangeReply>();
+  for (const { lessonId, agent, action, changedAt } of changes) {
+    if (!lessonId) continue;
+    const entry = entries.get(lessonId) ?? {
+      lessonId,
+      title: titles.get(lessonId) ?? null,
+      agents: [],
+      actions: [],
+      lastChangedAt: changedAt,
+    };
+    if (!entry.agents.includes(agent)) entry.agents.push(agent);
+    if (!entry.actions.includes(action)) entry.actions.push(action);
+    entry.lastChangedAt = Math.max(entry.lastChangedAt, changedAt);
+    entries.set(lessonId, entry);
+  }
+  return [...entries.values()].sort(
+    (a, b) => b.lastChangedAt - a.lastChangedAt,
+  );
 }
 
 const NO_LABEL = "No such label works on this account.";
@@ -54,9 +97,13 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
     route("GET", "/api/v1/agent-labels", async (request) => {
       const accountId = await learner(request, dependencies, "manage labels");
       if (accountId instanceof Response) return accountId;
-      const labels = await agents.labels(accountId);
+      const [labels, former] = await Promise.all([
+        agents.labels(accountId),
+        agents.formerLabels(accountId),
+      ]);
       return json(
         {
+          former,
           labels: labels.map((label) => reply(request, label)),
           max: MAX_LABELS,
         } satisfies AgentLabelsReply,
@@ -112,6 +159,56 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
           return problem(404, "Not found", NO_LABEL);
         }
         return new Response(null, { status: 204, headers: privately });
+      },
+    ),
+
+    route(
+      "GET",
+      "/api/v1/agent-labels/:labelId/changes",
+      async (request, { labelId }) => {
+        const accountId = await learner(request, dependencies, "see changes");
+        if (accountId instanceof Response) return accountId;
+        const since = moment(new URL(request.url).searchParams.get("since"));
+        if (since === null) return invalidSince();
+        const [changes, shelf, deleted] = await Promise.all([
+          agents.changes(accountId, labelId, since),
+          dependencies.lessons.shelf(accountId),
+          dependencies.lessons.deletedLessons(accountId),
+        ]);
+        const titles = new Map(
+          [...shelf, ...deleted].map(({ lessonId, title }) => [
+            lessonId,
+            title,
+          ]),
+        );
+        return json(
+          { lessons: byLesson(changes, titles) } satisfies AgentChangesReply,
+          200,
+          privately,
+        );
+      },
+    ),
+
+    route(
+      "POST",
+      "/api/v1/agent-labels/:labelId/undo",
+      async (request, { labelId }) => {
+        const accountId = await learner(request, dependencies, "undo changes");
+        if (accountId instanceof Response) return accountId;
+        const parsed = await jsonBody(request);
+        if (parsed instanceof Response) return parsed;
+        const since = moment(field(parsed, "since"));
+        if (since === null) return invalidSince();
+        return json(
+          (await undoChanges(
+            dependencies,
+            accountId,
+            labelId,
+            since,
+          )) satisfies UndoReply,
+          200,
+          privately,
+        );
       },
     ),
   ];

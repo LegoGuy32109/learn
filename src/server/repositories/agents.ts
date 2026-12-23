@@ -13,8 +13,24 @@ export interface Label {
   phrase: string;
   createdAt: number;
   lastUsedAt: number | null;
-  /** How many different lessons calls with this label changed. */
+  /** How many different lessons calls with this label changed, without the changes that were undone. */
   lessonsChanged: number;
+}
+
+/** A label that does not work anymore, whose changes can still be undone. */
+export interface FormerLabel {
+  id: string;
+  name: string;
+  turnedOffAt: number;
+  lessonsChanged: number;
+}
+
+/** One row of the log. */
+export interface LoggedChange extends Omit<ChangeRequest, "changes"> {
+  id: number;
+  lessonId: string | null;
+  before: unknown;
+  changedAt: number;
 }
 
 /** The label a call presented, with the account it opens. */
@@ -51,6 +67,16 @@ export type Reservation =
 export interface AgentRepository {
   /** The account's working labels, oldest first. */
   labels(accountId: string): Promise<Label[]>;
+  /** Labels that were turned off or replaced, whose changes stand, the last one first. */
+  formerLabels(accountId: string): Promise<FormerLabel[]>;
+  /** What a label of the account changed since a time and nobody undid, oldest first. */
+  changes(
+    accountId: string,
+    labelId: string,
+    since: number,
+  ): Promise<LoggedChange[]>;
+  /** Record that these changes were undone. */
+  markUndone(ids: number[]): Promise<void>;
   /** Null when the account already has the most labels it can have. */
   createLabel(
     accountId: string,
@@ -101,10 +127,54 @@ export class TursoAgentRepository implements AgentRepository {
 
   async labels(accountId: string): Promise<Label[]> {
     const result = await this.db.execute({
-      sql: "SELECT l.id, l.name, l.phrase, l.created_at, l.last_used_at, (SELECT COUNT(DISTINCT c.lesson_id) FROM agent_changes c WHERE c.label_id = l.id) AS lessons_changed FROM agent_labels l WHERE l.account_id = ? AND l.revoked_at IS NULL ORDER BY l.created_at, l.id",
+      sql: "SELECT l.id, l.name, l.phrase, l.created_at, l.last_used_at, (SELECT COUNT(DISTINCT c.lesson_id) FROM agent_changes c WHERE c.label_id = l.id AND c.undone_at IS NULL) AS lessons_changed FROM agent_labels l WHERE l.account_id = ? AND l.revoked_at IS NULL ORDER BY l.created_at, l.id",
       args: [accountId],
     });
     return result.rows.map(rowLabel);
+  }
+
+  async formerLabels(accountId: string): Promise<FormerLabel[]> {
+    const result = await this.db.execute({
+      sql: "SELECT l.id, l.name, l.revoked_at, COUNT(DISTINCT c.lesson_id) AS lessons_changed FROM agent_labels l JOIN agent_changes c ON c.label_id = l.id AND c.undone_at IS NULL WHERE l.account_id = ? AND l.revoked_at IS NOT NULL GROUP BY l.id HAVING lessons_changed > 0 ORDER BY l.revoked_at DESC, l.id",
+      args: [accountId],
+    });
+    return result.rows.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      turnedOffAt: Number(row.revoked_at),
+      lessonsChanged: Number(row.lessons_changed),
+    }));
+  }
+
+  async changes(
+    accountId: string,
+    labelId: string,
+    since: number,
+  ): Promise<LoggedChange[]> {
+    const result = await this.db.execute({
+      sql: "SELECT * FROM agent_changes WHERE account_id = ? AND label_id = ? AND changed_at >= ? AND undone_at IS NULL AND lesson_id IS NOT NULL ORDER BY id",
+      args: [accountId, labelId, since],
+    });
+    return result.rows.map((row) => ({
+      id: Number(row.id),
+      accountId: String(row.account_id),
+      labelId: String(row.label_id),
+      agent: String(row.agent),
+      action: String(row.action) as AgentAction,
+      lessonId: String(row.lesson_id),
+      before: JSON.parse(String(row.before_json)),
+      address: row.address == null ? null : String(row.address),
+      userAgent: row.user_agent == null ? null : String(row.user_agent),
+      changedAt: Number(row.changed_at),
+    }));
+  }
+
+  async markUndone(ids: number[]): Promise<void> {
+    if (!ids.length) return;
+    await this.db.execute({
+      sql: `UPDATE agent_changes SET undone_at = ? WHERE id IN (${ids.map(() => "?").join(", ")})`,
+      args: [this.clock(), ...ids],
+    });
   }
 
   async createLabel(
@@ -245,18 +315,12 @@ interface MemoryLabel extends Omit<Label, "lessonsChanged"> {
   revokedAt: number | null;
 }
 
-/** One log row as the in-memory twin keeps it. Tests read these. */
-export interface LoggedChange extends Omit<ChangeRequest, "changes"> {
-  id: number;
-  lessonId: string | null;
-  before: unknown;
-  changedAt: number;
-}
-
 /** The in-memory twin, for the database-free application. A parity test holds it to the SQL. */
 export class MemoryAgentRepository implements AgentRepository {
   private all: MemoryLabel[] = [];
+  /** Tests read this. */
   readonly log: LoggedChange[] = [];
+  private undone = new Set<number>();
   private nextId = 1;
 
   constructor(
@@ -272,10 +336,54 @@ export class MemoryAgentRepository implements AgentRepository {
 
   private shown(label: MemoryLabel): Label {
     const { accountId: _accountId, revokedAt: _revokedAt, ...rest } = label;
-    const lessons = this.log
-      .filter((row) => row.labelId === label.id && row.lessonId)
-      .map((row) => row.lessonId);
-    return { ...rest, lessonsChanged: new Set(lessons).size };
+    return { ...rest, lessonsChanged: this.lessonsChanged(label.id) };
+  }
+
+  private lessonsChanged(labelId: string): number {
+    const standing = this.log.filter(
+      (row) =>
+        row.labelId === labelId && row.lessonId && !this.undone.has(row.id),
+    );
+    return new Set(standing.map((row) => row.lessonId)).size;
+  }
+
+  formerLabels(accountId: string): Promise<FormerLabel[]> {
+    return Promise.resolve(
+      this.all
+        .filter(
+          (label) => label.accountId === accountId && label.revokedAt !== null,
+        )
+        .map(({ id, name, revokedAt }) => ({
+          id,
+          name,
+          turnedOffAt: revokedAt!,
+          lessonsChanged: this.lessonsChanged(id),
+        }))
+        .filter(({ lessonsChanged }) => lessonsChanged > 0)
+        .sort((a, b) => b.turnedOffAt - a.turnedOffAt),
+    );
+  }
+
+  changes(
+    accountId: string,
+    labelId: string,
+    since: number,
+  ): Promise<LoggedChange[]> {
+    return Promise.resolve(
+      this.log.filter(
+        (row) =>
+          row.accountId === accountId &&
+          row.labelId === labelId &&
+          row.lessonId !== null &&
+          row.changedAt >= since &&
+          !this.undone.has(row.id),
+      ),
+    );
+  }
+
+  markUndone(ids: number[]): Promise<void> {
+    for (const id of ids) this.undone.add(id);
+    return Promise.resolve();
   }
 
   labels(accountId: string): Promise<Label[]> {

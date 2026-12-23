@@ -33,6 +33,22 @@ export interface StoredRevision {
   createdAt: number;
 }
 
+/**
+ * `lesson_revisions.fingerprint` is unique for each account, so a revision that brings back an earlier
+ * one's content is stored as `<fingerprint>#<revision number>`. Nothing outside this file sees that.
+ */
+function repeatedFingerprint(fingerprint: string, revisionNumber: number) {
+  return `${fingerprint}#${revisionNumber}`;
+}
+
+function plainFingerprint(stored: unknown): string {
+  return String(stored).split("#")[0];
+}
+
+/** The same in SQL. */
+const plainSql = (column: string) =>
+  `CASE WHEN instr(${column}, '#') THEN substr(${column}, 1, instr(${column}, '#') - 1) ELSE ${column} END`;
+
 /** One shelf card's worth of a lesson: its identity and its newest revision. Content is not included,
  * and the route adds the progress, which another repository owns. */
 export type ShelfLesson = Omit<ShelfLessonReply, "progress">;
@@ -68,14 +84,24 @@ export interface LessonRepository {
     accountId: string,
     resolved: ResolvedLesson,
   ): Promise<StoredRevision>;
-  /** With `base`, the revision the caller started from, a lesson that has a newer one is left alone. */
+  /**
+   * With `base`, the revision the caller started from, a lesson that has a newer one is left alone,
+   * and the content of an earlier revision becomes the newest again. Without it a document the
+   * account sent before answers with the revision it already is.
+   */
   createRevision(
     accountId: string,
     lessonId: string,
     resolved: ResolvedLesson,
     base?: string,
   ): Promise<StoredRevision>;
-  /** The account's revision with this content, in whichever lesson. */
+  /** Make an earlier revision's content the newest again. Null when it already is, or is not on the shelf. */
+  bringBack(
+    accountId: string,
+    lessonId: string,
+    revisionId: string,
+  ): Promise<StoredRevision | null>;
+  /** The account's newest revision with this content, in whichever lesson. */
   findByFingerprint(
     accountId: string,
     fingerprint: string,
@@ -157,6 +183,7 @@ function outline(
 
 function shelfLesson(
   stored: StoredRevision,
+  sameAsLatest: string[],
   archived: boolean,
   tags: string[],
 ): ShelfLesson {
@@ -166,6 +193,7 @@ function shelfLesson(
     ...outline(stored.content),
     latestRevisionId: stored.revisionId,
     latestRevisionNumber: stored.revisionNumber,
+    sameAsLatest,
     status: stored.status,
     updatedAt: stored.createdAt,
     archived,
@@ -187,7 +215,7 @@ function rowRevision(row: Row, sources: Source[] = []): StoredRevision {
     revisionId: String(row.id),
     revisionNumber: Number(row.revision_number),
     status: String(row.status) as StoredRevision["status"],
-    fingerprint: String(row.fingerprint),
+    fingerprint: plainFingerprint(row.fingerprint),
     content: {
       ...content,
       sources,
@@ -196,6 +224,16 @@ function rowRevision(row: Row, sources: Source[] = []): StoredRevision {
       revisionId: String(row.id),
     },
     createdAt: Number(row.created_at),
+  };
+}
+
+/** A stored revision as the resolver first gave it, to store its content once more. */
+function asResolved({ content, fingerprint }: StoredRevision): ResolvedLesson {
+  const { lessonId: _lessonId, revisionId: _revisionId, ...document } = content;
+  return {
+    schemaVersion: 1,
+    fingerprint,
+    normalizedLesson: document as NormalizedLesson,
   };
 }
 
@@ -233,7 +271,9 @@ export class TursoLessonRepository implements LessonRepository {
       accountId,
       resolved.fingerprint,
     );
-    if (duplicate) return await this.live(accountId, duplicate);
+    // The same document again, unless it was replaced since and the caller means to bring it back.
+    const again = duplicate?.lessonId === lessonId && base !== undefined;
+    if (duplicate && !again) return await this.live(accountId, duplicate);
     const lesson = await this.db.execute({
       sql: "SELECT deleted_at FROM lessons WHERE id = ? AND owner_account_id = ?",
       args: [lessonId, accountId],
@@ -241,6 +281,7 @@ export class TursoLessonRepository implements LessonRepository {
     if (!lesson.rows.length) throw new NotFoundError("Lesson not found");
     if (lesson.rows[0].deleted_at != null) throw new DeletedLessonError();
     const newest = await this.newestRevision(lessonId);
+    if (duplicate?.revisionId === newest.id) return duplicate;
     if (base && newest.id !== base) throw new StaleRevisionError(newest.id);
     try {
       return await this.insert(
@@ -249,6 +290,7 @@ export class TursoLessonRepository implements LessonRepository {
         newest.number + 1,
         resolved,
         false,
+        again,
       );
     } catch (error) {
       // Two updates can read the same newest revision. The table lets one of them take the number.
@@ -267,6 +309,26 @@ export class TursoLessonRepository implements LessonRepository {
       throw new DeletedLessonError();
     }
     return stored;
+  }
+
+  async bringBack(
+    accountId: string,
+    lessonId: string,
+    revisionId: string,
+  ): Promise<StoredRevision | null> {
+    const [earlier, newest] = await Promise.all([
+      this.getRevision(accountId, lessonId, revisionId),
+      this.latestRevision(accountId, lessonId),
+    ]);
+    if (!earlier || !newest || earlier.fingerprint === newest.fingerprint) {
+      return null;
+    }
+    return await this.createRevision(
+      accountId,
+      lessonId,
+      asResolved(earlier),
+      newest.revisionId,
+    );
   }
 
   private async newestRevision(
@@ -352,7 +414,7 @@ export class TursoLessonRepository implements LessonRepository {
   ): Promise<Array<{ lesson: ShelfLesson; row: Row }>> {
     const tagged = this.tagsByLesson(accountId);
     const result = await this.db.execute({
-      sql: `SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at, a.archived_at, l.deleted_at, l.deleted_by FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id LEFT JOIN archived_lessons a ON a.lesson_id = l.id AND a.account_id = l.owner_account_id WHERE l.owner_account_id = ? AND ${which} AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY ${order}`,
+      sql: `SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at, a.archived_at, l.deleted_at, l.deleted_by, (SELECT json_group_array(s.id) FROM lesson_revisions s WHERE s.lesson_id = l.id AND s.id <> r.id AND ${plainSql("s.fingerprint")} = ${plainSql("r.fingerprint")}) AS same FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id LEFT JOIN archived_lessons a ON a.lesson_id = l.id AND a.account_id = l.owner_account_id WHERE l.owner_account_id = ? AND ${which} AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY ${order}`,
       args: [accountId],
     });
     const tags = await tagged;
@@ -364,6 +426,7 @@ export class TursoLessonRepository implements LessonRepository {
         ...outline(JSON.parse(String(row.content_json)) as StoredContent),
         latestRevisionId: String(row.revision_id),
         latestRevisionNumber: Number(row.revision_number),
+        sameAsLatest: JSON.parse(String(row.same)) as string[],
         status: String(row.status) as StoredRevision["status"],
         updatedAt: Number(row.created_at),
         archived: row.archived_at != null,
@@ -522,7 +585,7 @@ export class TursoLessonRepository implements LessonRepository {
       revisionNumber: Number(row.revision_number),
       status: String(row.status),
       title: String(row.instructional_title),
-      fingerprint: String(row.fingerprint),
+      fingerprint: plainFingerprint(row.fingerprint),
       createdAt: Number(row.created_at),
     }));
   }
@@ -532,8 +595,9 @@ export class TursoLessonRepository implements LessonRepository {
     fingerprint: string,
   ): Promise<StoredRevision | null> {
     const result = await this.db.execute({
-      sql: "SELECT * FROM lesson_revisions WHERE author_account_id = ? AND fingerprint = ?",
-      args: [accountId, fingerprint],
+      // "$" follows "#", so the range holds this fingerprint's repeats and nothing else.
+      sql: "SELECT * FROM lesson_revisions WHERE author_account_id = ? AND (fingerprint = ? OR (fingerprint > ? AND fingerprint < ?)) ORDER BY revision_number DESC LIMIT 1",
+      args: [accountId, fingerprint, `${fingerprint}#`, `${fingerprint}$`],
     });
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
   }
@@ -544,6 +608,7 @@ export class TursoLessonRepository implements LessonRepository {
     revisionNumber: number,
     resolved: ResolvedLesson,
     newLesson: boolean,
+    repeated = false,
   ): Promise<StoredRevision> {
     const revisionId = crypto.randomUUID();
     const now = Date.now();
@@ -566,7 +631,9 @@ export class TursoLessonRepository implements LessonRepository {
         accountId,
         revisionNumber,
         resolved.schemaVersion,
-        resolved.fingerprint,
+        repeated
+          ? repeatedFingerprint(resolved.fingerprint, revisionNumber)
+          : resolved.fingerprint,
         String(content.title),
         String(content.assumedKnowledge),
         JSON.stringify(content),
@@ -677,7 +744,8 @@ export class FixtureLessonRepository implements LessonRepository {
     base?: string,
   ): Promise<StoredRevision> {
     const duplicate = this.byFingerprint(accountId, resolved.fingerprint);
-    if (duplicate) return this.live(duplicate);
+    const again = duplicate?.lessonId === lessonId && base !== undefined;
+    if (duplicate && !again) return this.live(duplicate);
     if (this.owners.get(lessonId) !== accountId) {
       return Promise.reject(new NotFoundError("Lesson not found"));
     }
@@ -685,11 +753,30 @@ export class FixtureLessonRepository implements LessonRepository {
       return Promise.reject(new DeletedLessonError());
     }
     const newest = this.newest(lessonId);
+    if (duplicate && duplicate === newest) return Promise.resolve(duplicate);
     if (newest && base && newest.revisionId !== base) {
       return Promise.reject(new StaleRevisionError(newest.revisionId));
     }
     return Promise.resolve(
       this.insert(lessonId, (newest?.revisionNumber ?? 0) + 1, resolved),
+    );
+  }
+
+  async bringBack(
+    accountId: string,
+    lessonId: string,
+    revisionId: string,
+  ): Promise<StoredRevision | null> {
+    const earlier = await this.getRevision(accountId, lessonId, revisionId);
+    const newest = await this.latestRevision(accountId, lessonId);
+    if (!earlier || !newest || earlier.fingerprint === newest.fingerprint) {
+      return null;
+    }
+    return await this.createRevision(
+      accountId,
+      lessonId,
+      asResolved(earlier),
+      newest.revisionId,
     );
   }
 
@@ -783,6 +870,7 @@ export class FixtureLessonRepository implements LessonRepository {
     return lessonIds.map((lessonId) =>
       shelfLesson(
         this.newest(lessonId)!,
+        this.sameAsNewest(lessonId),
         this.archived.has(lessonId),
         this.tagsOf(lessonId),
       ),
@@ -908,12 +996,24 @@ export class FixtureLessonRepository implements LessonRepository {
     return mine.sort((a, b) => b.revisionNumber - a.revisionNumber)[0] ?? null;
   }
 
+  private sameAsNewest(lessonId: string): string[] {
+    const newest = this.newest(lessonId)!;
+    return this.revisions
+      .filter(
+        (one) =>
+          one.lessonId === lessonId &&
+          one !== newest &&
+          one.fingerprint === newest.fingerprint,
+      )
+      .map(({ revisionId }) => revisionId);
+  }
+
   private byFingerprint(
     accountId: string,
     fingerprint: string,
   ): StoredRevision | null {
     return (
-      this.owned(accountId).find(
+      this.owned(accountId).findLast(
         (revision) => revision.fingerprint === fingerprint,
       ) ?? null
     );
