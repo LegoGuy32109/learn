@@ -532,7 +532,11 @@ session cookie first and the bearer token second, so later shelf and sync routes
 never inspect either directly.
 
 ```text
-POST   /api/v1/sign-in-invites                  bearer with account:owner -> 201 { url, path, expiresAt }
+POST   /api/v1/sign-in-invites                  session, or bearer with account:owner -> 201 { url, path, expiresAt }
+GET    /api/v1/passkeys                         session -> { devices: [Device], recoveryCodeMadeAt }
+DELETE /api/v1/passkeys/{passkey_id}            session -> 204
+POST   /api/v1/recovery-code                    session -> 201 { code, madeAt }
+POST   /api/v1/recoveries                       { code } -> 201 { invite, expiresAt }
 GET    /sign-in/{invite}                        HTML: register a passkey, or a plain error page
 POST   /api/v1/passkeys/registration-options    { invite } -> { options }
 POST   /api/v1/passkeys/registrations           { invite, credential } -> session cookie
@@ -542,9 +546,9 @@ GET    /api/v1/session                          { signedIn, displayName }
 DELETE /api/v1/session                          clears the cookie
 ```
 
-- An invite is minted only for the account behind an owner-scoped token
-  (`account:owner`). A token without that scope gets `403`; an invalid token
-  gets `401`. Only a SHA-256 hash of the invite is stored. It expires after ten
+- An invite adds one device to the account of the signed-in learner, or of an owner-scoped
+  token (`account:owner`). A token without that scope and a label get `403`; an invalid
+  token gets `401`. Only a SHA-256 hash of the invite is stored. It expires after ten
   minutes and is consumed by the registration that succeeds with it. A second or
   late visit gets a `410` page; an unknown link gets a `404` page.
 - Registration and sign-in use `@simplewebauthn/server`. Each ceremony is bound
@@ -560,6 +564,31 @@ DELETE /api/v1/session                          clears the cookie
   everywhere except plain localhost, lasts thirty days, and is signed with an
   HMAC key derived from `LEARN_SESSION_KEY`. A tampered or expired cookie is a
   guest. Ceremony and sign-out requests with a foreign `Origin` header get `403`.
+- A session names the passkey that opened it, and every request checks that the account
+  still has it. A session from before that change ends when the account removes any device.
+
+### Devices
+
+**Settings** lists every passkey as a device, with a name taken from the browser that
+registered it, and marks the one in use. **Add a device** makes an invite link. **Remove**
+stops the passkey, ends the sessions it opened and stops links that wait to be opened. The
+last device cannot be removed: `409`, `passkey.last`.
+
+### The recovery code
+
+A learner who lost every device gets back in with a recovery code: 20 characters in five
+groups, made in **Settings** and shown once. The server keeps only its hash. Capital
+letters, spaces and hyphens do not matter, and `O`, `I` and `L` are read as `0` and `1`.
+
+1. The closed page's **Lost your passkey?** sends the code to `POST /api/v1/recoveries` and
+   gets an invite for ten minutes.
+2. The invite registers a passkey like one from a link. In the same step the code is used up
+   and the reply carries the next one, `recoveryCode`, which the page shows once.
+
+A ceremony that is cancelled uses nothing up. Making a new code in Settings stops the old
+one and every invite it opened. One address can send five wrong codes an hour; then it gets
+`429`, `recovery.limit`, for a right one too. Without a device and without the code the
+account is lost.
 
 Mint a link from the laptop with `bun run invite:mint` (see
 `docs/turso-databases.md`), open it on the phone, and register.

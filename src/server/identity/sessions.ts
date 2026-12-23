@@ -1,6 +1,6 @@
 // Browser sessions are one signed, HttpOnly, SameSite=Lax cookie. The payload names the
 // account and its expiry; an HMAC over the payload makes tampering detectable. Bearer
-// tokens stay the agent credential; the cookie is the browser credential. Both resolve
+// tokens stay the agent credential; a session ends when its passkey is removed; the cookie is the browser credential. Both resolve
 // to the same account identity.
 
 import { base64Url, fromBase64Url } from "./encoding.ts";
@@ -12,6 +12,8 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export interface BrowserSession {
   accountId: string;
   displayName: string;
+  /** The passkey that opened it. Absent in a cookie from before sessions named one. */
+  passkeyId?: string;
   issuedAt: number;
   expiresAt: number;
 }
@@ -69,6 +71,11 @@ export class HmacSessionCookies implements SessionCookies {
   constructor(
     keyBytes: Uint8Array,
     private clock: () => number = Date.now,
+    /** Whether the account still accepts a session, asked for every one that is read. */
+    private stands: (
+      accountId: string,
+      passkeyId: string | null,
+    ) => Promise<boolean> = () => Promise.resolve(true),
   ) {
     const root = crypto.subtle.importKey(
       "raw",
@@ -127,9 +134,13 @@ export class HmacSessionCookies implements SessionCookies {
       expiresAt <= this.clock()
     )
       return null;
+    const passkeyId =
+      typeof parsed.passkeyId === "string" ? parsed.passkeyId : undefined;
+    if (!(await this.stands(parsed.accountId, passkeyId ?? null))) return null;
     return {
       accountId: parsed.accountId,
       displayName: parsed.displayName,
+      ...(passkeyId === undefined ? {} : { passkeyId }),
       issuedAt: Number(parsed.issuedAt),
       expiresAt,
     };

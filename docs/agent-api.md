@@ -44,17 +44,9 @@ nothing else: no email and no password.
 
 ### Two ways back in without the passkey
 
-- **Another device.** Settings makes a one-time link that adds a passkey on a
-  second device. It is today's invite link, made by the signed-in learner instead
-  of a script, and it still expires after ten minutes. Settings lists the devices
-  and can remove one, but never the last.
-- **A recovery code.** Sign-up shows it once and asks the learner to save it. It
-  works once: it adds a new passkey, then shows a new code. Only its hash is
-  stored. An account from before this change makes its first code in Settings,
-  where any learner can also replace theirs.
-
-Wrong codes are limited to five an hour from one address. A learner who has
-neither a device nor the code has lost the account, and sign-up says so.
+Built: `docs/api-v1.md`, "Devices" and "The recovery code". Left for sign-up: it shows the
+first code and asks the learner to save it, and it says that a learner who has neither a
+device nor the code has lost the account.
 
 ### An account has a label for each place its agents run
 
@@ -269,9 +261,6 @@ What is left to build. The routes that take a label today are in `docs/api-v1.md
 | Route | Today | With this design |
 | --- | --- | --- |
 | `POST /api/v1/accounts` | None | New, public: starts the passkey sign-up |
-| `POST /api/v1/sign-in-invites` | Token | Also the session, to add a device |
-| `POST /api/v1/recoveries` | None | New, public: starts a new passkey with the code |
-| `GET /api/v1/passkeys` and `DELETE /api/v1/passkeys/{id}` | None | New, session only: list and remove devices |
 | `DELETE /api/v1/account` | None | New, session only |
 
 ## The prompt for an agent
@@ -299,7 +288,7 @@ allow. There `learn.joshhale.me` has to be on the list first.
 5. **Built.** Delete, with the Deleted tab.
 6. **Built.** Undoing an update, and undoing what one label changed.
 7. **Built.** Comments: the table and routes, then the tooltip and the highlights.
-8. Adding and removing devices, and the recovery code.
+8. **Built.** Adding and removing devices, and the recovery code.
 9. Reads limited to one account, the account limits and **Delete my account**.
 10. The first page and **Create account**. This opens the site.
 

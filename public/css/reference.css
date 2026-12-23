@@ -19,6 +19,10 @@ body {
 * {
   box-sizing: border-box;
 }
+/* A class that sets how a part is laid out never shows one that is hidden. */
+[hidden] {
+  display: none !important;
+}
 button {
   font: inherit;
   color: inherit;

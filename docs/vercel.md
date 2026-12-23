@@ -149,6 +149,9 @@ schema. To undo data, write a new migration.
 bun run invite:mint:prod
 ```
 
+A signed-in learner uses **Add a device** in Settings instead. This command is for an account
+with no device left and no recovery code.
+
 Open the printed link on the device within ten minutes and register a passkey. It
 joins the existing account, with its lessons and progress. An account can hold
 several passkeys.

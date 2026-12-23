@@ -1,5 +1,5 @@
 // One-time invites and WebAuthn ceremonies. An invite is minted for an existing
-// account by an owner-scoped bearer token, lives ten minutes and is consumed by the
+// account by its signed-in learner, its recovery code or an owner-scoped token, lives ten minutes and is consumed by the
 // registration that succeeds with it. Registration and sign-in bind each ceremony to
 // one server-issued challenge and verify origin and relying-party ID through
 // @simplewebauthn/server. Only the credential id, public key, sign count and times
@@ -17,6 +17,12 @@ import type {
   Invite,
 } from "../repositories/identity.ts";
 import { base64Url, fromBase64Url, sha256Hex } from "./encoding.ts";
+import {
+  deviceName,
+  newRecoveryCode,
+  readRecoveryCode,
+  WRONG_CODE_WINDOW_MS,
+} from "./recovery.ts";
 import { field } from "../../shared/json.js";
 import type { RelyingParty } from "./relying-party.ts";
 
@@ -42,6 +48,8 @@ export class PasskeyError extends Error {
     public status: number,
     public title: string,
     message: string,
+    /** What the application tells apart, such as `passkey.last`. */
+    public code?: string,
   ) {
     super(message);
     this.name = "PasskeyError";
@@ -61,6 +69,8 @@ export type InviteLookup =
 export interface SignedIn {
   account: Account;
   credentialId: string;
+  /** The code that replaces a used one. It exists only here. */
+  recoveryCode?: string;
 }
 
 function decodeClientDataChallenge(clientDataJSON: unknown): string | null {
@@ -86,6 +96,10 @@ function malformed(kind: string): PasskeyError {
   );
 }
 
+async function codeHash(code: string): Promise<string> {
+  return await sha256Hex(`learn/v1/recovery-code:${readRecoveryCode(code)}`);
+}
+
 export class PasskeyService {
   constructor(
     private repository: IdentityRepository,
@@ -96,6 +110,7 @@ export class PasskeyService {
   async mintInvite(
     accountId: string,
     mintedByPrefix: string | null,
+    recoveryHash: string | null = null,
   ): Promise<MintedInvite> {
     const account = await this.repository.account(accountId);
     if (!account) {
@@ -113,6 +128,7 @@ export class PasskeyService {
       createdAt: now,
       expiresAt: now + INVITE_TTL_MS,
       consumedAt: null,
+      recoveryHash,
     };
     await this.repository.insertInvite(
       invite,
@@ -154,7 +170,7 @@ export class PasskeyService {
       throw new PasskeyError(
         410,
         "Invite expired",
-        "This invite link has expired. Ask for a new one.",
+        "This invite has expired. Get a new link, or enter your recovery code again.",
       );
     }
     throw new PasskeyError(
@@ -199,6 +215,7 @@ export class PasskeyService {
     rp: RelyingParty,
     inviteToken: string,
     credential: unknown,
+    userAgent: string | null = null,
   ): Promise<SignedIn> {
     const { invite, account } = await this.requireInvite(inviteToken);
     const response = credential as RegistrationResponse;
@@ -249,24 +266,108 @@ export class PasskeyService {
         "The passkey could not be verified.",
       );
     }
-    if (!(await this.repository.consumeInvite(invite.id, now))) {
+    const info = verification.registrationInfo.credential;
+    const recoveryCode = invite.recoveryHash ? newRecoveryCode() : undefined;
+    const registered = await this.repository.register(
+      {
+        id: info.id,
+        accountId: account.id,
+        publicKey: info.publicKey,
+        signCount: info.counter,
+        transports: info.transports ?? null,
+        name: deviceName(userAgent),
+        createdAt: now,
+        lastUsedAt: null,
+      },
+      invite,
+      recoveryCode ? await codeHash(recoveryCode) : null,
+    );
+    if (!registered) {
       throw new PasskeyError(
         410,
         "Invite already used",
-        "This invite link was already used. Ask for a new one.",
+        invite.recoveryHash
+          ? "This recovery code was already used or replaced."
+          : "This invite link was already used. Ask for a new one.",
       );
     }
-    const info = verification.registrationInfo.credential;
-    await this.repository.insertCredential({
-      id: info.id,
-      accountId: account.id,
-      publicKey: info.publicKey,
-      signCount: info.counter,
-      transports: info.transports ?? null,
-      createdAt: now,
-      lastUsedAt: null,
-    });
-    return { account, credentialId: info.id };
+    return { account, credentialId: info.id, recoveryCode };
+  }
+
+  /** The account's passkeys, and when its recovery code was made. */
+  async waysIn(accountId: string) {
+    const [credentials, recoveryCodeMadeAt] = await Promise.all([
+      this.repository.credentials(accountId),
+      this.repository.recoveryCode(accountId),
+    ]);
+    return { credentials, recoveryCodeMadeAt };
+  }
+
+  /** Remove a passkey. The sessions it opened end with it. */
+  async remove(accountId: string, credentialId: string): Promise<void> {
+    const outcome = await this.repository.removeCredential(
+      accountId,
+      credentialId,
+      this.clock(),
+    );
+    if (outcome === "unknown") {
+      throw new PasskeyError(
+        404,
+        "Not found",
+        "This account has no such device.",
+      );
+    }
+    if (outcome === "last") {
+      throw new PasskeyError(
+        409,
+        "Last device",
+        "This is the only device that can sign in. Add another one first.",
+        "passkey.last",
+      );
+    }
+  }
+
+  /** Make the account's recovery code. An earlier one stops at once. */
+  async makeRecoveryCode(
+    accountId: string,
+  ): Promise<{ code: string; madeAt: number }> {
+    const code = newRecoveryCode();
+    const madeAt = this.clock();
+    await this.repository.saveRecoveryCode(
+      accountId,
+      await codeHash(code),
+      madeAt,
+    );
+    return { code, madeAt };
+  }
+
+  /**
+   * Turn a recovery code into an invite for a new passkey. The code keeps working until a passkey is
+   * registered with the invite, so a cancelled ceremony loses nothing.
+   */
+  async recover(typed: unknown, address: string): Promise<MintedInvite> {
+    const attempt = await this.repository.startAttempt(address, this.clock());
+    if (!attempt) {
+      throw new PasskeyError(
+        429,
+        "Too many wrong codes",
+        `Too many wrong codes. Try again in ${WRONG_CODE_WINDOW_MS / 60_000} minutes.`,
+        "recovery.limit",
+      );
+    }
+    const code = readRecoveryCode(typed);
+    const hash = code && (await codeHash(code));
+    const found = hash && (await this.repository.recoveryByHash(hash));
+    if (!found) {
+      throw new PasskeyError(
+        403,
+        "Wrong recovery code",
+        "This recovery code does not work. Check each character. A code works once, and only the newest one.",
+        "recovery.wrong",
+      );
+    }
+    await this.repository.forgetAttempt(attempt);
+    return await this.mintInvite(found.accountId, null, hash);
   }
 
   async authenticationOptions(rp: RelyingParty) {
@@ -284,7 +385,11 @@ export class PasskeyService {
   }
 
   /** Verify an assertion against the stored credential and advance its sign count. */
-  async authenticate(rp: RelyingParty, credential: unknown): Promise<SignedIn> {
+  async authenticate(
+    rp: RelyingParty,
+    credential: unknown,
+    userAgent: string | null = null,
+  ): Promise<SignedIn> {
     const response = credential as AuthenticationResponse;
     if (
       !response ||
@@ -351,6 +456,7 @@ export class PasskeyService {
       stored.id,
       verification.authenticationInfo.newCounter,
       now,
+      deviceName(userAgent),
     );
     const account = await this.repository.account(stored.accountId);
     if (!account) {

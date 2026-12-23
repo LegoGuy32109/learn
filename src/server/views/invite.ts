@@ -18,7 +18,7 @@ const EXPLANATIONS: Record<
   used: {
     title: "This invite link was already used",
     detail:
-      "Each invite signs in once. If this phone is not signed in, ask for a new one.",
+      "Each invite signs in once. If this device is not signed in, ask for a new one.",
   },
 };
 
@@ -38,7 +38,7 @@ export function invitePage(lookup: InviteLookup, token: string): string {
   }
   const name = escapeHtml(lookup.account.displayName);
   const inner = [
-    `<div class="notice"><span><strong>Invite for ${name}.</strong> Register a passkey on this phone to sign in here without typing a token. It uses Face ID, Touch ID or your fingerprint.</span></div>`,
+    `<div class="notice"><span><strong>Invite for ${name}.</strong> Register a passkey to sign in on this device. It uses your face, your fingerprint or the device\u2019s PIN.</span></div>`,
     '<p id="invite-status" class="state" aria-live="polite"></p>',
     '<div class="actions"><button class="go" id="register-passkey" type="button">Register a passkey</button></div>',
     `<script>window.__INVITE__=${inlineJson({

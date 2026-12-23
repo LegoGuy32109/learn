@@ -1,11 +1,21 @@
-// Identity routes: owner-minted invite links, passkey registration and sign-in
+// Identity routes: one-time links for a new device, the list of devices, the recovery code, passkey registration and sign-in
 // ceremonies, and the browser session they issue. Agents keep using bearer tokens;
 // these routes give a browser the same account through a signed cookie.
-import type { InviteReply, SessionReply } from "../../shared/api/v1.d.ts";
-import { authorize } from "../agents/access.ts";
+import type {
+  DevicesReply,
+  InviteReply,
+  RecoveryCodeReply,
+  RecoveryReply,
+  SessionReply,
+} from "../../shared/api/v1.d.ts";
+import { authorize, callerAddress, learner } from "../agents/access.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { crossSite, json, jsonBody, problem } from "../http.ts";
-import { INVITE_PATH_PREFIX, PasskeyError } from "../identity/passkeys.ts";
+import {
+  INVITE_PATH_PREFIX,
+  PasskeyError,
+  type SignedIn,
+} from "../identity/passkeys.ts";
 import {
   type RelyingParty,
   relyingPartyFor,
@@ -17,7 +27,12 @@ export const INVITE_SCOPE = "account:owner";
 
 function fromPasskeyError(error: unknown): Response {
   if (error instanceof PasskeyError) {
-    return problem(error.status, error.title, error.message);
+    return problem(
+      error.status,
+      error.title,
+      error.message,
+      error.code ? { code: error.code } : {},
+    );
   }
   throw error;
 }
@@ -47,24 +62,36 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
 
   const signIn = async (
     request: Request,
-    accountId: string,
-    displayName: string,
+    { account, credentialId, recoveryCode }: SignedIn,
   ): Promise<Response> => {
-    const cookie = await sessions.issue(request, { accountId, displayName });
-    return json({ signedIn: true, displayName } satisfies SessionReply, 200, {
-      "set-cookie": cookie,
-      "cache-control": "private, no-store",
+    const { id: accountId, displayName } = account;
+    const cookie = await sessions.issue(request, {
+      accountId,
+      displayName,
+      passkeyId: credentialId,
     });
+    return json(
+      {
+        signedIn: true,
+        displayName,
+        ...(recoveryCode ? { recoveryCode } : {}),
+      } satisfies SessionReply,
+      200,
+      { "set-cookie": cookie, "cache-control": "private, no-store" },
+    );
   };
+  const privately = { "cache-control": "private, no-store" };
 
   return [
     route("POST", "/api/v1/sign-in-invites", async (request) => {
       const caller = await authorize(request, dependencies, {
         scope: INVITE_SCOPE,
         labels: "none",
-        browser: false,
       });
       if (caller instanceof Response) return caller;
+      // Without a token it was the browser session, which another site must not use.
+      const refused = caller.tokenPrefix === null ? crossSite(request) : null;
+      if (refused) return refused;
       try {
         const minted = await passkeys.mintInvite(
           caller.accountId,
@@ -86,7 +113,11 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
     }),
 
     route("GET", `${INVITE_PATH_PREFIX}:token`, async (_request, params) => {
-      const lookup = await passkeys.lookupInvite(params.token);
+      let lookup = await passkeys.lookupInvite(params.token);
+      // A recovery goes on where the code was typed, which then shows the new one. It is not a link.
+      if (lookup.state === "valid" && lookup.invite.recoveryHash) {
+        lookup = { state: "unknown" };
+      }
       const status =
         lookup.state === "valid" ? 200 : lookup.state === "unknown" ? 404 : 410;
       return new Response(invitePage(lookup, params.token), {
@@ -128,11 +159,78 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
           rp,
           String(body(parsed).invite ?? ""),
           body(parsed).credential,
+          request.headers.get("user-agent"),
         );
-        return await signIn(
-          request,
-          signedIn.account.id,
-          signedIn.account.displayName,
+        return await signIn(request, signedIn);
+      } catch (error) {
+        return fromPasskeyError(error);
+      }
+    }),
+
+    route("GET", "/api/v1/passkeys", async (request) => {
+      const accountId = await learner(request, dependencies, "see devices");
+      if (accountId instanceof Response) return accountId;
+      const [{ credentials, recoveryCodeMadeAt }, session] = await Promise.all([
+        passkeys.waysIn(accountId),
+        sessions.read(request),
+      ]);
+      return json(
+        {
+          devices: credentials.map(({ id, name, createdAt, lastUsedAt }) => ({
+            id,
+            name,
+            createdAt,
+            lastUsedAt,
+            current: id === session?.passkeyId,
+          })),
+          recoveryCodeMadeAt,
+        } satisfies DevicesReply,
+        200,
+        privately,
+      );
+    }),
+
+    route("DELETE", "/api/v1/passkeys/:passkeyId", async (request, params) => {
+      const accountId = await learner(request, dependencies, "remove devices");
+      if (accountId instanceof Response) return accountId;
+      try {
+        await passkeys.remove(accountId, params.passkeyId);
+        return new Response(null, { status: 204, headers: privately });
+      } catch (error) {
+        return fromPasskeyError(error);
+      }
+    }),
+
+    route("POST", "/api/v1/recovery-code", async (request) => {
+      const accountId = await learner(
+        request,
+        dependencies,
+        "make a recovery code",
+      );
+      if (accountId instanceof Response) return accountId;
+      return json(
+        (await passkeys.makeRecoveryCode(
+          accountId,
+        )) satisfies RecoveryCodeReply,
+        201,
+        privately,
+      );
+    }),
+
+    route("POST", "/api/v1/recoveries", async (request) => {
+      const refused = crossSite(request);
+      if (refused) return refused;
+      const parsed = await jsonBody(request);
+      if (parsed instanceof Response) return parsed;
+      try {
+        const { token, expiresAt } = await passkeys.recover(
+          body(parsed).code,
+          callerAddress(request) ?? "unknown",
+        );
+        return json(
+          { invite: token, expiresAt } satisfies RecoveryReply,
+          201,
+          privately,
         );
       } catch (error) {
         return fromPasskeyError(error);
@@ -163,12 +261,9 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
         const signedIn = await passkeys.authenticate(
           rp,
           body(parsed).credential,
+          request.headers.get("user-agent"),
         );
-        return await signIn(
-          request,
-          signedIn.account.id,
-          signedIn.account.displayName,
-        );
+        return await signIn(request, signedIn);
       } catch (error) {
         return fromPasskeyError(error);
       }

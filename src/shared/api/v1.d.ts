@@ -196,10 +196,42 @@ export interface RevisionReply {
   createdAt: number;
 }
 
+/** One device that can sign in: a passkey, and what Settings shows about it. */
+export interface DeviceReply {
+  id: string;
+  /** From the browser that registered it, such as "Safari on iPhone". Null when nobody noted it. */
+  name: string | null;
+  createdAt: number;
+  lastUsedAt: number | null;
+  /** The passkey that opened this browser's session. */
+  current: boolean;
+}
+
+/** `GET /api/v1/passkeys`: the ways into the account, oldest device first. */
+export interface DevicesReply {
+  devices: DeviceReply[];
+  /** Null while the account has no recovery code. */
+  recoveryCodeMadeAt: number | null;
+}
+
+/** `POST /api/v1/recovery-code`: the only time the code is shown. */
+export interface RecoveryCodeReply {
+  code: string;
+  madeAt: number;
+}
+
+/** `POST /api/v1/recoveries`: an invite to register a new passkey with. */
+export interface RecoveryReply {
+  invite: string;
+  expiresAt: number;
+}
+
 /** `GET /api/v1/session`, and the reply to a completed passkey ceremony. */
 export interface SessionReply {
   signedIn: boolean;
   displayName: string | null;
+  /** After a recovery only: the code that replaces the used one. */
+  recoveryCode?: string;
 }
 
 /** `POST /api/v1/sign-in-invites`. */

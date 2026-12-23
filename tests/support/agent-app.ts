@@ -17,6 +17,15 @@ import {
   type StoredRevision,
   TursoLessonRepository,
 } from "../../src/server/repositories/lessons.ts";
+import {
+  MemoryIdentityRepository,
+  TursoIdentityRepository,
+} from "../../src/server/repositories/identity.ts";
+import { PasskeyService } from "../../src/server/identity/passkeys.ts";
+import {
+  HmacSessionCookies,
+  randomSessionKey,
+} from "../../src/server/identity/sessions.ts";
 import { TursoProgressRepository } from "../../src/server/repositories/progress.ts";
 import type { Client } from "../../src/server/db.ts";
 import type { AgentLabelReply } from "../../src/shared/api/v1.d.ts";
@@ -84,8 +93,17 @@ export async function agentApp(
       args: [OWNER, prefix, await tokenHash(token), JSON.stringify(scopes)],
     });
   }
+  const identity = db
+    ? new TursoIdentityRepository(db)
+    : new MemoryIdentityRepository(ACCOUNTS);
   const dependencies: Dependencies = {
     ...fixtures,
+    sessions: new HmacSessionCookies(
+      randomSessionKey(),
+      tick,
+      (account, passkey) => identity.sessionStands(account, passkey),
+    ),
+    passkeys: new PasskeyService(identity, tick),
     ...(db
       ? {
           lessons: new TursoLessonRepository(db),

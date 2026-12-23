@@ -172,7 +172,8 @@
   margin: -4px 0 10px;
 }
 /* --- Settings: the labels an account's agents use --- */
-#agent-labels {
+#agent-labels,
+#ways-in {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -513,9 +514,6 @@ span[data-color] {
   -webkit-user-select: none;
   user-select: none;
 }
-.quotebar[hidden] {
-  display: none;
-}
 .quotebar button {
   position: relative;
   display: grid;
@@ -629,6 +627,55 @@ span[data-color] {
 }
 .invite .actions {
   margin-top: auto;
+}
+/* The closed page: the way in with a recovery code. */
+.recover summary {
+  width: fit-content;
+  padding: 8px 0;
+  color: var(--a-ink-2);
+  font-size: calc(var(--a-fs) * 0.92);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.recover form,
+.recoverstep {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+}
+.recover input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+  color: var(--a-ink);
+  font: inherit;
+  font-family: var(--a-mono);
+}
+.recover input::placeholder {
+  color: var(--a-ink-3);
+  opacity: 1;
+}
+.recover .go,
+.recoverstep .go {
+  flex: none;
+  width: auto;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: calc(var(--a-fs) * 0.92);
+}
+.recoverstep .prompt-text {
+  width: 100%;
+  font-size: calc(var(--a-fs) * 1.02);
+}
+.recoverstep .choices {
+  display: flex;
+  gap: 8px;
 }
 .invite a.go {
   text-decoration: none;

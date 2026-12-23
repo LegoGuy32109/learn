@@ -27,6 +27,8 @@ async function withLesson(
     page.setDefaultTimeout(5000);
     await page.goto(`http://127.0.0.1:${server.port}/learn/${lesson.lessonId}`);
     await page.getByRole("button", { name: "Start lesson" }).click();
+    // A step that starts on the overview would take the first Card for its own result.
+    await page.locator(".cardbody").waitFor();
     await work(page);
   } finally {
     await browser.close();
