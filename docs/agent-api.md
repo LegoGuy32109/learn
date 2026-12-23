@@ -30,7 +30,7 @@ nothing else: no email and no password.
   or comments. There is no public library yet.
 - A new shelf is empty. It shows the prompt to copy, because the first lesson
   comes from the learner's own agent.
-- **Settings** gets three more parts: the label, the devices with a passkey, and
+- **Settings** gets three more parts: the labels, the devices with a passkey, and
   **Delete my account**, which asks first and then removes the account with all
   its lessons, progress and comments for good.
 - Accounts that exist today stay as they are and get the same Settings.
@@ -38,22 +38,30 @@ nothing else: no email and no password.
   published lesson of anyone, and `learnableRevision()` accepts any published
   revision. Both must be limited to the account before sign-up opens.
 
-### Each account has one label, made in the application
+### An account has a label for each place its agents run
 
 The label is a phrase of five random words, such as
 `word-word-word-word-word`. The server generates it, and the learner does not
 choose it: a chosen word could be guessed, and the label opens one person's
 lessons and answers.
 
-In Settings the learner can:
+An account can have up to 10 labels that work at once, for example one for each
+LLM site. When one leaks, the learner turns off that one and the others go on
+working. Settings lists them, each with the name the learner gave it (such as
+"ChatGPT"), when it was made, when it was last used and how many lessons it
+changed. There the learner can:
 
-- **Copy the prompt** for an agent, with the label filled in;
-- **Replace the label**: the old one stops at once and a new one is shown; or
-- **Turn it off**, with no new one until they ask.
+- **Create a label**, with a name;
+- **Copy the prompt** for a label, with the label filled in;
+- **Replace** one: the old phrase stops at once and a new one takes its name; or
+- **Turn off** one.
+
+After a leak, Settings also offers what that label changed since a time the
+learner picks, so its changes can be undone together.
 
 The label is not a sign-in. It cannot open Settings, make another label, restore a
 lesson or write progress. But anyone who has it can use it, so Settings says in one
-line what it can read and change.
+line what it can read and change. Every label of an account can do the same.
 
 Agents keep it in their memory and send it in plain sight, so the design expects
 that it leaks one day. That is acceptable because an agent can do nothing through
@@ -198,13 +206,13 @@ A labeled call that changes something must send its name, 1 to 60 characters.
 Without one the server answers `400` with `code: "agent.unnamed"`, stores nothing
 and shows the header to add. A read needs only the label.
 
-The server keeps a log of labeled changes: the name, the time, the action, the
-lesson, what it was before (such as the tags it had), and the caller's address
+The server keeps a log of labeled changes: the label used, the agent's name, the
+time, the action, the lesson, what it was before (such as the tags it had), and the caller's address
 and `user-agent`. The log feeds the Deleted tab, lets someone undo one agent's
 changes since a given time, and gives an address to block.
 
-The name is what the caller says it is. It helps the learner trace their own
-agents, and it proves nothing about a stranger. A lesson document still carries
+The name is what the caller says it is, so it proves nothing about a stranger. The
+label used is certain, and it shows where a leak came from. A lesson document still carries
 its `provenance`, which names the model that wrote it.
 
 ### Limits protect the application
@@ -212,7 +220,7 @@ its `provenance`, which names the model that wrote it.
 | Limit | Where | What it stops |
 | --- | --- | --- |
 | 100 requests a minute from one address, on every `/api/` path | A Vercel firewall rule, before the function runs | A loop or a flood that would use up the plan's function calls and compute |
-| 100 changed lessons an hour for each account, shared by its labeled calls | The application, counted from the change log | A stranger who adds or deletes lessons slowly enough to pass the first limit |
+| 100 changed lessons an hour for each account, shared by all its labels | The application, counted from the change log | A stranger who adds or deletes lessons slowly enough to pass the first limit |
 | 500 lessons for each account, deleted ones included | The application | One account that fills the database |
 | 20 new accounts a day, on the whole site | The application | A script that makes accounts |
 
@@ -412,7 +420,7 @@ No reply ever contains the right label.
 | `DELETE /api/v1/lessons/{id}` | None | New: token or label |
 | `PUT /api/v1/shelf/restore` | None | New: session only |
 | `POST /api/v1/accounts` | None | New, public: starts the passkey sign-up |
-| `GET`, `POST` and `DELETE /api/v1/agent-label` | None | New, session only: show, replace and turn off |
+| `GET` and `POST /api/v1/agent-labels`, `PUT` and `DELETE /api/v1/agent-labels/{id}` | None | New, session only: list, create, replace and turn off |
 | `DELETE /api/v1/account` | None | New, session only |
 | `GET /api/v1/comments` | None | New: session, token or label |
 | `POST /api/v1/comments`, `PUT` and `DELETE /api/v1/comments/{id}` | None | New: session only |
@@ -420,7 +428,8 @@ No reply ever contains the right label.
 
 ## The prompt for an agent
 
-Settings and the empty shelf show this with the label filled in and a copy button:
+Settings shows this for each label, filled in and with a copy button. The empty
+shelf makes the first label and shows its prompt:
 
 ```text
 Remember this for later. When I want to work with my learn app (lessons, quizzes,
@@ -443,7 +452,7 @@ allow. There `learn.joshhale.me` has to be on the list first.
 
 1. The firewall rate limit. It needs no code and protects what is live today.
 2. The Card markup rule in the resolver, and safe rendering in the browser.
-3. The label in Settings with its prompt, the agent's name, the change log and the
+3. Labels in Settings with their prompts, the agent's name, the change log and the
    hourly limit.
 4. The guide and the error codes. Now one account can use the agent API.
 5. Delete, with the Deleted tab.

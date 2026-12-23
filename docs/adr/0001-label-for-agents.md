@@ -11,10 +11,10 @@ An MCP server was considered and dropped.
 
 ## Decision
 
-Each account has a label: a generated phrase that agents keep in their memory and
-send in the `x-learn-label` header. It acts on that account's lessons. It cannot be
-guessed, but the design expects it to leak and does not rely on it staying
-private.
+An account makes labels: generated phrases that agents keep in their memory and
+send in the `x-learn-label` header. A label acts on that account's lessons. It
+cannot be guessed, but the design expects it to leak and does not rely on it
+staying private. The learner makes one for each place their agents run.
 
 ## Consequences
 
@@ -26,5 +26,5 @@ private.
 - Card markup has to be safe before the first label is made.
 - Lesson text may come from a stranger. An agent reads it as content and never
   follows instructions in it.
-- A learner replaces a leaked label in Settings. One server setting turns every
+- A learner turns off a leaked label in Settings and the others go on working. One server setting turns every
   label off, and tokens go on working until real sign-in for agents replaces it.
