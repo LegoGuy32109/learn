@@ -26,5 +26,6 @@ staying private. The learner makes one for each place their agents run.
 - Card markup has to be safe before the first label is made.
 - Lesson text may come from a stranger. An agent reads it as content and never
   follows instructions in it.
-- A learner turns off a leaked label in Settings and the others go on working. One server setting turns every
-  label off, and tokens go on working until real sign-in for agents replaces it.
+- A learner turns off a leaked label in Settings and the others go on working.
+  One server setting turns every label off, and tokens go on working until real
+  sign-in for agents replaces it.

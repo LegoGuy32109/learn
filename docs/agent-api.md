@@ -1,8 +1,9 @@
 # Agent API design
 
-Status: being designed. Nothing here is built, and `docs/api-v1.md` stays the
-contract for what the server does today. When a part is built, move its contract
-there. `docs/adr/0001-label-for-agents.md` says why agents use a label.
+Status: agreed on 2026-12-22, not built. Nothing here exists yet, and
+`docs/api-v1.md` stays the contract for what the server does today. When a part
+is built, move its contract there. `docs/adr/0001-label-for-agents.md` says why
+agents use a label.
 
 ## Purpose
 
@@ -38,6 +39,20 @@ nothing else: no email and no password.
   published lesson of anyone, and `learnableRevision()` accepts any published
   revision. Both must be limited to the account before sign-up opens.
 
+### Two ways back in without the passkey
+
+- **Another device.** Settings makes a one-time link that adds a passkey on a
+  second device. It is today's invite link, made by the signed-in learner instead
+  of a script, and it still expires after ten minutes. Settings lists the devices
+  and can remove one, but never the last.
+- **A recovery code.** Sign-up shows it once and asks the learner to save it. It
+  works once: it adds a new passkey, then shows a new code. Only its hash is
+  stored. An account from before this change makes its first code in Settings,
+  where any learner can also replace theirs.
+
+Wrong codes are limited to five an hour from one address. A learner who has
+neither a device nor the code has lost the account, and sign-up says so.
+
 ### An account has a label for each place its agents run
 
 The label is a phrase of five random words, such as
@@ -59,9 +74,10 @@ changed. There the learner can:
 After a leak, Settings also offers what that label changed since a time the
 learner picks, so its changes can be undone together.
 
-The label is not a sign-in. It cannot open Settings, make another label, restore a
-lesson or write progress. But anyone who has it can use it, so Settings says in one
-line what it can read and change. Every label of an account can do the same.
+The label is not a sign-in. It cannot open Settings, make another label, restore
+a lesson or write progress. But anyone who has it can use it, so Settings says
+in one line what it can read and change. Every label of an account can do the
+same.
 
 Agents keep it in their memory and send it in plain sight, so the design expects
 that it leaks one day. That is acceptable because an agent can do nothing through
@@ -139,7 +155,7 @@ revisions, tags and progress stay in the database.
   offline.
 - Nothing is purged. A permanent delete is a later decision.
 
-Accepted cost: anyone who has the label can delete a learner's every lesson. The
+Accepted cost: anyone who has the label can delete every lesson of that account. The
 learner selects them all in the Deleted tab and restores them.
 
 ### An update is a new revision, and progress stays where it is
@@ -190,7 +206,8 @@ site's owner, made with the scripts.
   `off`. That is the switch for abuse, and tokens go on working.
 - What a token may do does not change. A token with `lessons:write` still
   uploads progress; the label never does.
-- Sign-in invites still need a token with `account:owner`.
+- A sign-in invite needs a token with `account:owner`, or the learner's own
+  session to add a device. The label never makes one.
 
 A new requirement on an existing route, such as naming the revision an update was
 made from, holds for labeled calls only. For a token it is optional, because
@@ -207,13 +224,14 @@ Without one the server answers `400` with `code: "agent.unnamed"`, stores nothin
 and shows the header to add. A read needs only the label.
 
 The server keeps a log of labeled changes: the label used, the agent's name, the
-time, the action, the lesson, what it was before (such as the tags it had), and the caller's address
-and `user-agent`. The log feeds the Deleted tab, lets someone undo one agent's
-changes since a given time, and gives an address to block.
+time, the action, the lesson, what it was before (such as the tags it had), and
+the caller's address and `user-agent`. The log feeds the Deleted tab, lets
+someone undo one agent's changes since a given time, and gives an address to
+block.
 
-The name is what the caller says it is, so it proves nothing about a stranger. The
-label used is certain, and it shows where a leak came from. A lesson document still carries
-its `provenance`, which names the model that wrote it.
+The name is what the caller says it is, so it proves nothing about a stranger.
+The label used is certain, and it shows where a leak came from. A lesson
+document still carries its `provenance`, which names the model that wrote it.
 
 ### Limits protect the application
 
@@ -323,8 +341,7 @@ GET /api/v1/guide
 
 It answers Markdown, about one page, and needs no label. With a label it opens
 with one line that says whether the label is accepted and whose account it is, so
-an agent knows at once.
-The capability document, OpenAPI and `docs/api-v1.md` stay as they are, and the
+an agent knows at once. The capability document, OpenAPI and `docs/api-v1.md` stay as they are, and the
 guide links them.
 
 The text, with the site's origin filled in and the label never printed:
@@ -346,7 +363,7 @@ Send two headers. The label is in the prompt your user gave you.
     curl -s -H "$H" $LEARN/shelf              # every lesson: ID, title, tags, progress
     curl -s -H "$H" $LEARN/tags               # the tags in use
     curl -s -H "$H" $LEARN/lessons/LESSON_ID  # one lesson in full
-    curl -s -H "$H" "$LEARN/comments?since=2026-12-22T00:00:00Z"   # what your user asked for
+    curl -s -H "$H" "$LEARN/comments?since=2026-12-22T00:00:00Z"   # their requests
 
 Their answers: `GET /progress/learning-events?revision=REVISION_ID&epoch=EPOCH`,
 with both values from the lesson's `progress` on the shelf.
@@ -421,6 +438,9 @@ No reply ever contains the right label.
 | `PUT /api/v1/shelf/restore` | None | New: session only |
 | `POST /api/v1/accounts` | None | New, public: starts the passkey sign-up |
 | `GET` and `POST /api/v1/agent-labels`, `PUT` and `DELETE /api/v1/agent-labels/{id}` | None | New, session only: list, create, replace and turn off |
+| `POST /api/v1/sign-in-invites` | Token | Also the session, to add a device |
+| `POST /api/v1/recoveries` | None | New, public: starts a new passkey with the code |
+| `GET /api/v1/passkeys` and `DELETE /api/v1/passkeys/{id}` | None | New, session only: list and remove devices |
 | `DELETE /api/v1/account` | None | New, session only |
 | `GET /api/v1/comments` | None | New: session, token or label |
 | `POST /api/v1/comments`, `PUT` and `DELETE /api/v1/comments/{id}` | None | New: session only |
@@ -458,8 +478,9 @@ allow. There `learn.joshhale.me` has to be on the list first.
 5. Delete, with the Deleted tab.
 6. The stale-revision check, and undoing an update.
 7. Comments: the table and routes, then the tooltip and the highlights.
-8. Reads limited to one account, the account limits and **Delete my account**.
-9. The first page and **Create account**. This opens the site.
+8. Adding and removing devices, and the recovery code.
+9. Reads limited to one account, the account limits and **Delete my account**.
+10. The first page and **Create account**. This opens the site.
 
 Each step can ship alone. Sign-up comes last, because every step before it also
 protects other people's accounts.
