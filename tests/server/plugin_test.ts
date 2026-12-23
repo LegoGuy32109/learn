@@ -475,6 +475,9 @@ class MemoryLessons implements LessonRepository {
   deletedLessons() {
     return Promise.resolve([]);
   }
+  bringBack() {
+    return Promise.resolve(null);
+  }
   isDeleted() {
     return Promise.resolve(false);
   }

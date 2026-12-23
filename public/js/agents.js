@@ -2,11 +2,13 @@
 // The Agents part of Settings: make a label, copy the prompt that carries it, replace it or turn it off.
 import {
   createLabel,
+  labelChanges,
   listLabels,
   replaceLabel,
   turnOffLabel,
+  undoLabel,
 } from "../../src/client/agents/labels.js";
-import { labelsView } from "../../src/client/agents/labels-view.js";
+import { labelsView, SPANS } from "../../src/client/agents/labels-view.js";
 import { MAX_LABELS } from "../../src/shared/agents/label.js";
 
 /** @typedef {import("../../src/client/agents/labels-view.js").LabelsState} LabelsState */
@@ -17,6 +19,9 @@ export const AGENTS_SECTION = `<section class="setting agents" aria-labelledby="
 function fresh() {
   return {
     labels: null,
+    former: [],
+    undo: null,
+    done: null,
     max: MAX_LABELS,
     open: null,
     confirm: null,
@@ -46,8 +51,9 @@ async function copy(text) {
 /**
  * Show the labels inside a drawn Settings page and keep them working until it is drawn again.
  * @param {HTMLElement} root
+ * @param {() => Promise<void>} reloadShelf  Undoing changes lessons, so the shelf is read again
  */
-export function mountAgents(root) {
+export function mountAgents(root, reloadShelf) {
   const box = /** @type {HTMLElement} */ (root.querySelector("#agent-labels"));
   const said = /** @type {HTMLElement} */ (root.querySelector("#agents-said"));
 
@@ -78,6 +84,7 @@ export function mountAgents(root) {
     const outcome = await listLabels();
     if (outcome.ok) {
       state.labels = outcome.value.labels;
+      state.former = outcome.value.former ?? [];
       state.max = outcome.value.max;
       state.problem = null;
     } else {
@@ -129,6 +136,48 @@ export function mountAgents(root) {
     said.textContent = "The prompt is selected. Copy it from there.";
   }
 
+  /** Show what a label changed in a stretch of time. @param {string} id @param {import("../../src/client/agents/labels-view.js").Span} span */
+  async function showChanges(id, span) {
+    const back = SPANS.find((one) => one.id === span)?.ms ?? Infinity;
+    const undo = {
+      id,
+      span,
+      since: Math.max(0, Date.now() - back) || 0,
+      lessons: null,
+    };
+    state.undo = undo;
+    state.confirm = state.problem = state.done = null;
+    draw("since");
+    const outcome = await labelChanges(id, undo.since);
+    // The learner may have picked another stretch, or closed it, while this was on its way.
+    if (state.undo !== undo) return;
+    if (outcome.ok) state.undo = { ...undo, lessons: outcome.value.lessons };
+    else {
+      state.undo = null;
+      state.problem = outcome.message;
+    }
+    draw();
+  }
+
+  async function undoShown() {
+    const undo = state.undo;
+    if (!undo) return;
+    const outcome = await run(() => undoLabel(undo.id, undo.since));
+    if (!outcome) return;
+    const { undone, failed } = outcome.value;
+    state.undo = null;
+    state.done = `${undone === 1 ? "1 lesson is" : `${undone} lessons are`} back to how ${
+      undone === 1 ? "it was" : "they were"
+    }.${
+      failed
+        ? ` ${failed} could not be changed back, because something else changed or deleted ${failed === 1 ? "it" : "them"}.`
+        : ""
+    }`;
+    said.textContent = state.done;
+    // This draws Settings again, with the labels as they are now.
+    await reloadShelf();
+  }
+
   async function confirmed() {
     const id = state.open;
     if (!id || !state.labels) return;
@@ -138,7 +187,8 @@ export function mountAgents(root) {
       state.open = state.confirm = null;
       said.textContent = "Label turned off.";
       draw("name");
-      return;
+      // What it changed can still be undone, and is listed under Turned off.
+      return load();
     }
     const replaced = await run(() => replaceLabel(id));
     if (!replaced) return;
@@ -148,6 +198,7 @@ export function mountAgents(root) {
     state.confirm = null;
     said.textContent = "Label replaced. Copy the new prompt.";
     draw(`copy:${next.id}`);
+    await load();
   }
 
   box.addEventListener("click", (event) => {
@@ -166,11 +217,19 @@ export function mountAgents(root) {
         return copyPrompt(id);
       case "open":
         state.open = state.open === id ? null : id;
-        state.confirm = null;
+        state.confirm = state.undo = state.done = null;
         state.problem = null;
         return draw();
+      case "undo":
+        return showChanges(id, "all");
+      case "undo-no":
+        state.undo = null;
+        return draw(`undo:${id}`);
+      case "undo-yes":
+        return undoShown();
       case "replace":
       case "off":
+        state.done = null;
         state.confirm = button.dataset.agent;
         return draw("no");
       case "no": {
@@ -182,6 +241,12 @@ export function mountAgents(root) {
       case "yes":
         return confirmed();
     }
+  });
+  box.addEventListener("change", (event) => {
+    const select = event.target;
+    if (!(select instanceof HTMLSelectElement) || !state.undo) return;
+    const span = SPANS.find(({ id }) => id === select.value)?.id;
+    if (span) showChanges(state.undo.id, span);
   });
   box.addEventListener("submit", async (event) => {
     event.preventDefault();

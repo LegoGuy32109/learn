@@ -285,6 +285,10 @@ An update can name the revision it was made from, as `POST
 server stores nothing and answers `409` with `code: "revision.stale"` and
 `latestRevisionId`. `base` is optional with a token and required with a label.
 
+With `base`, an update that has the content of an earlier revision makes it the newest again,
+under a new revision number. That is how an agent takes back a bad update. Without `base`
+the server answers with the revision the document already is, and the newest one stays.
+
 There is no publish API and no validation bypass.
 
 ### Reads for the phone shelf
@@ -307,7 +311,7 @@ GET /api/v1/lessons/{lesson_id}/revisions/{id}   -> one StoredRevision, with con
 
 A `ShelfLesson` is one lesson the account owns with its newest revision and no
 content: `lessonId`, `title`, `conceptCount`, `conceptTitles`, `cardCount`,
-`questionCount`, `latestRevisionId`, `latestRevisionNumber`, `status`,
+`questionCount`, `latestRevisionId`, `latestRevisionNumber`, `sameAsLatest`, `status`,
 `updatedAt`, `archived`, `tags`, `progress`. The list is newest first and includes
 archived lessons.
 
@@ -420,7 +424,9 @@ that session or token, and the label is not looked at.
 The learner manages labels from the browser session only:
 
 ```text
-GET    /api/v1/agent-labels              -> { labels: [Label], max }
+GET    /api/v1/agent-labels/{label_id}/changes?since={ms} -> { lessons: [Change] }
+POST   /api/v1/agent-labels/{label_id}/undo  { since }    -> { undone, failed, left }
+GET    /api/v1/agent-labels              -> { labels: [Label], former: [FormerLabel], max }
 POST   /api/v1/agent-labels   { name }   -> Label
 PUT    /api/v1/agent-labels/{label_id}   -> Label, with a new phrase and the same name
 DELETE /api/v1/agent-labels/{label_id}   -> 204
@@ -430,6 +436,26 @@ A `Label` is `id`, `name`, `phrase`, `prompt`, `createdAt`, `lastUsedAt` and
 `lessonsChanged`. An account has up to 10 that work. The phrase is stored as it is,
 because Settings shows its prompt again; a replaced or turned off label stays in the table
 and works for nobody.
+
+### Undoing changes
+
+After a leak the learner turns the label off and then undoes what it changed, in one step, in
+**Settings**. `former` lists labels that were turned off or replaced while their changes
+stand. `changes` names each lesson a label changed, how, and by which agent. `undo` puts each
+of them back to before the first change since `since`:
+
+- an updated lesson gets the earlier content as its newest revision;
+- tags and the archive are as they were, and a deleted lesson is restored;
+- a lesson the label added moves to the **Deleted** tab.
+
+What somebody else changed in the same tags or content since then goes back too. A lesson
+that somebody else deleted stays deleted and counts as `failed`. One request puts back up to
+50 lessons; send it again while `left` is not 0. The log keeps every row and notes when it
+was undone.
+
+A learner who started a lesson before the bad update keeps their progress and does not see
+**Outdated** after the undo: `sameAsLatest` on the shelf names the older revisions that say
+the same as the newest.
 
 A refused labeled call carries a stable `code`, and its `detail` says what to do next:
 

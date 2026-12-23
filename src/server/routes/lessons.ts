@@ -199,6 +199,7 @@ async function alreadyStored(
   { lessons }: Dependencies,
   caller: Caller,
   resolved: ResolvedLesson,
+  lessonId?: string,
 ): Promise<Response | null> {
   if (!caller.label) return null;
   const stored = await lessons.findByFingerprint(
@@ -208,6 +209,11 @@ async function alreadyStored(
   if (!stored) return null;
   if (await lessons.isDeleted(caller.accountId, stored.lessonId)) {
     throw new DeletedLessonError();
+  }
+  // An update with an earlier revision's content brings that content back, which is a change.
+  if (stored.lessonId === lessonId) {
+    const newest = await lessons.latestRevision(caller.accountId, lessonId);
+    if (newest && newest.revisionId !== stored.revisionId) return null;
   }
   return created(stored);
 }
@@ -394,7 +400,12 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
         }
         const resolved = await resolvedBody(request);
         if (resolved instanceof Response) return resolved;
-        const known = await alreadyStored(dependencies, caller, resolved);
+        const known = await alreadyStored(
+          dependencies,
+          caller,
+          resolved,
+          lessonId,
+        );
         if (known) return known;
         const changes = await planned(
           dependencies,

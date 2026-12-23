@@ -301,6 +301,15 @@ const learnerOnly = (purpose: string) => ({
   }),
 });
 
+const invalidSince = problemResponse(
+  "`since` is not a time.",
+  problem(
+    422,
+    "Invalid time",
+    "Send since as a time in milliseconds, or leave it out for every change.",
+  ),
+);
+
 const noLabel = problemResponse(
   "No working label of this account has this ID.",
   problem(404, "Not found", "No such label works on this account."),
@@ -361,6 +370,14 @@ const lessonIdParameter = {
   description: "The stable Lesson ID returned by POST /api/v1/lessons.",
   schema: { type: "string", format: "uuid" },
   example: exampleLessonId,
+};
+
+const sinceParameter = {
+  name: "since",
+  in: "query",
+  required: false,
+  description: "In milliseconds. Changes from then on; without it, every one.",
+  schema: { type: "integer", minimum: 0 },
 };
 
 const labelIdParameter = {
@@ -690,6 +707,60 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             204: { description: "It does not work anymore." },
             ...learnerOnly("manage labels"),
             404: noLabel,
+          },
+        },
+      },
+      "/api/v1/agent-labels/{labelId}/changes": {
+        parameters: [labelIdParameter],
+        get: {
+          tags: ["labels"],
+          operationId: "labelChanges",
+          summary: "What calls with a label changed and nobody undid",
+          description:
+            "It also answers for a label that was turned off. An unknown label changed nothing.",
+          parameters: [sinceParameter],
+          security: [{ session: [] }],
+          responses: {
+            200: jsonResponse(
+              "The changed lessons.",
+              "#/components/schemas/AgentChanges",
+              "agentChanges",
+            ),
+            ...learnerOnly("see changes"),
+            422: invalidSince,
+          },
+        },
+      },
+      "/api/v1/agent-labels/{labelId}/undo": {
+        parameters: [labelIdParameter],
+        post: {
+          tags: ["labels"],
+          operationId: "undoLabel",
+          summary: "Put the lessons a label changed back to how they were",
+          description:
+            "Each lesson goes back to before the first of these changes: its content as a new revision, its tags, and whether it is archived or deleted. A lesson the label added moves to the deleted ones.",
+          security: [{ session: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/UndoRequest" },
+                examples: {
+                  default: { $ref: "#/components/examples/undoRequest" },
+                },
+              },
+            },
+          },
+          responses: {
+            200: jsonResponse(
+              "How far it got.",
+              "#/components/schemas/UndoResult",
+              "undoResult",
+            ),
+            400: problems[400],
+            ...learnerOnly("undo changes"),
+            413: problems[413],
+            422: invalidSince,
           },
         },
       },
@@ -1591,7 +1662,29 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         },
         agentLabels: {
           summary: "One label",
-          value: { labels: [exampleLabel], max: MAX_LABELS },
+          value: { labels: [exampleLabel], former: [], max: MAX_LABELS },
+        },
+        agentChanges: {
+          summary: "One lesson was tagged and updated",
+          value: {
+            lessons: [
+              {
+                lessonId: exampleLessonId,
+                title: exampleLesson.title,
+                agents: ["claude-code"],
+                actions: ["tags", "update"],
+                lastChangedAt: 1758416400000,
+              },
+            ],
+          },
+        },
+        undoRequest: {
+          summary: "Everything since a time",
+          value: { since: 1758412800000 },
+        },
+        undoResult: {
+          summary: "One lesson went back",
+          value: { undone: 1, failed: 0, left: 0 },
         },
         agentLabelRequest: {
           summary: "A label for one site",
@@ -1612,6 +1705,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                 questionCount: 12,
                 latestRevisionId: exampleRevisionId,
                 latestRevisionNumber: 1,
+                sameAsLatest: [],
                 status: "draft",
                 updatedAt: 1758412800000,
                 archived: false,
@@ -1774,14 +1868,99 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         },
         AgentLabels: {
           type: "object",
-          required: ["labels", "max"],
+          required: ["labels", "former", "max"],
           additionalProperties: false,
           properties: {
+            former: {
+              type: "array",
+              description:
+                "Labels that do not work anymore but whose changes stand, the last one turned off first.",
+              items: {
+                type: "object",
+                required: ["id", "name", "turnedOffAt", "lessonsChanged"],
+                additionalProperties: false,
+                properties: {
+                  id: { type: "string", format: "uuid" },
+                  name: { type: "string" },
+                  turnedOffAt: { type: "integer" },
+                  lessonsChanged: { type: "integer", minimum: 1 },
+                },
+              },
+            },
             labels: {
               type: "array",
               items: { $ref: "#/components/schemas/AgentLabel" },
             },
             max: { type: "integer" },
+          },
+        },
+        AgentChanges: {
+          type: "object",
+          required: ["lessons"],
+          additionalProperties: false,
+          properties: {
+            lessons: {
+              type: "array",
+              description: "One entry for each lesson, the last changed first.",
+              items: {
+                type: "object",
+                required: [
+                  "lessonId",
+                  "title",
+                  "agents",
+                  "actions",
+                  "lastChangedAt",
+                ],
+                properties: {
+                  lessonId: { type: "string", format: "uuid" },
+                  title: { type: ["string", "null"] },
+                  agents: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "The names the agents gave.",
+                  },
+                  actions: {
+                    type: "array",
+                    items: {
+                      enum: ["add", "update", "tags", "archive", "delete"],
+                    },
+                  },
+                  lastChangedAt: { type: "integer" },
+                },
+              },
+            },
+          },
+        },
+        UndoRequest: {
+          type: "object",
+          properties: {
+            since: {
+              type: "integer",
+              minimum: 0,
+              description:
+                "In milliseconds. Changes from then on are undone; without it, every one.",
+            },
+          },
+        },
+        UndoResult: {
+          type: "object",
+          required: ["undone", "failed", "left"],
+          additionalProperties: false,
+          properties: {
+            undone: {
+              type: "integer",
+              description: "How many lessons went back to how they were.",
+            },
+            failed: {
+              type: "integer",
+              description:
+                "Lessons that were deleted or changed by someone else meanwhile, and stay as they are.",
+            },
+            left: {
+              type: "integer",
+              description:
+                "Lessons this request did not get to. Send it again while this is not 0.",
+            },
           },
         },
         AgentLabelRequest: {
@@ -2020,6 +2199,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             "questionCount",
             "latestRevisionId",
             "latestRevisionNumber",
+            "sameAsLatest",
             "status",
             "updatedAt",
             "archived",
@@ -2045,6 +2225,12 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                 "The newest revision. The browser compares it with the revision its progress is pinned to.",
             },
             latestRevisionNumber: { type: "integer", minimum: 1 },
+            sameAsLatest: {
+              type: "array",
+              items: { type: "string", format: "uuid" },
+              description:
+                "Older revisions with the same content as the newest, after an update was undone. Progress on one is not outdated.",
+            },
             status: {
               type: "string",
               enum: ["draft", "published", "superseded", "withdrawn"],

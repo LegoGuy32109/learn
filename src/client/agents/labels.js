@@ -6,6 +6,8 @@ import { apiFetch } from "../api.js";
 
 /** @typedef {import("../../shared/api/v1.d.ts").AgentLabelReply} AgentLabel */
 /** @typedef {import("../../shared/api/v1.d.ts").AgentLabelsReply} AgentLabels */
+/** @typedef {import("../../shared/api/v1.d.ts").FormerLabelReply} FormerLabel */
+/** @typedef {import("../../shared/api/v1.d.ts").AgentChangeReply} AgentChange */
 /** @typedef {typeof apiFetch} ApiFetch */
 
 const PATH = "/api/v1/agent-labels";
@@ -65,4 +67,38 @@ export function replaceLabel(id, send = apiFetch) {
 /** @param {string} id @param {ApiFetch} [send] @returns {Promise<Outcome<void>>} */
 export function turnOffLabel(id, send = apiFetch) {
   return call(send, `${PATH}/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** What a label changed since a time. @param {string} id @param {number} since @param {ApiFetch} [send] @returns {Promise<Outcome<{ lessons: AgentChange[] }>>} */
+export function labelChanges(id, since, send = apiFetch) {
+  return call(send, `${PATH}/${encodeURIComponent(id)}/changes?since=${since}`);
+}
+
+/**
+ * Undo what a label changed since a time. The server puts back a number of lessons per request, so this
+ * asks until none is left.
+ * @param {string} id
+ * @param {number} since
+ * @param {ApiFetch} [send]
+ * @returns {Promise<Outcome<{ undone: number, failed: number }>>}
+ */
+export async function undoLabel(id, since, send = apiFetch) {
+  let undone = 0;
+  for (;;) {
+    /** @type {Outcome<import("../../shared/api/v1.d.ts").UndoReply>} */
+    const outcome = await call(send, `${PATH}/${encodeURIComponent(id)}/undo`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ since }),
+    });
+    if (!outcome.ok) return outcome;
+    undone += outcome.value.undone;
+    // A round that moves nothing would only repeat itself.
+    if (!outcome.value.left || !outcome.value.undone) {
+      return {
+        ok: true,
+        value: { undone, failed: outcome.value.failed + outcome.value.left },
+      };
+    }
+  }
 }

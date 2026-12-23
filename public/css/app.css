@@ -181,6 +181,9 @@
   color: var(--a-ink-3);
   font-size: calc(var(--a-fs) * 0.85);
 }
+.agents .choices {
+  flex-wrap: wrap;
+}
 .agents .choices,
 .agents form {
   display: flex;
@@ -269,6 +272,50 @@
   padding: 0 12px 14px;
 }
 .labels .ask {
+  color: var(--a-ink);
+}
+/* A turned off label is a row and not a button. */
+.labels span.name {
+  padding-left: 14px;
+}
+.agents h3 {
+  margin: 8px 0 0;
+}
+.labels .undo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agents .since {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agents select {
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-bg);
+  color: var(--a-ink);
+  font: inherit;
+}
+.changed {
+  list-style: none;
+  max-height: 260px;
+  margin: 0;
+  padding: 0 12px;
+  overflow-y: auto;
+  border: 1px solid var(--a-line);
+  border-radius: calc(var(--a-r) * 0.8);
+}
+.changed li {
+  padding: 8px 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.changed strong {
+  font-weight: 500;
   color: var(--a-ink);
 }
 .prompt-text {
