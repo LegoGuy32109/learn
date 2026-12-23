@@ -3,7 +3,7 @@
 // these routes give a browser the same account through a signed cookie.
 import type { InviteReply, SessionReply } from "../../shared/api/v1.d.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { json, jsonBody, problem } from "../http.ts";
+import { crossSite, json, jsonBody, problem } from "../http.ts";
 import { INVITE_PATH_PREFIX, PasskeyError } from "../identity/passkeys.ts";
 import {
   type RelyingParty,
@@ -33,19 +33,6 @@ function relyingParty(
     "Passkeys unavailable",
     "Passkeys work only on the configured origin. Open the site at its canonical address.",
   );
-}
-
-/** A state-changing request from another site is refused even before the cookie is consulted. */
-function crossSite(request: Request): Response | null {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) {
-    return problem(
-      403,
-      "Cross-site request",
-      "This request must come from the site itself.",
-    );
-  }
-  return null;
 }
 
 function body(parsed: unknown): Record<string, unknown> {

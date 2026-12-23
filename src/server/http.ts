@@ -33,6 +33,19 @@ export function problem(
   });
 }
 
+/** A state-changing request from another site is refused even before the cookie is consulted. */
+export function crossSite(request: Request): Response | null {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) {
+    return problem(
+      403,
+      "Cross-site request",
+      "This request must come from the site itself.",
+    );
+  }
+  return null;
+}
+
 function tooLarge(): Response {
   return problem(
     413,

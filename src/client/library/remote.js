@@ -1,5 +1,5 @@
 // @ts-check
-// The shelf's reads from the server. The browser session cookie travels with every request, so a
+// The shelf's requests to the server. The browser session cookie travels with every request, so a
 // signed-in phone needs no token. Every failure, including no network, is reported as a plain
 // outcome; nothing here throws into a surface.
 import { apiFetch } from "../api.js";
@@ -11,18 +11,16 @@ import { field } from "../../shared/json.js";
  */
 
 /**
- * A JSON read. The caller names the shape the endpoint documents.
+ * A JSON request. The caller names the shape the endpoint documents.
  * @template T
  * @param {string} path
+ * @param {RequestInit} [init]  A write; omitted, it is a read
  * @returns {Promise<Fetched<T>>}
  */
-async function read(path) {
+async function read(path, init = { headers: { accept: "application/json" } }) {
   let response;
   try {
-    response = await apiFetch(path, {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-    });
+    response = await apiFetch(path, { ...init, cache: "no-store" });
   } catch {
     return { ok: false, status: 0, message: "You are offline." };
   }
@@ -48,6 +46,23 @@ async function read(path) {
  */
 export function fetchShelf() {
   return read("/api/v1/shelf");
+}
+
+/**
+ * Put lessons away, or bring them back.
+ * @param {string[]} lessonIds
+ * @param {boolean} archived
+ * @returns {Promise<Fetched<import("../../shared/api/v1.d.ts").ArchiveReply>>}
+ */
+export function setArchived(lessonIds, archived) {
+  return read("/api/v1/shelf/archive", {
+    method: "PUT",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ lessonIds, archived }),
+  });
 }
 
 /**

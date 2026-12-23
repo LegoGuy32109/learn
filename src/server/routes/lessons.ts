@@ -1,12 +1,18 @@
 // Lesson API: public resolution, authenticated immutable drafts, and the reads the phone shelf
 // needs. The resolver always reruns here. Writes take a bearer token; reads take the browser
 // session cookie or a bearer token, through the one current-account resolver.
-import type { LessonsReply, ShelfReply } from "../../shared/api/v1.d.ts";
+import type {
+  ArchiveReply,
+  LessonsReply,
+  ShelfReply,
+} from "../../shared/api/v1.d.ts";
+import { isRecord } from "../../shared/json.js";
 import { resolveLesson } from "../../shared/authoring/resolver.js";
 import type { Principal } from "../auth.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { json, jsonBody, problem } from "../http.ts";
+import { crossSite, json, jsonBody, problem } from "../http.ts";
 import { currentAccount } from "../identity/current-account.ts";
+import type { ProgressSummary } from "../repositories/progress.ts";
 import type {
   ResolvedLesson,
   StoredRevision,
@@ -14,6 +20,10 @@ import type {
 import { type Route, route } from "./route.ts";
 
 export const READ_SCOPE = "lessons:read";
+export const WRITE_SCOPE = "lessons:write";
+
+/** The most lessons one archive request may name. */
+export const MAX_ARCHIVE_LESSONS = 500;
 
 async function principal(
   request: Request,
@@ -36,17 +46,18 @@ async function principal(
   );
 }
 
-/** The account reading, from the session cookie or a `lessons:read` bearer token; otherwise the problem to send. */
+/** The account behind the session cookie or a bearer token with `scope`; otherwise the problem to send. */
 async function reader(
   request: Request,
   dependencies: Dependencies,
+  scope = READ_SCOPE,
 ): Promise<string | Response> {
-  const account = await currentAccount(request, dependencies, READ_SCOPE);
+  const account = await currentAccount(request, dependencies, scope);
   if (account && "forbidden" in account) {
     return problem(
       403,
       "Insufficient scope",
-      `This token does not have the ${READ_SCOPE} scope.`,
+      `This token does not have the ${scope} scope.`,
     );
   }
   if (!account) {
@@ -77,6 +88,29 @@ async function resolvedBody(
   return resolved as ResolvedLesson;
 }
 
+/** What an archive request names, or null when the body is not one. */
+function archiveRequest(
+  body: unknown,
+): { lessonIds: string[]; archived: boolean } | null {
+  if (!isRecord(body) || typeof body.archived !== "boolean") return null;
+  const ids = body.lessonIds;
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    ids.length > MAX_ARCHIVE_LESSONS ||
+    !ids.every((id): id is string => typeof id === "string" && id.length > 0)
+  )
+    return null;
+  return { lessonIds: [...new Set(ids)], archived: body.archived };
+}
+
+/** A lesson's progress as the shelf reports it. */
+function shelfProgress(summary: ProgressSummary | undefined) {
+  if (!summary) return null;
+  const { lessonId: _lessonId, lessonRevisionId, ...counted } = summary;
+  return { revisionId: lessonRevisionId, ...counted };
+}
+
 function created(stored: StoredRevision): Response {
   const location = `/api/v1/lessons/${stored.lessonId}/revisions/${stored.revisionId}`;
   return json(stored, 201, { location });
@@ -102,9 +136,48 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     route("GET", "/api/v1/shelf", async (request) => {
       const accountId = await reader(request, dependencies);
       if (accountId instanceof Response) return accountId;
+      const [lessons, summaries] = await Promise.all([
+        dependencies.lessons.shelf(accountId),
+        dependencies.progress.summaries(accountId),
+      ]);
+      const byLesson = new Map(
+        summaries.map((summary) => [summary.lessonId, summary]),
+      );
       return privateJson({
-        lessons: await dependencies.lessons.shelf(accountId),
+        lessons: lessons.map((lesson) => ({
+          ...lesson,
+          progress: shelfProgress(byLesson.get(lesson.lessonId)),
+        })),
       } satisfies ShelfReply);
+    }),
+
+    route("PUT", "/api/v1/shelf/archive", async (request) => {
+      const refused = crossSite(request);
+      if (refused) return refused;
+      const accountId = await reader(request, dependencies, WRITE_SCOPE);
+      if (accountId instanceof Response) return accountId;
+      const parsed = await jsonBody(request);
+      if (parsed instanceof Response) return parsed;
+      const named = archiveRequest(parsed);
+      if (!named) {
+        return problem(
+          422,
+          "Invalid archive request",
+          `Send lessonIds, 1 to ${MAX_ARCHIVE_LESSONS} lesson IDs, and archived, true or false.`,
+        );
+      }
+      const count = await dependencies.lessons.setArchived(
+        accountId,
+        named.lessonIds,
+        named.archived,
+      );
+      if (!count) {
+        return problem(404, "Not found", "No such lesson on this shelf.");
+      }
+      return privateJson({
+        archived: named.archived,
+        count,
+      } satisfies ArchiveReply);
     }),
 
     route("POST", "/api/v1/lessons", async (request) => {

@@ -740,6 +740,47 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           },
         },
       },
+      "/api/v1/shelf/archive": {
+        put: {
+          tags: ["drafts"],
+          operationId: "archiveLessons",
+          summary: "Put lessons away from the shelf, or bring them back",
+          description:
+            "Archiving hides a lesson from the shelf's lists. Its revisions, its progress and its learning URL do not change. Lessons the account does not own are skipped. The same request twice changes nothing.",
+          security: [{ session: [] }, { bearer: ["lessons:write"] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ArchiveRequest" },
+                examples: {
+                  default: { $ref: "#/components/examples/archiveRequest" },
+                },
+              },
+            },
+          },
+          responses: {
+            200: jsonResponse(
+              "How many of the named lessons are now in that state.",
+              "#/components/schemas/ArchiveResult",
+              "archiveResult",
+            ),
+            400: problems[400],
+            401: problems[401],
+            403: problems[403],
+            404: problems[404],
+            413: problems[413],
+            422: problemResponse(
+              "The body does not name lessons and a state.",
+              problem(
+                422,
+                "Invalid archive request",
+                "Send lessonIds, 1 to 500 lesson IDs, and archived, true or false.",
+              ),
+            ),
+          },
+        },
+      },
       "/api/v1/lessons/{lessonId}": {
         parameters: [lessonIdParameter],
         get: {
@@ -1173,14 +1214,35 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                 lessonId: exampleLessonId,
                 title: exampleLesson.title,
                 conceptCount: 3,
+                conceptTitles: exampleLesson.concepts.map(
+                  (concept) => concept.title,
+                ),
+                cardCount: 7,
                 questionCount: 12,
                 latestRevisionId: exampleRevisionId,
                 latestRevisionNumber: 1,
                 status: "draft",
                 updatedAt: 1758412800000,
+                archived: false,
+                progress: {
+                  revisionId: exampleRevisionId,
+                  epoch: 0,
+                  started: true,
+                  cardsSeen: 2,
+                  conceptsLearned: 0,
+                  lastActivityAt: 1758416400000,
+                },
               },
             ],
           },
+        },
+        archiveRequest: {
+          summary: "Put one lesson away",
+          value: { lessonIds: [exampleLessonId], archived: true },
+        },
+        archiveResult: {
+          summary: "One lesson is archived",
+          value: { archived: true, count: 1 },
         },
         progressPush: {
           summary: "Two learning events from one device",
@@ -1335,6 +1397,27 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             },
           },
         },
+        ArchiveRequest: {
+          type: "object",
+          required: ["lessonIds", "archived"],
+          properties: {
+            lessonIds: {
+              type: "array",
+              minItems: 1,
+              maxItems: 500,
+              items: { type: "string", format: "uuid" },
+            },
+            archived: { type: "boolean" },
+          },
+        },
+        ArchiveResult: {
+          type: "object",
+          required: ["archived", "count"],
+          properties: {
+            archived: { type: "boolean" },
+            count: { type: "integer", minimum: 1 },
+          },
+        },
         Shelf: {
           type: "object",
           required: ["lessons"],
@@ -1349,16 +1432,27 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                   "lessonId",
                   "title",
                   "conceptCount",
+                  "conceptTitles",
+                  "cardCount",
                   "questionCount",
                   "latestRevisionId",
                   "latestRevisionNumber",
                   "status",
                   "updatedAt",
+                  "archived",
+                  "progress",
                 ],
                 properties: {
                   lessonId: { type: "string", format: "uuid" },
                   title: { type: "string" },
                   conceptCount: { type: "integer", minimum: 0 },
+                  conceptTitles: {
+                    type: "array",
+                    items: { type: "string" },
+                    description:
+                      "Every Concept's title, in order. The shelf searches them.",
+                  },
+                  cardCount: { type: "integer", minimum: 0 },
                   questionCount: { type: "integer", minimum: 0 },
                   latestRevisionId: {
                     type: "string",
@@ -1375,6 +1469,37 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                     type: "integer",
                     description:
                       "When the newest revision was created, in milliseconds.",
+                  },
+                  archived: {
+                    type: "boolean",
+                    description:
+                      "The account put this lesson away. It stays readable and keeps its progress.",
+                  },
+                  progress: {
+                    description:
+                      "Counts over the account's synchronized learning events, or null before the first one. Exact progress is replayed from the events.",
+                    anyOf: [
+                      {
+                        type: "object",
+                        required: [
+                          "revisionId",
+                          "epoch",
+                          "started",
+                          "cardsSeen",
+                          "conceptsLearned",
+                          "lastActivityAt",
+                        ],
+                        properties: {
+                          revisionId: { type: "string", format: "uuid" },
+                          epoch: { type: "integer", minimum: 0 },
+                          started: { type: "boolean" },
+                          cardsSeen: { type: "integer", minimum: 0 },
+                          conceptsLearned: { type: "integer", minimum: 0 },
+                          lastActivityAt: { type: ["integer", "null"] },
+                        },
+                      },
+                      { type: "null" },
+                    ],
                   },
                 },
               },

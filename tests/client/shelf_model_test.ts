@@ -194,3 +194,86 @@ test("an empty device and no server answer is an empty shelf, not an error", () 
     buildShelf({ cached: [], remote: null, streams: [], learningEvents: [] }),
   ).toStrictEqual([]);
 });
+
+const counted = (
+  revisionId: string,
+  more: Partial<{
+    epoch: number;
+    started: boolean;
+    cardsSeen: number;
+    conceptsLearned: number;
+  }> = {},
+) => ({
+  revisionId,
+  epoch: 0,
+  started: true,
+  cardsSeen: 1,
+  conceptsLearned: 0,
+  lastActivityAt: 7,
+  ...more,
+});
+
+test("a lesson never opened on this device shows the server's progress and opens where the other device is", () => {
+  const cards = fixture.concepts.flatMap((concept) => concept.cards).length;
+  const shelf = (progress: ReturnType<typeof counted> | null) =>
+    buildShelf({
+      cached: [],
+      remote: [
+        { ...remote(LESSON, R2, "Elsewhere", 1), cardCount: cards, progress },
+      ],
+      streams: [],
+      learningEvents: [],
+    })[0];
+  expect(shelf(null).state).toBe("not_started");
+  expect(shelf(counted(R2)).state).toBe("in_progress");
+  expect(shelf(counted(R2)).lastActivityAt).toBe(7);
+  expect(shelf(counted(R2, { cardsSeen: cards })).state).toBe("seen");
+  const learned = shelf(counted(R2, { conceptsLearned: 3 }));
+  expect(learned.state).toBe("learned");
+  expect(learned.conceptsLearned).toBe(3);
+
+  // Started on the older revision: that revision is pinned, and the newer one makes it Outdated.
+  const older = shelf(counted(R1, { epoch: 2 }));
+  expect(older.revisionId).toBe(R1);
+  expect(older.epoch).toBe(2);
+  expect(older.outdated).toBe(true);
+
+  // Discarded elsewhere and not started again: the newest revision, under the new epoch.
+  const discarded = shelf(
+    counted(R2, { epoch: 3, started: false, cardsSeen: 0 }),
+  );
+  expect(discarded.state).toBe("not_started");
+  expect(discarded.epoch).toBe(3);
+});
+
+test("the server's counts never move this device back, and counts of another epoch are ignored", () => {
+  const on = (epoch: number, progress: ReturnType<typeof counted>) =>
+    buildShelf({
+      cached: [revision(LESSON, R1, "Here")],
+      remote: [{ ...remote(LESSON, R1, "Here", 1), cardCount: 7, progress }],
+      streams: [{ id: LESSON, revisionId: R1, epoch }],
+      learningEvents: [started(R1, epoch)],
+    })[0];
+  expect(on(0, counted(R1, { started: false, cardsSeen: 0 })).state).toBe(
+    "in_progress",
+  );
+  expect(on(0, counted(R1, { conceptsLearned: 3 })).state).toBe("learned");
+  expect(on(1, counted(R1, { conceptsLearned: 3 })).state).toBe("in_progress");
+});
+
+test("archived follows the server, and Concept names come from either side", () => {
+  const [entry] = buildShelf({
+    cached: [],
+    remote: [
+      {
+        ...remote(LESSON, R1, "Away", 1),
+        archived: true,
+        conceptTitles: ["One"],
+      },
+    ],
+    streams: [],
+    learningEvents: [],
+  });
+  expect(entry.archived).toBe(true);
+  expect(entry.conceptTitles).toEqual(["One"]);
+});

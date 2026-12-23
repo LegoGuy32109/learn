@@ -860,6 +860,7 @@ async function signIn(browser: Browser): Promise<SignedIn> {
     await check(
       "passkey · sign out shows Guest and clears the cookie; Sign in with a passkey signs back in",
       async () => {
+        await page.getByRole("button", { name: "Settings" }).click();
         await page.getByRole("button", { name: "Sign out" }).click();
         await expect(page.locator("#account-status")).toHaveText("Guest");
         expect(

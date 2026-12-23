@@ -27,8 +27,9 @@ export interface StoredRevision {
   createdAt: number;
 }
 
-/** One shelf card's worth of a lesson: its identity and its newest revision. Content is not included. */
-export type ShelfLesson = ShelfLessonReply;
+/** One shelf card's worth of a lesson: its identity and its newest revision. Content is not included,
+ * and the route adds the progress, which another repository owns. */
+export type ShelfLesson = Omit<ShelfLessonReply, "progress">;
 
 export interface LessonRepository {
   /** The newest published revision, or null when nothing is published yet. */
@@ -56,6 +57,15 @@ export interface LessonRepository {
   /** Every lesson the account owns, newest revision first. */
   shelf(accountId: string): Promise<ShelfLesson[]>;
   /**
+   * Put lessons away, or bring them back. Lessons the account does not own are skipped. Returns how
+   * many it owns; naming a lesson already in that state changes nothing and still counts.
+   */
+  setArchived(
+    accountId: string,
+    lessonIds: string[],
+    archived: boolean,
+  ): Promise<number>;
+  /**
    * One revision the account may record progress on: any revision of a lesson it owns, or any
    * published revision. Null otherwise, so progress on an unknown revision is refused.
    */
@@ -65,26 +75,34 @@ export interface LessonRepository {
   ): Promise<StoredRevision | null>;
 }
 
-/** Concept and Question counts from a normalized lesson document. */
-function counts(content: Pick<NormalizedLesson, "concepts" | "questions">): {
-  conceptCount: number;
-  questionCount: number;
-} {
+/** What a shelf card says about a normalized lesson document, without its content. */
+function outline(
+  content: Pick<NormalizedLesson, "concepts" | "questions">,
+): Pick<
+  ShelfLesson,
+  "conceptCount" | "conceptTitles" | "cardCount" | "questionCount"
+> {
   return {
     conceptCount: content.concepts.length,
+    conceptTitles: content.concepts.map((concept) => String(concept.title)),
+    cardCount: content.concepts.reduce(
+      (sum, concept) => sum + concept.cards.length,
+      0,
+    ),
     questionCount: content.questions.length,
   };
 }
 
-function shelfLesson(stored: StoredRevision): ShelfLesson {
+function shelfLesson(stored: StoredRevision, archived: boolean): ShelfLesson {
   return {
     lessonId: stored.lessonId,
     title: String(stored.content.title),
-    ...counts(stored.content),
+    ...outline(stored.content),
     latestRevisionId: stored.revisionId,
     latestRevisionNumber: stored.revisionNumber,
     status: stored.status,
     updatedAt: stored.createdAt,
+    archived,
   };
 }
 
@@ -185,18 +203,49 @@ export class TursoLessonRepository implements LessonRepository {
 
   async shelf(accountId: string): Promise<ShelfLesson[]> {
     const result = await this.db.execute({
-      sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id WHERE l.owner_account_id = ? AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY r.created_at DESC, l.id",
+      sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at, a.archived_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id LEFT JOIN archived_lessons a ON a.lesson_id = l.id AND a.account_id = l.owner_account_id WHERE l.owner_account_id = ? AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY r.created_at DESC, l.id",
       args: [accountId],
     });
     return result.rows.map((row) => ({
       lessonId: String(row.lesson_id),
       title: String(row.instructional_title),
-      ...counts(JSON.parse(String(row.content_json)) as StoredContent),
+      ...outline(JSON.parse(String(row.content_json)) as StoredContent),
       latestRevisionId: String(row.revision_id),
       latestRevisionNumber: Number(row.revision_number),
       status: String(row.status) as StoredRevision["status"],
       updatedAt: Number(row.created_at),
+      archived: row.archived_at != null,
     }));
+  }
+
+  async setArchived(
+    accountId: string,
+    lessonIds: string[],
+    archived: boolean,
+  ): Promise<number> {
+    const now = Date.now();
+    const owned = await this.db.execute({
+      sql: `SELECT id FROM lessons WHERE owner_account_id = ? AND id IN (${lessonIds
+        .map(() => "?")
+        .join(", ")})`,
+      args: [accountId, ...lessonIds],
+    });
+    if (!owned.rows.length) return 0;
+    await this.db.batch(
+      owned.rows.map((row) =>
+        archived
+          ? {
+              sql: "INSERT OR IGNORE INTO archived_lessons(account_id, lesson_id, archived_at) VALUES (?, ?, ?)",
+              args: [accountId, String(row.id), now],
+            }
+          : {
+              sql: "DELETE FROM archived_lessons WHERE account_id = ? AND lesson_id = ?",
+              args: [accountId, String(row.id)],
+            },
+      ),
+      "immediate",
+    );
+    return owned.rows.length;
   }
 
   async learnableRevision(
@@ -326,6 +375,7 @@ export const FIXTURE_OWNER_ID = "fixture-owner";
 export class FixtureLessonRepository implements LessonRepository {
   private owners = new Map<string, string>();
   private revisions: StoredRevision[] = [];
+  private archived = new Set<string>();
   private clock: () => number;
 
   constructor(
@@ -437,9 +487,24 @@ export class FixtureLessonRepository implements LessonRepository {
     ];
     return Promise.resolve(
       lessonIds
-        .map((lessonId) => shelfLesson(this.newest(lessonId)!))
+        .map((lessonId) =>
+          shelfLesson(this.newest(lessonId)!, this.archived.has(lessonId)),
+        )
         .sort((a, b) => b.updatedAt - a.updatedAt),
     );
+  }
+
+  setArchived(
+    accountId: string,
+    lessonIds: string[],
+    archived: boolean,
+  ): Promise<number> {
+    const owned = lessonIds.filter((id) => this.owners.get(id) === accountId);
+    for (const id of owned) {
+      if (archived) this.archived.add(id);
+      else this.archived.delete(id);
+    }
+    return Promise.resolve(owned.length);
   }
 
   learnableRevision(

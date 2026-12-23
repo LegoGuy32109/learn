@@ -18,7 +18,7 @@ const isAnswer = (event) => event.type === "question_answered";
 /**
  * Learning state from the evidence. Events of any other type, such as drill answers, are ignored,
  * and the result does not depend on the order of the events.
- * @param {import("../lessons/types.d.ts").Lesson} lesson
+ * @param {Pick<import("../lessons/types.d.ts").Lesson, "concepts">} lesson
  * @param {ReadonlyArray<{ type: string }>} events
  */
 export function reduceProgress(lesson, events) {

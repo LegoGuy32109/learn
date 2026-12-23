@@ -1,16 +1,20 @@
 // @ts-check
 /** @typedef {import("./app.js").Nav} Nav */
 /** @typedef {import("../../src/shared/learning/progress.js").Progress} Progress */
-// Lesson overview surface: title, assumed knowledge, Concept count, progress and the Start or Resume
-// action. When the server has a newer revision than the one the learner has progress on, the overview
+// Lesson overview surface: title, assumed knowledge, every Concept with how far it got, and the Start
+// or Resume action. The learner can also put the lesson away here. When the server has a newer revision than the one the learner has progress on, the overview
 // says so and offers two actions: continue this revision, or discard progress and start the new one.
 // Discarding always asks for confirmation first.
 import {
   actionButton,
   backButton,
   bind,
+  CHECK,
+  escape,
+  icon,
   stateName,
 } from "../../src/client/ui/controls.js";
+import { move } from "./shelf.js";
 import { startLearning } from "./learn.js";
 import { startDrilling } from "./drill.js";
 
@@ -24,13 +28,20 @@ export function renderOverview(root, session, progress, nav) {
   const lesson = session.lesson;
   const label = progress.state === "not_started" ? "Start lesson" : "Resume";
   const outdated = nav.entry?.outdated === true;
-  const intro = `<div><p class="eyebrow">Lesson</p><h1>${lesson.title}</h1><p>${lesson.assumedKnowledge}</p></div>`;
-  const marks = `<span class="state">${stateName(progress)}</span>${
+  const intro = `<div class="intro"><h1>${escape(lesson.title)}</h1><p class="assumes">${escape(
+    lesson.assumedKnowledge,
+  )}</p></div>`;
+  const marks = `<span class="marks"><span class="state ${progress.state}">${stateName(
+    progress,
+  )}</span>${
     outdated ? '<span class="status outdated">Outdated</span>' : ""
-  }`;
-  const facts = `<div class="facts"><strong>${lesson.concepts.length} concepts</strong><br>${marks}</div>`;
+  }</span>`;
+  const facts = `<section class="facts" aria-label="Concepts"><div class="factshead"><strong>${lesson.concepts.length} concepts</strong>${marks}</div>${conceptList(
+    lesson,
+    progress,
+  )}</section>`;
   const notice = nav.notice
-    ? `<p class="notice" role="alert">${nav.notice}</p>`
+    ? `<p class="notice bad" role="alert">${escape(nav.notice)}</p>`
     : "";
   const drillLabel = session.savedDrillCheckpoint
     ? "Resume every question"
@@ -43,15 +54,52 @@ export function renderOverview(root, session, progress, nav) {
         "drill",
         true,
       )}</div>`;
-  root.innerHTML = `<section class="page overview">${backButton(
+  root.innerHTML = `<section class="page overview"><div class="topbar">${backButton(
     "shelf",
     "Back to shelf",
-  )}${intro}${facts}${notice}${actions}</section>`;
+  )}${archiveButton(nav)}</div>${intro}${facts}${notice}${actions}</section>`;
   bind(
     root,
     (action) => handle(action, session, nav),
     () => {},
   );
+}
+
+/**
+ * Every Concept in order, with a dial that repeats the words a screen reader hears.
+ * @param {import("../../src/shared/lessons/types.d.ts").Lesson} lesson
+ * @param {Progress} progress
+ */
+function conceptList(lesson, progress) {
+  const items = lesson.concepts.map((concept) => {
+    const state = progress.conceptStates.find(({ id }) => id === concept.id);
+    const started = concept.cards.some((card) =>
+      progress.cardsSeen.has(card.id),
+    );
+    const [kind, label] = state?.learned
+      ? ["learned", "Learned"]
+      : state?.seen
+        ? ["read", "Read"]
+        : started
+          ? ["part", "Started"]
+          : ["", ""];
+    const mark = kind === "learned" ? icon(CHECK) : "";
+    const words = label ? `<span class="how">${label}</span>` : "";
+    return `<li><span class="dial ${kind}" style="--part:${
+      kind === "read" ? 1 : 0.5
+    }" aria-hidden="true">${mark}</span><span>${escape(
+      concept.title,
+    )}</span>${words}</li>`;
+  });
+  return `<ol class="concepts">${items.join("")}</ol>`;
+}
+
+/** Put this lesson away, or bring it back. Only when the server can take it. @param {Nav} nav */
+function archiveButton(nav) {
+  if (!nav.entry || nav.remoteStatus !== "ok") return "";
+  return nav.entry.archived
+    ? '<button class="textbtn" data-action="restore">Restore</button>'
+    : '<button class="textbtn" data-action="archive">Archive</button>';
 }
 
 /**
@@ -89,7 +137,15 @@ function revisionChoice(nav, continueLabel, drillLabel) {
  * @param {import("../../src/client/learning/session.js").Session} session
  * @param {Nav} nav
  */
-function handle(action, session, nav) {
+async function handle(action, session, nav) {
+  if (action === "archive" && nav.entry) {
+    const { lessonId } = nav.entry;
+    await nav.show("shelf", "/");
+    return move([lessonId], true, nav);
+  }
+  if (action === "restore" && nav.entry) {
+    return move([nav.entry.lessonId], false, nav, false);
+  }
   if (action === "shelf") {
     session.flow = null;
     nav.confirmingDiscard = false;

@@ -9,16 +9,13 @@
 import { shuffled } from "../../shared/learning/shuffle.js";
 import { card as findCard } from "../../shared/lessons/lesson.js";
 import { describeOutcome } from "../../shared/learning/drill.js";
-import { actionButton, backButton } from "../ui/controls.js";
-
-/** @param {string} value */
-function escape(value) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
+import {
+  actionButton,
+  backButton,
+  CHECK,
+  escape,
+  icon,
+} from "../ui/controls.js";
 
 /**
  * Card paragraphs. Card bodies are authored as paragraph arrays with trusted inline HTML.
@@ -38,7 +35,7 @@ export function cardView(concept, card, flow) {
     flow.screen === "corrective"
       ? '<div class="notice"><span><strong>Correcting card.</strong> Review this idea, then return to the question.</span></div>'
       : "";
-  const position = `${concept.title} · Card ${
+  const position = `${escape(concept.title)} · Card ${
     flow.cardIndex + 1
   } of ${concept.cards.length}`;
   return `${notice}<div class="cardbody"><p class="eyebrow">${position}</p><h2>${card.heading}</h2>${paragraphs(
@@ -72,6 +69,7 @@ export function feedbackView(feedback) {
     : feedback.idk
       ? "Recorded"
       : "Not quite";
+  const mark = feedback.correct ? icon(CHECK) : "";
   const belief = feedback.belief
     ? `<div class="belief">The belief behind that option: <b>${escape(
         feedback.belief,
@@ -80,7 +78,7 @@ export function feedbackView(feedback) {
   const corrective = feedback.cardId
     ? '<button class="source" data-action="corrective">Review the correcting card</button>'
     : "";
-  return `<div class="${className}"><p class="verdict">${verdict}</p><p>${feedback.text}</p></div>${belief}${corrective}`;
+  return `<div class="${className}"><p class="verdict">${mark}${verdict}</p><p>${feedback.text}</p></div>${belief}${corrective}`;
 }
 
 /**
@@ -130,8 +128,8 @@ function answerForm(concept, question, flow) {
   }
   const hint =
     question.type === "numeric" && question.unit
-      ? `answer in ${question.unit}`
-      : "one word or short phrase";
+      ? `Answer in ${escape(question.unit)}`
+      : "One word or a short phrase";
   const inputMode = question.type === "numeric" ? ' inputmode="decimal"' : "";
   return `<form class="fieldwrap" data-submit="submit"><span class="hintline">${hint}</span><input class="field" id="answer"${inputMode} aria-label="Answer" autocomplete="off"><button class="go" type="submit">Answer</button></form>`;
 }
@@ -148,7 +146,7 @@ export function questionView(concept, question, flow) {
       : flow.flowKind === "drill"
         ? drillKind(flow)
         : "Wrap-up";
-  const from = `${kind} · ${concept?.title || "Review"}`;
+  const from = `${kind} · ${escape(concept?.title || "Review")}`;
   return `<div class="prompt"><p class="from">${from}</p><p class="qhead">${escape(
     question.stem,
   )}</p></div>${answerForm(concept, question, flow)}`;
@@ -183,8 +181,18 @@ export function drillSummaryView(outcomes) {
 /** @param {Lesson} lesson */
 export function summaryView(lesson) {
   const count = lesson.concepts.length;
-  const hero = `<div class="lessonhero"><p class="eyebrow">Complete</p><h1>Learned</h1><p>You completed every concept and its Wrap-up question.</p></div>`;
-  const summary = `<div class="summary"><div class="line"><span>Concepts learned</span><b>${count} of ${count}</b></div></div>`;
+  const hero = `<div class="lessonhero"><span class="seal" aria-hidden="true">${icon(
+    CHECK,
+  )}</span><h1>Learned</h1><p>You completed every concept and its Wrap-up question.</p></div>`;
+  const concepts = lesson.concepts.map(
+    (concept) =>
+      `<li><span class="dial learned" aria-hidden="true">${icon(
+        CHECK,
+      )}</span><span>${escape(concept.title)}</span></li>`,
+  );
+  const summary = `<section class="summary facts"><div class="line"><span>Concepts learned</span><b>${count} of ${count}</b></div><ol class="concepts">${concepts.join(
+    "",
+  )}</ol></section>`;
   return hero + summary;
 }
 

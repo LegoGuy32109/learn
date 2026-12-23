@@ -5,6 +5,7 @@
 //
 // No projection is stored here. The checkpoint and progress are rebuilt from the streams by the
 // shared reducers on every read, so a stored projection can never be the only source of truth.
+import { reduceProgress } from "../../shared/learning/progress.js";
 import type { Client } from "../db.ts";
 import {
   LEARNING_STREAM,
@@ -38,7 +39,19 @@ export type PushOutcome =
   | { ok: true; accepted: number; duplicates: number; stream: ProgressStream }
   | { ok: false; reason: "stale_epoch"; stream: ProgressStream };
 
+/** How far the account got on one Lesson: its stream, and what its learning events add up to. */
+export interface ProgressSummary extends StreamScope {
+  /** Any learning event exists under the stream's revision and epoch. */
+  started: boolean;
+  /** Distinct Cards seen, and distinct Concepts whose Wrap-up Question was answered correctly. */
+  cardsSeen: number;
+  conceptsLearned: number;
+  lastActivityAt: number | null;
+}
+
 export interface ProgressRepository {
+  /** One summary per Lesson the account has a stream for. The counting rules are reduceProgress's. */
+  summaries(accountId: string): Promise<ProgressSummary[]>;
   /** The account's stream for one Lesson, or null before its first push. */
   stream(accountId: string, lessonId: string): Promise<ProgressStream | null>;
   /**
@@ -145,6 +158,31 @@ function advanced(
 
 export class TursoProgressRepository implements ProgressRepository {
   constructor(private db: Client) {}
+
+  async summaries(accountId: string): Promise<ProgressSummary[]> {
+    const result = await this.db.execute({
+      sql: `SELECT s.lesson_id, s.lesson_revision_id, s.epoch,
+          COUNT(e.seq) AS events,
+          MAX(e.received_at) AS last_activity_at,
+          COUNT(DISTINCT CASE WHEN e.type = 'card_seen' THEN json_extract(e.payload_json, '$.cardId') END) AS cards_seen,
+          COUNT(DISTINCT CASE WHEN e.type = 'question_answered' AND json_extract(e.payload_json, '$.flowKind') = 'wrap_up' AND json_extract(e.payload_json, '$.correct') = 1 THEN json_extract(e.payload_json, '$.conceptId') END) AS concepts_learned
+        FROM progress_streams s
+        LEFT JOIN progress_events e ON e.account_id = s.account_id AND e.lesson_revision_id = s.lesson_revision_id AND e.epoch = s.epoch
+        WHERE s.account_id = ?
+        GROUP BY s.lesson_id, s.lesson_revision_id, s.epoch`,
+      args: [accountId],
+    });
+    return result.rows.map((row) => ({
+      lessonId: String(row.lesson_id),
+      lessonRevisionId: String(row.lesson_revision_id),
+      epoch: Number(row.epoch),
+      started: Number(row.events) > 0,
+      cardsSeen: Number(row.cards_seen),
+      conceptsLearned: Number(row.concepts_learned),
+      lastActivityAt:
+        row.last_activity_at == null ? null : Number(row.last_activity_at),
+    }));
+  }
 
   async stream(
     accountId: string,
@@ -276,6 +314,30 @@ export class MemoryProgressRepository implements ProgressRepository {
     Array<StoredSyncEvent & { accountId: string }>
   > = { learning: [], navigation: [] };
   private seq = 0;
+
+  summaries(accountId: string): Promise<ProgressSummary[]> {
+    const summaries: ProgressSummary[] = [];
+    for (const [key, stream] of this.streams) {
+      if (key !== `${accountId}/${stream.lessonId}`) continue;
+      const rows = this.tables.learning.filter((row) =>
+        this.inScope(row, accountId, stream),
+      );
+      const progress = reduceProgress(
+        { concepts: [] },
+        rows.map((row) => row.event),
+      );
+      summaries.push({
+        lessonId: stream.lessonId,
+        lessonRevisionId: stream.lessonRevisionId,
+        epoch: stream.epoch,
+        started: rows.length > 0,
+        cardsSeen: progress.cardsSeen.size,
+        conceptsLearned: progress.learnedConcepts.size,
+        lastActivityAt: rows.at(-1)?.receivedAt ?? null,
+      });
+    }
+    return Promise.resolve(summaries);
+  }
 
   stream(accountId: string, lessonId: string): Promise<ProgressStream | null> {
     return Promise.resolve(

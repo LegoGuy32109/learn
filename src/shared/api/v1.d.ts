@@ -72,21 +72,50 @@ export interface CheckpointReply {
   stream: StreamState | null;
 }
 
+/**
+ * How far the account got on one Lesson, counted from its synchronized events. It lets a device
+ * that has never opened the lesson show the right state; the exact progress is replayed on open.
+ */
+export interface ShelfProgress {
+  /** The revision and epoch the progress belongs to. */
+  revisionId: string;
+  epoch: number;
+  started: boolean;
+  cardsSeen: number;
+  conceptsLearned: number;
+  /** When the server last received a learning event for it, in milliseconds, or null for none. */
+  lastActivityAt: number | null;
+}
+
 /** One shelf card: a Lesson and its newest revision. Content is not included. */
 export interface ShelfLessonReply {
   lessonId: string;
   title: string;
   conceptCount: number;
+  /** Every Concept's title, in order, so the shelf can be searched by what a lesson teaches. */
+  conceptTitles: string[];
+  cardCount: number;
   questionCount: number;
   latestRevisionId: string;
   latestRevisionNumber: number;
   status: RevisionStatus;
   updatedAt: number;
+  /** The account put this lesson away. It stays readable and keeps its progress. */
+  archived: boolean;
+  /** Null before the account's first synchronized event on this lesson. */
+  progress: ShelfProgress | null;
 }
 
 /** `GET /api/v1/shelf`. */
 export interface ShelfReply {
   lessons: ShelfLessonReply[];
+}
+
+/** `PUT /api/v1/shelf/archive`. */
+export interface ArchiveReply {
+  archived: boolean;
+  /** How many of the named lessons the account owns, and so are now in that state. */
+  count: number;
 }
 
 export type RevisionStatus = "draft" | "published" | "superseded" | "withdrawn";

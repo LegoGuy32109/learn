@@ -59,7 +59,8 @@ export function capabilitiesFor(origin: string) {
       environmentVariable: "LEARN_TOKEN",
       scopes: {
         "lessons:read": "GET routes under /api/v1/lessons",
-        "lessons:write": "POST routes under /api/v1/lessons",
+        "lessons:write":
+          "POST routes under /api/v1/lessons, and PUT /api/v1/shelf/archive",
       },
       publicRoutes: [
         links.resolver,

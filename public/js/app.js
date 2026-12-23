@@ -16,7 +16,11 @@ import {
   discardTo,
   pinOnOpen,
 } from "../../src/client/library/shelf-model.js";
-import { fetchRevision, fetchShelf } from "../../src/client/library/remote.js";
+import {
+  fetchRevision,
+  fetchShelf,
+  setArchived,
+} from "../../src/client/library/remote.js";
 import { installPwa } from "../../src/client/pwa/register.js";
 import { canInterrupt } from "../../src/client/pwa/update-policy.js";
 import { createSyncClient } from "../../src/client/sync/client.js";
@@ -25,7 +29,13 @@ import {
   mountSyncStatus,
   withDraftPreserved,
 } from "../../src/client/sync/status.js";
-import { renderLessonPrompt, renderShelf } from "./shelf.js";
+import {
+  keepShelfScroll,
+  renderLessonPrompt,
+  renderShelf,
+  shelfKey,
+  shelfScroll,
+} from "./shelf.js";
 import { renderOverview } from "./overview.js";
 import { renderLearning } from "./learn.js";
 import { renderDrill } from "./drill.js";
@@ -68,9 +78,9 @@ const state = {
   surface: "shelf",
   /** @type {ShelfEntry[]} */
   shelf: [],
-  /** The server's list from the last successful fetch, or null for a guest or an unreachable server. @type {RemoteLesson[]|null} */
+  /** The server's newest known list: this page's fetch, or the one this device kept. Null for a guest. @type {RemoteLesson[]|null} */
   remote: null,
-  /** How the last server fetch went, for the shelf's status line. @type {"guest"|"ok"|"offline"|"failed"} */
+  /** How the last server fetch went, for the shelf's status line. @type {"guest"|"loading"|"ok"|"offline"|"failed"} */
   remoteStatus: "guest",
   /** @type {string|null} */
   notice: null,
@@ -80,6 +90,8 @@ const state = {
   session: null,
   /** The overview is asking the learner to confirm a discard. */
   confirmingDiscard: false,
+  /** This page is the offline shell, on a device that keeps an account's list. */
+  away: false,
   /** Why a learning URL could not open: the lesson is not on this device and the viewer cannot fetch it. @type {string|null} */
   promptReason: null,
 };
@@ -104,20 +116,32 @@ async function rebuildShelf() {
   }
 }
 
-/** Ask the server for the account's lessons, then rebuild. A guest or an unreachable server keeps this device's view. */
+/** The key of the server's last list among this device's projections. */
+const SHELF_PROJECTION = "shelf";
+
+/** The list this device kept from its last visit, so the shelf opens at once and works offline. */
+async function keptShelf() {
+  const kept = await localRepository.projection(SHELF_PROJECTION);
+  // Written only by loadShelf, from the server's reply, under this projection version.
+  return Array.isArray(kept) ? /** @type {RemoteLesson[]} */ (kept) : null;
+}
+
+/** Ask the server for the account's lessons, then rebuild. An unreachable server keeps the last known list. */
 async function loadShelf() {
   if (!nav.account.signedIn) {
-    state.remote = null;
-    state.remoteStatus = "guest";
+    if (!state.away) state.remote = null;
+    state.remoteStatus = state.away ? "offline" : "guest";
   } else {
+    state.away = false;
     const fetched = await fetchShelf();
     if (fetched.ok) {
       state.remote = fetched.value.lessons;
       state.remoteStatus = "ok";
+      await localRepository.projection(SHELF_PROJECTION, state.remote);
     } else if (fetched.status === 401) {
       nav.account = { signedIn: false, displayName: null };
-      state.remote = null;
       state.remoteStatus = "guest";
+      await nav.forgetShelf();
     } else {
       state.remoteStatus = fetched.status === 0 ? "offline" : "failed";
     }
@@ -224,6 +248,14 @@ const nav = {
   get shelf() {
     return state.shelf;
   },
+  /** The server's list is known, from this visit or the last one. */
+  get shelfKnown() {
+    return Boolean(state.remote?.length);
+  },
+  /** Offline, so the page does not know its account, but the device kept that account's list. */
+  get away() {
+    return state.away;
+  },
   get remoteStatus() {
     return state.remoteStatus;
   },
@@ -264,6 +296,36 @@ const nav = {
   },
   async refresh() {
     await render();
+  },
+  /** Drop the kept list, so the next person on this device does not see this account's lessons. */
+  async forgetShelf() {
+    state.remote = null;
+    await localRepository.projection(SHELF_PROJECTION, []);
+  },
+  /**
+   * Put lessons away, or bring them back. The shelf changes only once the server has agreed.
+   * @param {string[]} lessonIds
+   * @param {boolean} archived
+   * @returns {Promise<boolean>}
+   */
+  async archive(lessonIds, archived) {
+    state.notice = null;
+    const outcome = await setArchived(lessonIds, archived);
+    if (!outcome.ok) {
+      state.notice = archived
+        ? `Could not archive. ${outcome.message}`
+        : `Could not restore. ${outcome.message}`;
+      await render();
+      return false;
+    }
+    const changed = new Set(lessonIds);
+    state.remote = (state.remote ?? []).map((lesson) =>
+      changed.has(lesson.lessonId) ? { ...lesson, archived } : lesson,
+    );
+    await localRepository.projection(SHELF_PROJECTION, state.remote);
+    await rebuildShelf();
+    await render();
+    return true;
   },
   /** Re-read the server and this device, then show the shelf again. */
   async reloadShelf() {
@@ -349,7 +411,37 @@ const pwa = installPwa({
   },
 });
 
+/** What is on screen, down to the Card or Question: when it changes, the page starts at its top. */
+function position() {
+  const flow =
+    state.surface === "drill" ? state.session?.drillFlow : state.session?.flow;
+  return JSON.stringify([
+    state.surface,
+    state.surface === "shelf" ? null : state.entry?.lessonId,
+    flow && [
+      flow.screen,
+      flow.conceptIndex,
+      flow.cardIndex,
+      flow.queue,
+      flow.feedback !== null,
+    ],
+  ]);
+}
+let shownPosition = "";
+
 async function render() {
+  await paint();
+  const next = position();
+  if (next !== shownPosition) {
+    shownPosition = next;
+    scrollTo(0, state.surface === "shelf" ? shelfScroll() : 0);
+  }
+  pwa.notifyRender();
+  // The surface is on screen with the new event already stored and queued; only now may a request leave.
+  sync.kick();
+}
+
+async function paint() {
   if (state.surface === "shelf") {
     await rebuildShelf();
     renderShelf(root, nav);
@@ -364,10 +456,18 @@ async function render() {
     } else if (state.surface === "drill") renderDrill(root, state.session, nav);
     else renderLearning(root, state.session, progress, nav);
   }
-  pwa.notifyRender();
-  // The surface is on screen with the new event already stored and queued; only now may a request leave.
-  sync.kick();
 }
+
+addEventListener(
+  "scroll",
+  () => {
+    if (state.surface === "shelf") keepShelfScroll();
+  },
+  { passive: true },
+);
+document.addEventListener("keydown", (event) => {
+  if (state.surface === "shelf") shelfKey(event, nav);
+});
 
 /** Browser Back or Forward: the entry we land on says which surface it showed. */
 globalThis.addEventListener("popstate", async (event) => {
@@ -454,7 +554,20 @@ async function openFromUrl(lessonId, recorded) {
 async function main() {
   const inlined = page.__LESSON__;
   if (inlined) await localRepository.seed(inlined);
+  // The page puts itself back where it was; the browser would do it before the lessons are drawn.
+  history.scrollRestoration = "manual";
+  if (account.signedIn) {
+    state.remote = await keptShelf();
+    state.remoteStatus = "loading";
+    if (location.pathname === "/") await render();
+  } else if (!inlined) {
+    // The service worker serves one shell to everybody, so offline the page comes without a session.
+    state.remote = await keptShelf();
+    state.away = Boolean(state.remote?.length);
+  }
   await loadShelf();
+  // A lesson opened from the kept list while the server answered stays open.
+  if (state.session) return;
   await restoreFromLocation(history.state?.surface);
   await render();
 }

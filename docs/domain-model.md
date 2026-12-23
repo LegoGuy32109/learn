@@ -54,6 +54,22 @@ not_started -> in_progress -> seen -> learned -> retained
 Verification is separate evidence. It never changes learning progress or a
 retention schedule.
 
+## The shelf
+
+The shelf lists the lessons an account owns. The learner finds one by searching
+its title and its Concept titles, or by filtering on its state. There are no
+folders: a lesson is never filed by hand.
+
+- **Continue** holds up to three lessons that are In Progress or Seen, the last
+  studied first.
+- **Archived** is a mark one account puts on a lesson to take it off the shelf's
+  lists. It is not a progress state. The lesson keeps its revisions, its
+  progress and its URL, a new revision does not bring it back, and Restore
+  undoes it.
+
+The filters are one list in `src/client/library/shelf-view.js`. A later state,
+such as a lesson an agent flagged for deletion, is one more entry there.
+
 ## Learning evidence
 
 Persist three learning event types in the first milestone:

@@ -257,14 +257,29 @@ scope gets `403`. Responses carry `cache-control: private, no-store`.
 
 ```text
 GET /api/v1/shelf                                -> { lessons: [ShelfLesson] }
+PUT /api/v1/shelf/archive  { lessonIds, archived } -> { archived, count }
 GET /api/v1/lessons/{lesson_id}                  -> the newest StoredRevision the account owns
 GET /api/v1/lessons/{lesson_id}/revisions/{id}   -> one StoredRevision, with content to cache
 ```
 
 A `ShelfLesson` is one lesson the account owns with its newest revision and no
-content: `lessonId`, `title`, `conceptCount`, `questionCount`,
-`latestRevisionId`, `latestRevisionNumber`, `status`, `updatedAt`. The list is
-newest first. The browser merges it with the revisions cached in IndexedDB,
+content: `lessonId`, `title`, `conceptCount`, `conceptTitles`, `cardCount`,
+`questionCount`, `latestRevisionId`, `latestRevisionNumber`, `status`,
+`updatedAt`, `archived`, `progress`. The list is newest first and includes
+archived lessons.
+
+`progress` counts the account's synchronized learning events under the lesson's
+current revision and epoch: `started`, `cardsSeen`, `conceptsLearned` and
+`lastActivityAt`. It is null before the first event. A device that has never
+opened the lesson shows its state from these counts, and replays the events
+when the learner opens it.
+
+`PUT /api/v1/shelf/archive` hides up to 500 lessons from the shelf's lists, or
+brings them back. It changes no revision, no progress and no learning URL. It
+takes the browser session, or a token with `lessons:write`. Lessons the account
+does not own are skipped; when it owns none of them the answer is `404`.
+
+The browser merges the list with the revisions cached in IndexedDB,
 pins each lesson to one revision in a local progress stream, and marks a
 lesson Outdated when progress exists on an older revision than
 `latestRevisionId`. Discarding that progress advances the stream's epoch; the
