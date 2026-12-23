@@ -6,8 +6,19 @@ export function icon(path) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
 }
 
+/** Escape text for an HTML text node or attribute value. @param {string} text */
+export function escape(text) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
 export const CHEVRON = "M9 6l6 6l-6 6";
-export const BACK = "M12 4l-6 6 6 6";
+export const BACK = "M15 6l-6 6l6 6";
+export const CHECK = "M5 12l5 5l10 -10";
+export const SEARCH = "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M21 21l-6 -6";
 export const CLOSE = "M18 6l-12 12 M6 6l12 12";
 
 /**
@@ -37,7 +48,7 @@ const STATE_NAMES = {
   learned: "Learned",
 };
 
-/** @param {import("../../shared/learning/progress.js").Progress} progress */
+/** @param {{ state: import("../../shared/learning/progress.js").Progress["state"] }} progress */
 export function stateName(progress) {
   return /** @type {Record<string, string>} */ (STATE_NAMES)[progress.state];
 }

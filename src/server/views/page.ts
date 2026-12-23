@@ -62,6 +62,7 @@ export function document(
     '<link rel="stylesheet" href="/css/tokens.css">',
     '<link rel="stylesheet" href="/css/reference.css">',
     '<link rel="stylesheet" href="/css/app.css">',
+    '<link rel="stylesheet" href="/css/library.css">',
     '<link rel="stylesheet" href="/css/sync.css">',
   ].join("");
   return `<!doctype html><html lang="en" data-accent="${DEFAULT_THEME.accent}"><head>${head}</head><body>${body}</body></html>`;

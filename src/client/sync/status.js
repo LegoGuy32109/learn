@@ -1,5 +1,6 @@
 // @ts-check
-// The compact sync state in the shell: Saved on this device, Syncing, Synced, or Sync failed. The
+// The compact sync state in the shell: Saved on this device, Syncing, Synced, or Sync failed. Synced
+// says its word and leaves; the states the learner may need to act on stay. The
 // element lives outside the surface root so a surface render never wipes it. When the server reports
 // that another device discarded this progress, the state offers the one explicit way forward: discard
 // here too. Nothing is applied until the learner chooses it.
@@ -12,6 +13,11 @@ export const LABELS = {
   synced: "Synced",
   failed: "Sync failed",
 };
+
+/** A sync usually takes a few milliseconds. The light in sync.css crosses the word once, in this time, before it changes. */
+const SYNCING_MS = 1400;
+/** How long Synced stays before it fades. */
+const SYNCED_MS = 1600;
 
 /**
  * Bind the status element. Returns the function to call with every state change.
@@ -48,14 +54,38 @@ export function mountSyncStatus(element, actions) {
     document.body.append(banner);
   }
 
+  /** The status on screen, which can trail the real one by SYNCING_MS. @type {import("./client.js").SyncStatus} */
+  let shown = "hidden";
+  let shownAt = 0;
+  /** @type {ReturnType<typeof setTimeout>|undefined} */
+  let next;
+
+  /** @param {import("./client.js").SyncStatus} status */
+  const show = (status) => {
+    if (status !== shown) shownAt = performance.now();
+    shown = status;
+    element.hidden = status === "hidden";
+    element.textContent = LABELS[status];
+    element.dataset.sync = status;
+    delete element.dataset.gone;
+    if (status === "synced") {
+      next = setTimeout(() => {
+        element.dataset.gone = "";
+      }, SYNCED_MS);
+    }
+  };
+
   return (state) => {
-    const label = LABELS[state.status];
-    element.hidden = state.status === "hidden";
-    element.textContent = label;
-    element.dataset.sync = state.status;
     element.title = state.message ?? "";
     if (state.remote) showBanner(state);
     else hideBanner();
+    // Still in sync, with nothing sent or fetched in between: nothing new to say.
+    if (state.status === "synced" && shown === "synced") return;
+    clearTimeout(next);
+    const left = shownAt + SYNCING_MS - performance.now();
+    if (state.status === "synced" && shown === "syncing" && left > 0) {
+      next = setTimeout(() => show("synced"), left);
+    } else show(state.status);
   };
 }
 

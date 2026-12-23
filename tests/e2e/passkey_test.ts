@@ -81,6 +81,7 @@ test("phone registers a passkey from an invite, stays signed in across reloads, 
       "Signed in as Josh",
     );
 
+    await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.locator("#account-status")).toHaveText("Guest");
     await page.reload();
@@ -161,6 +162,7 @@ test("a closed site shows a signed-out phone only the private page, which signs 
     );
 
     // Signing out reloads the page itself, and the closed site answers with its private page.
+    await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByText("This site is private.")).toBeVisible();
 

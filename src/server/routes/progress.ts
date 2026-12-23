@@ -12,7 +12,7 @@ import type {
 } from "../../shared/api/v1.d.ts";
 import { frontierCount, selectCheckpoint } from "../../shared/learning/sync.js";
 import type { Dependencies } from "../dependencies.ts";
-import { json, jsonBody, problem } from "../http.ts";
+import { crossSite, json, jsonBody, problem } from "../http.ts";
 import { base64Url, fromBase64Url } from "../identity/encoding.ts";
 import { currentAccount } from "../identity/current-account.ts";
 import {
@@ -89,19 +89,6 @@ async function account(
     );
   }
   return resolved.accountId;
-}
-
-/** A state-changing request from another site is refused before the cookie is consulted. */
-function crossSite(request: Request): Response | null {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) {
-    return problem(
-      403,
-      "Cross-site request",
-      "This request must come from the site itself.",
-    );
-  }
-  return null;
 }
 
 /** The revision named by a push or pull, or the structured problem when the account may not learn it. */

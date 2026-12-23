@@ -19,7 +19,13 @@ import {
   railView,
   regionView,
 } from "../../src/client/learning/views.js";
-import { backButton, bind, CLOSE, icon } from "../../src/client/ui/controls.js";
+import {
+  backButton,
+  bind,
+  CLOSE,
+  escape,
+  icon,
+} from "../../src/client/ui/controls.js";
 import { openFlow } from "../../src/client/learning/session.js";
 
 /** @typedef {import("../../src/client/learning/session.js").Session} Session */
@@ -86,7 +92,7 @@ export function renderLearning(root, session, progress, nav) {
   const header = `<header class="shellhead">${backButton(
     "back",
     "Back",
-  )}<h1>${lesson.title}</h1>${close}</header>`;
+  )}<h1>${escape(lesson.title)}</h1>${close}</header>`;
   const region = `<main class="region">${regionView(
     lesson,
     flow,

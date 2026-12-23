@@ -11,7 +11,7 @@ import {
 import { generatedFiles } from "../api-docs/generated.ts";
 import { diagnosticsMarkdown } from "../api-docs/diagnostics-reference.ts";
 import { bareRepository } from "./git.ts";
-import { submitScript, validateScript } from "./scripts.ts";
+import { submitScript, tagsScript, validateScript } from "./scripts.ts";
 import { PUBLIC_ORIGIN as CANONICAL_ORIGIN } from "./links.ts";
 import {
   ARCHIVE_FILE,
@@ -60,6 +60,7 @@ export async function pluginTree(
       generated["public/tools/lesson-validator.js"],
     [`${skill}scripts/validate.mjs`]: validateScript(),
     [`${skill}scripts/submit.mjs`]: submitScript(),
+    [`${skill}scripts/tags.mjs`]: tagsScript(),
   };
 }
 

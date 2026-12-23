@@ -1,7 +1,8 @@
 // @ts-check
 /** @typedef {import("./app.js").Nav} Nav */
-// Settings surface: the device's theme. An accent from tokens.css, and a mode that follows the
-// device or overrides it. A choice applies at once and is kept on this device only.
+// Settings surface: who is signed in, and the device's theme. An accent from tokens.css, and a mode
+// that follows the device or overrides it. A choice applies at once and is kept on this device only.
+import { accountPanel, handleAccount } from "./account.js";
 import { backButton, bind } from "../../src/client/ui/controls.js";
 import { applyTheme, readTheme, saveTheme } from "../../src/client/ui/theme.js";
 import { ACCENTS, MODES, THEME_COLORS } from "../../src/shared/theme.js";
@@ -74,17 +75,21 @@ export function renderSettings(root, nav) {
       theme.mode === mode,
     ),
   ).join("");
-  const intro =
-    '<div><p class="eyebrow">Settings</p><h1>Appearance</h1><p>Kept on this device only.</p></div>';
-  const accentGroup = `<div role="group" aria-labelledby="accent-label"><h2 id="accent-label">Accent</h2><div class="themeshelf">${accents}</div></div>`;
-  const modeGroup = `<div role="group" aria-labelledby="mode-label"><h2 id="mode-label">Mode</h2><p>Device follows this phone's light or dark setting.</p><div class="themeshelf">${modes}</div></div>`;
-  root.innerHTML = `<section class="page overview settings">${backButton(
+  const account = `<section class="setting" aria-labelledby="account-label"><h2 id="account-label">Account</h2>${accountPanel(
+    nav.account,
+  )}</section>`;
+  const accentGroup = `<div role="group" aria-labelledby="accent-label"><h3 id="accent-label">Accent</h3><div class="themeshelf">${accents}</div></div>`;
+  const modeGroup = `<div role="group" aria-labelledby="mode-label"><h3 id="mode-label">Mode</h3><p>Device follows this device's own light or dark setting.</p><div class="themeshelf">${modes}</div></div>`;
+  const appearance = `<section class="setting" aria-labelledby="appearance-label"><h2 id="appearance-label">Appearance</h2><p>Kept on this device only.</p>${accentGroup}${modeGroup}</section>`;
+  root.innerHTML = `<section class="page overview settings"><div class="topbar">${backButton(
     "shelf",
     "Back to shelf",
-  )}${intro}${accentGroup}${modeGroup}</section>`;
+  )}<h1>Settings</h1></div>${appearance}${account}</section>`;
   bind(
     root,
-    (action) => handle(action, root, nav),
+    async (action) => {
+      if (!(await handleAccount(action, nav))) await handle(action, root, nav);
+    },
     () => {},
   );
 }

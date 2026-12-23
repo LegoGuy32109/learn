@@ -10,10 +10,17 @@ import { evidenceFor } from "../learning/session.js";
  * @property {string} lessonId
  * @property {string} title
  * @property {number} conceptCount
+ * @property {string[]} [conceptTitles]
+ * @property {number} [cardCount]
  * @property {number} questionCount
  * @property {string} latestRevisionId
  * @property {number} updatedAt  Milliseconds
+ * @property {boolean} [archived]
+ * @property {string[]} [tags]
+ * @property {import("../../shared/api/v1.d.ts").ShelfProgress|null} [progress]
  */
+
+/** @typedef {import("../../shared/learning/progress.js").Progress["state"]} LessonState */
 
 /**
  * @typedef {object} ShelfEntry
@@ -25,6 +32,12 @@ import { evidenceFor } from "../learning/session.js";
  * @property {import("../../shared/lessons/types.d.ts").Lesson|null} lesson  The pinned revision's content when cached on this device
  * @property {number} epoch
  * @property {import("../../shared/learning/progress.js").Progress} progress  Reduced from local evidence for the pinned revision and epoch
+ * @property {LessonState} state       What the card shows: the further of this device's progress and the server's counts
+ * @property {number} conceptsLearned  The same, counted in Concepts
+ * @property {string[]} conceptTitles  In order, so a search finds a lesson by what it teaches
+ * @property {boolean} archived        The learner put it away
+ * @property {string[]} tags           The words it is filed under, in order
+ * @property {number} lastActivityAt   When a learning event last happened, or 0 for never
  * @property {string|null} latestRevisionId  The server's newest revision, when the server answered
  * @property {boolean} outdated        Progress exists on an older revision than the server's newest
  * @property {number} updatedAt        Sort key, newest first
@@ -42,12 +55,25 @@ const NOT_STARTED = Object.freeze({
  * Build the shelf, newest first, one entry per Lesson.
  * @param {object} input
  * @param {import("../storage/repository.js").CachedRevision[]} input.cached  Every revision on this device
- * @param {RemoteLesson[]|null} input.remote   The server's list, or null for a guest or an unreachable server
+ * @param {RemoteLesson[]|null} input.remote   The server's newest known list, or null for a guest
  * @param {import("../storage/repository.js").ProgressStream[]} input.streams
  * @param {import("../learning/session.js").RecordedEvent[]} input.learningEvents  Every learning event on this device
  * @returns {ShelfEntry[]}
  */
-export function buildShelf({ cached, remote, streams, learningEvents }) {
+export function buildShelf({
+  cached,
+  remote,
+  streams,
+  learningEvents: everyEvent,
+}) {
+  // Each lesson reads only its own revisions' events, so a long history costs one pass, not one per lesson.
+  /** @type {Map<unknown, import("../learning/session.js").RecordedEvent[]>} */
+  const eventsByRevision = new Map();
+  for (const event of everyEvent) {
+    const list = eventsByRevision.get(event.lessonRevisionId);
+    if (list) list.push(event);
+    else eventsByRevision.set(event.lessonRevisionId, [event]);
+  }
   /** @type {Map<string, import("../storage/repository.js").CachedRevision[]>} */
   const byLesson = new Map();
   for (const revision of cached) {
@@ -67,19 +93,36 @@ export function buildShelf({ cached, remote, streams, learningEvents }) {
     const revisions = byLesson.get(lessonId) ?? [];
     const stream = streamByLesson.get(lessonId) ?? null;
     const server = remoteByLesson.get(lessonId) ?? null;
+    const learningEvents = [
+      ...new Set([
+        ...revisions.map((revision) => revision.lesson.revisionId),
+        ...(stream ? [stream.revisionId] : []),
+      ]),
+    ].flatMap((revisionId) => eventsByRevision.get(revisionId) ?? []);
     const pinned = pinnedRevision(revisions, stream, server, learningEvents);
-    const epoch = stream?.epoch ?? 0;
+    // With nothing recorded here, a lesson another device started opens under that device's epoch.
+    const known = server?.progress ?? null;
+    const epoch =
+      stream?.epoch ??
+      (known && known.revisionId === pinned && !learningEvents.length
+        ? known.epoch
+        : 0);
     const cachedPinned =
       revisions.find((revision) => revision.lesson.revisionId === pinned)
         ?.lesson ?? null;
     const progress = cachedPinned
       ? reduceProgress(cachedPinned, evidenceFor(learningEvents, pinned, epoch))
       : NOT_STARTED;
+    const counted =
+      known && known.revisionId === pinned && known.epoch === epoch
+        ? known
+        : null;
+    const state = further(progress.state, countedState(counted, server));
     const latestRevisionId = server?.latestRevisionId ?? null;
     const outdated =
       latestRevisionId !== null &&
       latestRevisionId !== pinned &&
-      progress.state !== "not_started";
+      state !== "not_started";
     const source = cachedPinned ?? revisions.at(-1)?.lesson ?? null;
     entries.push({
       lessonId,
@@ -94,6 +137,23 @@ export function buildShelf({ cached, remote, streams, learningEvents }) {
       lesson: cachedPinned,
       epoch,
       progress,
+      state,
+      conceptsLearned: Math.max(
+        progress.learnedConcepts.size,
+        counted?.conceptsLearned ?? 0,
+      ),
+      conceptTitles:
+        source?.concepts.map((concept) => concept.title) ??
+        server?.conceptTitles ??
+        [],
+      archived: server?.archived === true,
+      tags: server?.tags ?? [],
+      lastActivityAt: Math.max(
+        counted?.lastActivityAt ?? 0,
+        ...evidenceFor(learningEvents, pinned, epoch).map(
+          (event) => Date.parse(event.occurredAt) || 0,
+        ),
+      ),
       latestRevisionId,
       outdated,
       updatedAt:
@@ -109,10 +169,33 @@ export function buildShelf({ cached, remote, streams, learningEvents }) {
   );
 }
 
+/** @type {LessonState[]} */
+const ORDER = ["not_started", "in_progress", "seen", "learned"];
+
+/** Progress never moves backward, so of two views the further one is right. @param {LessonState} a @param {LessonState} b */
+function further(a, b) {
+  return ORDER.indexOf(a) >= ORDER.indexOf(b) ? a : b;
+}
+
+/**
+ * The state the server's counts add up to, for a lesson this device has not replayed. The totals are
+ * the newest revision's; opening the lesson replays the events and settles it exactly.
+ * @param {import("../../shared/api/v1.d.ts").ShelfProgress|null} counted
+ * @param {RemoteLesson|null} server
+ * @returns {LessonState}
+ */
+function countedState(counted, server) {
+  if (!counted?.started || !server) return "not_started";
+  if (counted.conceptsLearned >= server.conceptCount) return "learned";
+  if (server.cardCount && counted.cardsSeen >= server.cardCount) return "seen";
+  return "in_progress";
+}
+
 /**
  * Which revision of one Lesson this device opens. A stream pins it while progress exists. Without
  * progress the newest revision wins, so an unstarted lesson quietly follows the server. Evidence
- * recorded before streams existed pins the revision it was recorded against.
+ * recorded before streams existed pins the revision it was recorded against. With nothing recorded
+ * on this device, a lesson another device started stays on the revision that device pinned.
  * @param {import("../storage/repository.js").CachedRevision[]} revisions
  * @param {import("../storage/repository.js").ProgressStream|null} stream
  * @param {RemoteLesson|null} server
@@ -140,6 +223,7 @@ function pinnedRevision(revisions, stream, server, learningEvents) {
       evidenceFor(learningEvents, revision.lesson.revisionId, 0).length > 0,
   );
   if (withEvidence) return withEvidence.lesson.revisionId;
+  if (server?.progress?.started) return server.progress.revisionId;
   if (server) return server.latestRevisionId;
   const newest = [...revisions].sort(
     (a, b) => (Date.parse(b.cachedAt) || 0) - (Date.parse(a.cachedAt) || 0),

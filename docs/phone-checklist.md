@@ -24,7 +24,7 @@ Keep the printed link ready. It works once and expires in ten minutes.
 | 7 | Turn on airplane mode. Swipe the app away and reopen it from the icon. Tap the lesson, then **Resume**. | The shelf opens offline, the lesson opens, and Card 2 is on screen. | [ ] | |
 | 8 | Still offline, tap **Continue** to the Question and answer it. Turn airplane mode off. | Feedback appears and the lesson continues. Nothing is lost when the network returns. | [ ] | |
 | 9 | Go back to the overview and tap **Every question**. Answer two Questions, one wrong. Tap **Close drill**. | Drill shows one Question at a time with feedback. The shelf state for the lesson has not changed. | [ ] | |
-| 10 | On the shelf, tap **Sign out**, then **Sign in with a passkey**. | The shelf shows **Guest**, then **Signed in as Josh** again after the passkey prompt. | [ ] | |
+| 10 | Open **Settings** and tap **Sign out**. On the private page, tap **Sign in with a passkey**. | The page says the site is private. After the passkey prompt the shelf reads **Signed in as Josh** again. | [ ] | |
 
 Known before you start (from the automated audit, tickets in `issues/`):
 

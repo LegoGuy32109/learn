@@ -515,6 +515,15 @@ class MemoryLessons implements LessonRepository {
   shelf() {
     return Promise.resolve([]);
   }
+  setArchived() {
+    return Promise.resolve(0);
+  }
+  setTags() {
+    return Promise.resolve([]);
+  }
+  tags() {
+    return Promise.resolve([]);
+  }
 }
 
 async function draftApp() {

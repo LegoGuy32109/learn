@@ -143,6 +143,7 @@ test("progress sync in an ephemeral database", async () => {
         "001_initial.sql",
         "002_passkeys_and_invites.sql",
         "003_progress_sync.sql",
+        "004_archived_lessons.sql",
       ]);
       const tables = await db.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('progress_streams', 'progress_events', 'navigation_events') ORDER BY name",

@@ -188,7 +188,7 @@ test("phone shelf lists the account's lessons, caches on open, works offline, an
       guestPage.getByRole("button", { name: "Sign in with a passkey" }),
     ).toBeVisible();
     await guestPage.getByRole("button", { name: "Back to shelf" }).click();
-    await expect(guestPage.locator(".libtitle")).toHaveText("Mine");
+    await expect(guestPage.locator(".libtitle")).toHaveText("My lessons");
     await expect(guestPage.locator(".lesson")).toHaveCount(1);
     await stranger.close();
 

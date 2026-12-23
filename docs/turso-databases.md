@@ -61,7 +61,10 @@ or `--base-url <url>`. The serving application also reads `LEARN_SESSION_KEY`
 means plain localhost only). Migration `002_passkeys_and_invites.sql` adds
 `passkey_credentials`, `sign_in_invites` and `webauthn_challenges`. Migration
 `003_progress_sync.sql` adds `progress_streams`, `progress_events` and
-`navigation_events`. Run `bun run db:migrate` before serving code that needs
+`navigation_events`. Migration `004_archived_lessons.sql` adds
+`archived_lessons`. Migration `005_lesson_tags.sql` adds `lesson_tags`, and
+`006_tag_existing_lessons.sql` puts the tag `tokio` on every lesson that exists
+when it runs. Run `bun run db:migrate` before serving code that needs
 them.
 
 Every `token:*` task accepts `--help`. To operate on `learn-prod`, run

@@ -1,0 +1,719 @@
+/* learn.joshhale.me — library.css
+   The shelf: its header, the search and filters, and the list of lessons. Phone first; from 900px
+   the search and filters stand beside the list. Every colour comes from a token in tokens.css. */
+
+.libhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.libhead > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.libtitle {
+  font-size: calc(var(--a-fs) * 1.7);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  margin: 0;
+}
+.libhead #account-status {
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--a-ink-3);
+}
+.iconbtn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--a-r);
+  border: 1px solid var(--a-line);
+  background: var(--a-surface);
+  color: var(--a-ink-2);
+}
+.iconbtn:active {
+  background: var(--a-hover);
+}
+.iconbtn svg {
+  width: 19px;
+  height: 19px;
+}
+.iconbtn.turning svg {
+  animation: turn 0.9s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.shelf {
+  gap: 14px;
+}
+.shelf [hidden] {
+  display: none;
+}
+#shelf-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#shelf-notes:empty,
+#shelf-actions:empty {
+  display: none;
+}
+.notice.undo {
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 4px;
+}
+.notice.undo .textbtn {
+  margin-right: -6px;
+}
+
+/* A phone lays the search and the tags out in the page; a wide screen makes them one column. */
+.shelfside {
+  display: contents;
+}
+/* --- search and filters: they stay in reach while the list scrolls --- */
+.shelftools {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-inline: calc(var(--a-pad) * -1.35);
+  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(var(--a-pad) * 1.35)
+    2px;
+  margin-top: calc(-10px - env(safe-area-inset-top, 0px));
+  background: var(--a-bg);
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding-left: 14px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+  color: var(--a-ink-3);
+}
+.search:focus-within {
+  outline: 2px solid var(--a-acc);
+  outline-offset: 1px;
+}
+.search svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: var(--a-ink);
+  outline: none;
+  appearance: none;
+}
+.search input::placeholder {
+  color: var(--a-ink-3);
+  opacity: 1;
+}
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+.search .clear {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--a-r);
+}
+.search input:placeholder-shown + .clear {
+  visibility: hidden;
+}
+.filters {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-inline: calc(var(--a-pad) * -1.35);
+  padding: 6px calc(var(--a-pad) * 1.35);
+}
+.filters::-webkit-scrollbar {
+  display: none;
+}
+/* Small to look at and still easy to hit: ::after reaches 44px. */
+.filter {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--a-line);
+  border-radius: 999px;
+  background: var(--a-surface);
+  font-size: calc(var(--a-fs) * 0.82);
+  font-weight: 500;
+  color: var(--a-ink-2);
+  white-space: nowrap;
+}
+.filter::after,
+.selectbar .go::after,
+.tagsheet .go::after {
+  content: "";
+  position: absolute;
+  inset: -7px -3px;
+}
+.filter .cnt {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  color: var(--a-ink-3);
+}
+.filter[aria-pressed="true"] {
+  background: var(--a-acc);
+  border-color: var(--a-acc);
+  color: var(--a-acc-ink);
+}
+.filter[aria-pressed="true"] .cnt {
+  color: inherit;
+}
+/* The tags scroll away with the page, so a phone keeps its room for the lessons. */
+.tags {
+  margin-top: -14px;
+}
+.tags:empty,
+.tags .period {
+  display: none;
+}
+
+.shelfbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  margin-block: -10px -4px;
+  font-size: calc(var(--a-fs) * 0.9);
+  color: var(--a-ink-3);
+}
+#shelf-count {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.sort span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* 16px keeps iOS from zooming the page when the list opens. */
+.sort select {
+  min-height: 44px;
+  border: 0;
+  padding: 0 4px;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  color: var(--a-ink-2);
+  border-radius: calc(var(--a-r) * 0.8);
+}
+.sort option {
+  color: var(--a-ink);
+  background: var(--a-surface);
+}
+
+/* --- the list --- */
+#shelf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.period {
+  margin: 0 0 8px;
+  font-size: calc(var(--a-fs) * 0.9);
+  font-weight: 600;
+  color: var(--a-ink-2);
+}
+.rows {
+  border: 1px solid var(--a-line);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+  overflow: hidden;
+}
+.lesson {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 14px 16px;
+  text-align: left;
+}
+.lesson + .lesson {
+  border-top: 1px solid var(--a-line);
+}
+.lesson:active {
+  background: var(--a-hover);
+}
+/* The rows clip their corners, so the ring sits inside the row. */
+.lesson:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--a-r);
+}
+.lmain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lname {
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--a-ink);
+  overflow-wrap: anywhere;
+}
+.lfound {
+  font-size: calc(var(--a-fs) * 0.88);
+  line-height: 1.4;
+  color: var(--a-ink-2);
+}
+.lesson mark {
+  background: var(--a-codebg);
+  color: var(--a-codeink);
+  border-radius: 3px;
+}
+.lsub {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  font-size: calc(var(--a-fs) * 0.85);
+  line-height: 1.45;
+  color: var(--a-ink-3);
+}
+.ltag {
+  color: var(--a-ink-2);
+  overflow-wrap: anywhere;
+}
+.lessontags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: -8px;
+}
+.lessontags .textbtn {
+  margin-left: -10px;
+}
+.lstatus {
+  display: inline-flex;
+  gap: 8px;
+}
+.lstatus .status {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  font-weight: 500;
+  color: var(--a-ink-3);
+}
+.lstatus .status.in_progress,
+.lstatus .status.seen {
+  color: var(--a-acc);
+}
+.lstatus .status.learned {
+  color: var(--a-good);
+}
+.lstatus .status.outdated {
+  color: var(--a-bad);
+}
+
+/* --- the dial: how far a lesson or a Concept got. The words beside it say the same. --- */
+.dial {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--a-track-edge);
+  display: grid;
+  place-items: center;
+}
+.dial.part,
+.dial.read {
+  border: 0;
+  background: conic-gradient(
+    var(--a-acc) calc(var(--part) * 1turn),
+    var(--a-track) 0
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - 5px),
+    #000 calc(100% - 4px)
+  );
+}
+.dial.learned {
+  border: 0;
+  background: var(--a-good);
+  color: var(--a-surface);
+}
+.dial.learned svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.75;
+}
+
+/* --- Continue: the lessons underway, each on its own card --- */
+.continue .rows {
+  display: grid;
+  gap: 10px;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.continue .lesson {
+  border: 1px solid color-mix(in srgb, var(--a-acc) 45%, var(--a-line));
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+}
+.continue .lesson:active {
+  background: var(--a-hover);
+}
+.continue .lname {
+  font-size: calc(var(--a-fs) * 1.06);
+  font-weight: 600;
+}
+.continue .dial {
+  display: none;
+}
+.continue .rail {
+  margin-top: 9px;
+}
+
+/* --- selecting --- */
+.tick {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--a-track-edge);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+}
+.lesson[aria-checked="true"] .tick {
+  background: var(--a-acc);
+  border-color: var(--a-acc);
+  color: var(--a-acc-ink);
+}
+.lesson[aria-checked="true"] {
+  background: color-mix(in srgb, var(--a-acc) 9%, var(--a-surface));
+}
+.tick svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.75;
+}
+#shelf-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: auto;
+  margin-inline: calc(var(--a-pad) * -1.35);
+  margin-bottom: calc(var(--a-pad) * -1.35 - env(safe-area-inset-bottom, 0px));
+}
+.selectbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px calc(var(--a-pad) * 1.35)
+    calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--a-bar);
+  border-top: 1px solid var(--a-line);
+}
+.selectbar .textbtn {
+  flex: none;
+}
+
+.selectbar .go,
+.tagsheet .go {
+  position: relative;
+  min-height: 38px;
+  padding-block: 0;
+  font-size: calc(var(--a-fs) * 0.92);
+}
+.selectbar .go.quiet {
+  flex: 0 1 auto;
+  width: auto;
+  padding-inline: 16px;
+}
+
+/* --- the tag sheet --- */
+.tagsheet {
+  width: min(440px, 100%);
+  max-width: none;
+  max-height: min(620px, 82dvh);
+  margin: auto auto 0;
+  padding: 0;
+  border: 1px solid var(--a-line);
+  border-radius: calc(var(--a-r) + 6px) calc(var(--a-r) + 6px) 0 0;
+  background: var(--a-surface);
+  color: var(--a-ink);
+}
+.tagsheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.tagsheet::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.tagsheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 6px 18px;
+}
+.tagsheet h2 {
+  margin: 0;
+  font-size: calc(var(--a-fs) * 1.1);
+  font-weight: 600;
+}
+.tagsheet .iconbtn {
+  border-color: transparent;
+  background: none;
+}
+.tagsheet form {
+  display: flex;
+  gap: 8px;
+  padding: 4px 18px 12px;
+}
+.tagsheet input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-bg);
+  color: var(--a-ink);
+  font: inherit;
+}
+.tagsheet input::placeholder {
+  color: var(--a-ink-3);
+  opacity: 1;
+}
+.tagsheet .go {
+  flex: none;
+  width: auto;
+  padding-inline: 16px;
+}
+.tagsheet .notice {
+  margin: 0 18px 12px;
+}
+.tagsheet .notice[hidden] {
+  display: none;
+}
+#tags-list {
+  overflow-y: auto;
+  border-top: 1px solid var(--a-line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+#tags-list .none {
+  margin: 0;
+  padding: 20px 18px;
+  color: var(--a-ink-3);
+}
+.tagrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 18px;
+  text-align: left;
+}
+.tagrow + .tagrow {
+  border-top: 1px solid var(--a-line);
+}
+.tagrow:active {
+  background: var(--a-hover);
+}
+.tagrow:focus-visible {
+  outline-offset: -3px;
+}
+.tagrow .how {
+  margin-left: auto;
+  font-size: calc(var(--a-fs) * 0.85);
+  color: var(--a-ink-3);
+}
+.tagrow:not([aria-checked="false"]) .tick {
+  background: var(--a-acc);
+  border-color: var(--a-acc);
+  color: var(--a-acc-ink);
+}
+
+/* --- nothing to show, and not yet loaded --- */
+.shelf .empty {
+  padding: 34px 6px;
+}
+.shelf .empty .actions {
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 16px;
+}
+.shelf .empty .go {
+  flex: 0 1 auto;
+  width: auto;
+  min-height: 48px;
+  padding-inline: 20px;
+}
+.skeleton i {
+  display: block;
+  height: 12px;
+  width: 72%;
+  border-radius: 6px;
+  background: var(--a-track);
+}
+.skeleton i + i {
+  width: 38%;
+}
+.skeleton .lmain {
+  gap: 10px;
+  padding-top: 4px;
+}
+.skeleton .dial {
+  border-color: var(--a-track);
+}
+.skeleton {
+  animation: wait 1.4s ease-in-out infinite alternate;
+}
+@keyframes wait {
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .iconbtn.turning svg {
+    animation: none;
+  }
+}
+
+@media (hover: hover) {
+  .lesson:not([aria-checked="true"]):hover,
+  .filter:not([aria-pressed="true"]):hover,
+  .tagrow:hover,
+  .search .clear:hover {
+    background: var(--a-hover);
+  }
+}
+
+/* --- room for two columns --- */
+@media (min-width: 900px) {
+  .shelf:not(.plain) {
+    max-width: 1060px;
+    display: grid;
+    grid-template-columns: 236px minmax(0, 1fr);
+    grid-template-rows: repeat(3, auto) 1fr auto;
+    column-gap: 44px;
+    align-items: start;
+  }
+  .shelf:not(.plain) > * {
+    grid-column: 2;
+  }
+  .shelf:not(.plain) > .libhead,
+  .shelf:not(.plain) > #shelf-notes {
+    grid-column: 1 / -1;
+  }
+  .shelf:not(.plain) > .shelfbar {
+    grid-row: 3;
+    margin: 0;
+  }
+  .shelf:not(.plain) > #shelf-list {
+    grid-row: 4;
+  }
+  .shelf:not(.plain) > #shelf-actions {
+    grid-row: 5;
+  }
+  .shelf:not(.plain) > .shelfside {
+    grid-column: 1;
+    grid-row: 3 / span 2;
+    position: sticky;
+    top: 24px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    /* Room for the focus ring inside the scrolling column. */
+    margin: -4px;
+    padding: 4px;
+  }
+  .shelf:not(.plain) .shelftools {
+    position: static;
+    margin: 0;
+    padding: 0;
+  }
+  .tags .period {
+    display: block;
+    margin-left: 10px;
+  }
+  .tags .filter > :first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tagsheet {
+    margin: auto;
+    border-radius: calc(var(--a-r) + 6px);
+  }
+  .filters {
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+  }
+  .filter {
+    justify-content: space-between;
+    min-height: 34px;
+    border-color: transparent;
+    background: none;
+    border-radius: var(--a-r);
+  }
+  .continue .rows {
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  }
+  .continue .lesson {
+    height: 100%;
+  }
+  .continue .lmain {
+    height: 100%;
+  }
+  .continue .rail {
+    margin-top: auto;
+    padding-top: 12px;
+  }
+  .shelf:not(.plain) > #shelf-actions {
+    margin: 0;
+    bottom: 18px;
+  }
+  .selectbar {
+    border: 1px solid var(--a-line);
+    border-radius: calc(var(--a-r) + 4px);
+    padding: 6px 10px 6px 22px;
+  }
+}

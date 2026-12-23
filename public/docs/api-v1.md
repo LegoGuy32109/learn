@@ -257,14 +257,58 @@ scope gets `403`. Responses carry `cache-control: private, no-store`.
 
 ```text
 GET /api/v1/shelf                                -> { lessons: [ShelfLesson] }
+PUT /api/v1/shelf/archive  { lessonIds, archived } -> { archived, count }
+PUT /api/v1/shelf/tags     { lessonIds, add, remove } -> { lessons: [{ lessonId, tags }] }
+GET /api/v1/tags                                 -> { tags: [{ tag, lessons }] }
 GET /api/v1/lessons/{lesson_id}                  -> the newest StoredRevision the account owns
 GET /api/v1/lessons/{lesson_id}/revisions/{id}   -> one StoredRevision, with content to cache
 ```
 
 A `ShelfLesson` is one lesson the account owns with its newest revision and no
-content: `lessonId`, `title`, `conceptCount`, `questionCount`,
-`latestRevisionId`, `latestRevisionNumber`, `status`, `updatedAt`. The list is
-newest first. The browser merges it with the revisions cached in IndexedDB,
+content: `lessonId`, `title`, `conceptCount`, `conceptTitles`, `cardCount`,
+`questionCount`, `latestRevisionId`, `latestRevisionNumber`, `status`,
+`updatedAt`, `archived`, `tags`, `progress`. The list is newest first and includes
+archived lessons.
+
+`progress` counts the account's synchronized learning events under the lesson's
+current revision and epoch: `started`, `cardsSeen`, `conceptsLearned` and
+`lastActivityAt`. It is null before the first event. A device that has never
+opened the lesson shows its state from these counts, and replays the events
+when the learner opens it.
+
+`PUT /api/v1/shelf/archive` hides up to 500 lessons from the shelf's lists, or
+brings them back. It changes no revision, no progress and no learning URL. It
+takes the browser session, or a token with `lessons:write`. Lessons the account
+does not own are skipped; when it owns none of them the answer is `404`.
+
+### Tags
+
+Tags are how the learner and agents file lessons. `PUT /api/v1/shelf/tags` adds
+and removes up to 20 tags on up to 500 lessons in one request. It takes the
+browser session, or a token with `lessons:write`, and follows the archive
+route's rules for lessons the account does not own.
+
+- A tag has 1 to 40 characters: letters, digits and `. + # _ -`, starting with a
+  letter or a digit. The server stores it in lower case, with hyphens for spaces
+  and without a leading `#`.
+- There is nothing to create or delete. A tag exists while a lesson carries it.
+- To rename a tag, send `remove` with the old name and `add` with the new one for
+  the lessons that have it.
+- Read `GET /api/v1/tags` first and reuse a tag that fits.
+
+An agent reads the lesson IDs, then tags the ones it means:
+
+```bash
+curl -H "Authorization: Bearer $LEARN_TOKEN" https://learn.joshhale.me/api/v1/shelf
+curl -X PUT https://learn.joshhale.me/api/v1/shelf/tags \
+  -H "Authorization: Bearer $LEARN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"lessonIds":["<lessonId>"],"add":["tokio"]}'
+```
+
+The agent plugin wraps both in `scripts/tags.mjs`, with `list`, `lessons`, `add`,
+`remove` and `rename`, and `scripts/submit.mjs` takes `--tag`.
+
+The browser merges the list with the revisions cached in IndexedDB,
 pins each lesson to one revision in a local progress stream, and marks a
 lesson Outdated when progress exists on an older revision than
 `latestRevisionId`. Discarding that progress advances the stream's epoch; the

@@ -54,6 +54,29 @@ not_started -> in_progress -> seen -> learned -> retained
 Verification is separate evidence. It never changes learning progress or a
 retention schedule.
 
+## The shelf
+
+The shelf lists the lessons an account owns. The learner finds one by searching
+its title, its tags and its Concept titles, or by filtering on its state or on a
+tag. There are no folders: a lesson can have several tags, and it never needs
+one to be found.
+
+- **Continue** holds up to three lessons that are In Progress or Seen, the last
+  studied first.
+- **Archived** is a mark one account puts on a lesson to take it off the shelf's
+  lists. It is not a progress state. The lesson keeps its revisions, its
+  progress and its URL, a new revision does not bring it back, and Restore
+  undoes it.
+
+- **Tag** is a word one account files lessons under, such as `tokio`. The
+  learner and any agent with a write token can add and remove tags. A tag has
+  one spelling: lower case, hyphens for spaces. It exists while a lesson carries
+  it. Tags belong to the Lesson and not to a revision, so they never change a
+  fingerprint.
+
+The filters are one list in `src/client/library/shelf-view.js`. A later state,
+such as a lesson an agent flagged for deletion, is one more entry there.
+
 ## Learning evidence
 
 Persist three learning event types in the first milestone:
