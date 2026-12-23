@@ -40,6 +40,13 @@ async function withDeviceOnlyLesson(
     await page.getByRole("button", { name: "Start lesson" }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect.poll(async () => (await traces(page)).length).toBe(7);
+    // From here on the server knows nothing of the lesson, as after a move to another database.
+    const { lessons } = dependencies;
+    const learnable = lessons.learnableRevision.bind(lessons);
+    lessons.learnableRevision = (accountId, revisionId) =>
+      revisionId === DEMO_LESSON.revisionId
+        ? Promise.resolve(null)
+        : learnable(accountId, revisionId);
     await context.addCookies([await sessionCookie(dependencies, origin)]);
     await page.goto(`${origin}/`);
     await expect(lesson(page)).toHaveCount(1);
