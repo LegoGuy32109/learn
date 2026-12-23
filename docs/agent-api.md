@@ -156,3 +156,21 @@ account in the server's settings.
 A new requirement on an existing route, such as naming the revision an update was
 made from, holds for labeled calls only. For a token it is optional, because
 `/api/v1` never refuses a request it accepted before.
+
+### Every change carries the agent's name
+
+```text
+x-learn-agent: claude-code
+```
+
+A labeled call that changes something must send its name, 1 to 60 characters.
+Without one the server answers `400` with `code: "agent.unnamed"`, stores nothing
+and shows the header to add. A read needs only the label.
+
+The server keeps a log of labeled changes: the name, the time, the action, the
+lesson and what it was before, such as the tags it had. The log feeds the Deleted
+tab and lets someone undo one agent's changes since a given time.
+
+The name is what the caller says it is. It helps the learner trace their own
+agents, and it proves nothing about a stranger. A lesson document still carries
+its `provenance`, which names the model that wrote it.

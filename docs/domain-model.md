@@ -80,7 +80,8 @@ one more entry there.
 ## Agents
 
 - **Agent**: An AI model that works with lessons through the API for the
-  learner. It is not an account and never signs in.
+  learner. It is not an account and never signs in. It gives its own name with
+  every change, and the application takes its word for it.
 - **Label**: The public word an agent sends in `x-learn-label` to act on the
   learner's lessons. It is not a key, a token or a tag, and it protects nothing.
 - **Deleted**: A date on a lesson that takes it off the shelf and closes its
