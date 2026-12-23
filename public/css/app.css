@@ -505,6 +505,7 @@ span[data-color] {
 /* The two buttons under highlighted text: public/js/comments.js. */
 .quotebar {
   position: absolute;
+  scroll-margin-top: env(safe-area-inset-top, 0px);
   z-index: 5;
   display: flex;
   border: 1px solid var(--a-track-edge);

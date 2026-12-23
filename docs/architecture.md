@@ -136,9 +136,11 @@ changed asset changes the worker, and the new worker opens
 `learn-shell-<hash>` and deletes every older shell cache when it activates.
 The worker never stores a `/api/` response or a mutation. A page load goes to
 the network first and falls back to the cached `/shell`; the boot module then
-reads the lesson from IndexedDB. A waiting update shows "Update ready" only
-between Questions (`src/client/pwa/update-policy.js`) and activates when the
-learner chooses Reload.
+reads the lesson from IndexedDB. A page that nobody has touched since it loaded
+takes a waiting update at once and loads again. Otherwise "Update ready" shows, only
+between Questions (`src/client/pwa/update-policy.js`), and the learner chooses
+Reload. The application looks for an update on each load and when it comes back into
+view.
 
 Guest progress is authoritative locally. A signed-in account adds cross-device
 sync: `src/client/sync` keeps an outbox in IndexedDB, uploads immutable UUIDv4
