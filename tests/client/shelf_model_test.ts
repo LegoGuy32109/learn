@@ -209,6 +209,7 @@ const counted = (
   started: true,
   cardsSeen: 1,
   conceptsLearned: 0,
+  toRedo: 0,
   lastActivityAt: 7,
   ...more,
 });

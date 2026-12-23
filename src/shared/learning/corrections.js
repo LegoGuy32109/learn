@@ -5,11 +5,11 @@
 // The browser and the server run the same ones, and the order of the events makes no difference.
 import { evaluateAnswer } from "./evaluate.js";
 
-/** @typedef {import("../lessons/types.d.ts").Lesson} Lesson */
+/** What these rules read of a Lesson Revision. @typedef {Pick<import("../lessons/types.d.ts").Lesson, "revisionId" | "concepts" | "questions">} Taught */
 /** @typedef {import("./types.d.ts").CardSeen} CardSeen */
 /** @typedef {import("./types.d.ts").QuestionAnswered} QuestionAnswered */
 /** @typedef {{ type: string, lessonRevisionId?: unknown }} LearningEvent */
-/** The content of a lesson's revisions, by revision ID. @typedef {ReadonlyMap<string, Lesson>} Revisions */
+/** The content of a lesson's revisions, by revision ID. @typedef {ReadonlyMap<string, Taught>} Revisions */
 
 /**
  * @template E
@@ -31,7 +31,7 @@ const spaced = (text) => String(text).replace(/\s+/g, " ").trim();
 /**
  * What a Question asks and what its right answer is, or null when the lesson does not have it. More
  * accepted spellings, a wider tolerance and other feedback leave this as it was.
- * @param {Lesson} lesson
+ * @param {Taught} lesson
  * @param {string} questionId
  */
 export function questionWording(lesson, questionId) {
@@ -54,7 +54,7 @@ export function questionWording(lesson, questionId) {
   return JSON.stringify([type, conceptId, spaced(question.stem), answer]);
 }
 
-/** What a Card says, or null when the lesson does not have it. @param {Lesson} lesson @param {string} cardId */
+/** What a Card says, or null when the lesson does not have it. @param {Taught} lesson @param {string} cardId */
 export function cardWording(lesson, cardId) {
   for (const concept of lesson.concepts) {
     const card = concept.cards.find(({ id }) => id === cardId);
@@ -67,7 +67,7 @@ export function cardWording(lesson, cardId) {
  * Whether `lesson` is the lesson these events were made in, corrected. It is another lesson when a
  * Concept the learner started is gone. An event of a revision that is not in `revisions` could be
  * about anything, so then the answer is no as well.
- * @param {Lesson} lesson
+ * @param {Taught} lesson
  * @param {Revisions} revisions
  * @param {readonly LearningEvent[]} events
  */
@@ -82,12 +82,25 @@ export function applies(lesson, revisions, events) {
 }
 
 /**
+ * The revision to learn on: the first of these, given newest first, that every event can be carried
+ * to. Null when there is none, and the learner stays where they are.
+ * @template {Taught} T
+ * @param {readonly T[]} lessons
+ * @param {readonly LearningEvent[]} events
+ * @returns {T | null}
+ */
+export function standing(lessons, events) {
+  const revisions = new Map(lessons.map((one) => [one.revisionId, one]));
+  return lessons.find((one) => applies(one, revisions, events)) ?? null;
+}
+
+/**
  * What the events of every revision mean for `lesson`. An answer counts unless a Question of its
  * Concept is rewritten, which is when the learner answered it in one wording and `lesson` has another,
  * and that Question had another wording in the revision the answer was given on. Events of a revision
  * that is not in `revisions` are left out: what they were about is not known.
  * @template {LearningEvent} E
- * @param {Lesson} lesson
+ * @param {Taught} lesson
  * @param {Revisions} revisions
  * @param {readonly E[]} everyEvent
  * @returns {Carried<E>}

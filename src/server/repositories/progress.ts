@@ -30,6 +30,11 @@ export interface StreamScope {
   epoch: number;
 }
 
+/** The events of one revision, or of every revision of a Lesson, under one epoch. */
+export type Evidence = { epoch: number } & (
+  { lessonRevisionId: string } | { lessonId: string }
+);
+
 /** One stored event with the server's arrival order and clock. */
 export interface StoredSyncEvent {
   seq: number;
@@ -43,19 +48,28 @@ export type PushOutcome =
   /** The lesson or the account has as many events as it can store. */
   | { ok: false; reason: "full" };
 
-/** How far the account got on one Lesson: its stream, and what its learning events add up to. */
-export interface ProgressSummary extends StreamScope {
-  /** Any learning event exists under the stream's revision and epoch. */
-  started: boolean;
+/** What the learning events of one revision add up to. */
+export interface RevisionSummary {
+  revisionId: string;
   /** Distinct Cards seen, and distinct Concepts whose Wrap-up Question was answered correctly. */
   cardsSeen: number;
   conceptsLearned: number;
+}
+
+/** How far the account got on one Lesson: its stream, and each revision with learning events under its epoch. */
+export interface ProgressSummary extends StreamScope {
+  revisions: RevisionSummary[];
   lastActivityAt: number | null;
 }
 
 export interface ProgressRepository {
   /** One summary per Lesson the account has a stream for. The counting rules are reduceProgress's. */
   summaries(accountId: string): Promise<ProgressSummary[]>;
+  /** The learning events of these Lessons, of every revision, each Lesson's under its stream's epoch. */
+  evidence(
+    accountId: string,
+    lessonIds: string[],
+  ): Promise<Map<string, SyncEvent[]>>;
   /** The account's stream for one Lesson, or null before its first push. */
   stream(accountId: string, lessonId: string): Promise<ProgressStream | null>;
   /**
@@ -74,7 +88,7 @@ export interface ProgressRepository {
   pull(
     accountId: string,
     stream: StreamName,
-    scope: Omit<StreamScope, "lessonId">,
+    scope: Evidence,
     afterSeq: number,
     limit: number,
   ): Promise<{ events: StoredSyncEvent[]; hasMore: boolean }>;
@@ -82,7 +96,7 @@ export interface ProgressRepository {
   all(
     accountId: string,
     stream: StreamName,
-    scope: Omit<StreamScope, "lessonId">,
+    scope: Evidence,
   ): Promise<StoredSyncEvent[]>;
 }
 
@@ -106,6 +120,14 @@ const TABLES: Record<StreamName, string> = {
   learning: "progress_events",
   navigation: "navigation_events",
 };
+
+/** The condition that finds a scope's events, and what goes in its place. */
+const scoped = (scope: Evidence) =>
+  "lessonRevisionId" in scope
+    ? "lesson_revision_id = ?"
+    : "lesson_revision_id IN (SELECT id FROM lesson_revisions WHERE lesson_id = ?)";
+const scopeId = (scope: Evidence) =>
+  "lessonRevisionId" in scope ? scope.lessonRevisionId : scope.lessonId;
 
 const ENVELOPE = ["id", "type", "lessonRevisionId", "epoch", "occurredAt"];
 
@@ -181,27 +203,65 @@ export class TursoProgressRepository implements ProgressRepository {
 
   async summaries(accountId: string): Promise<ProgressSummary[]> {
     const result = await this.db.execute({
-      sql: `SELECT s.lesson_id, s.lesson_revision_id, s.epoch,
-          COUNT(e.seq) AS events,
+      sql: `SELECT s.lesson_id, s.lesson_revision_id, s.epoch, r.id AS revision_id,
           MAX(e.received_at) AS last_activity_at,
           COUNT(DISTINCT CASE WHEN e.type = 'card_seen' THEN json_extract(e.payload_json, '$.cardId') END) AS cards_seen,
-          COUNT(DISTINCT CASE WHEN e.type = 'question_answered' AND json_extract(e.payload_json, '$.flowKind') = 'wrap_up' AND json_extract(e.payload_json, '$.correct') = 1 THEN json_extract(e.payload_json, '$.conceptId') END) AS concepts_learned
+          COUNT(DISTINCT CASE WHEN e.type = 'question_answered' AND json_extract(e.payload_json, '$.flowKind') = 'wrap_up' AND json_extract(e.payload_json, '$.correct') = 1 THEN json_extract(e.payload_json, '$.conceptId') END) AS concepts_learned,
+          COUNT(e.seq) AS events
         FROM progress_streams s
-        LEFT JOIN progress_events e ON e.account_id = s.account_id AND e.lesson_revision_id = s.lesson_revision_id AND e.epoch = s.epoch
+        JOIN lesson_revisions r ON r.lesson_id = s.lesson_id
+        LEFT JOIN progress_events e ON e.account_id = s.account_id AND e.lesson_revision_id = r.id AND e.epoch = s.epoch
         WHERE s.account_id = ?
-        GROUP BY s.lesson_id, s.lesson_revision_id, s.epoch`,
+        GROUP BY s.lesson_id, s.lesson_revision_id, s.epoch, r.id, r.revision_number
+        ORDER BY s.lesson_id, r.revision_number`,
       args: [accountId],
     });
-    return result.rows.map((row) => ({
-      lessonId: String(row.lesson_id),
-      lessonRevisionId: String(row.lesson_revision_id),
-      epoch: Number(row.epoch),
-      started: Number(row.events) > 0,
-      cardsSeen: Number(row.cards_seen),
-      conceptsLearned: Number(row.concepts_learned),
-      lastActivityAt:
-        row.last_activity_at == null ? null : Number(row.last_activity_at),
-    }));
+    const byLesson = new Map<string, ProgressSummary>();
+    for (const row of result.rows) {
+      const lessonId = String(row.lesson_id);
+      const summary = byLesson.get(lessonId) ?? {
+        lessonId,
+        lessonRevisionId: String(row.lesson_revision_id),
+        epoch: Number(row.epoch),
+        revisions: [],
+        lastActivityAt: null,
+      };
+      byLesson.set(lessonId, summary);
+      if (!Number(row.events)) continue;
+      summary.revisions.push({
+        revisionId: String(row.revision_id),
+        cardsSeen: Number(row.cards_seen),
+        conceptsLearned: Number(row.concepts_learned),
+      });
+      summary.lastActivityAt = Math.max(
+        summary.lastActivityAt ?? 0,
+        Number(row.last_activity_at),
+      );
+    }
+    return [...byLesson.values()];
+  }
+
+  async evidence(
+    accountId: string,
+    lessonIds: string[],
+  ): Promise<Map<string, SyncEvent[]>> {
+    const byLesson = new Map<string, SyncEvent[]>();
+    if (!lessonIds.length) return byLesson;
+    const result = await this.db.execute({
+      sql: `SELECT e.*, s.lesson_id FROM progress_streams s
+        JOIN lesson_revisions r ON r.lesson_id = s.lesson_id
+        JOIN progress_events e ON e.account_id = s.account_id AND e.lesson_revision_id = r.id AND e.epoch = s.epoch
+        WHERE s.account_id = ? AND s.lesson_id IN (${lessonIds.map(() => "?").join(", ")})
+        ORDER BY e.seq`,
+      args: [accountId, ...lessonIds],
+    });
+    for (const row of result.rows) {
+      const lessonId = String(row.lesson_id);
+      const events = byLesson.get(lessonId) ?? [];
+      byLesson.set(lessonId, events);
+      events.push(rowEvent(row as Record<string, unknown>).event);
+    }
+    return byLesson;
   }
 
   async stream(
@@ -331,21 +391,13 @@ export class TursoProgressRepository implements ProgressRepository {
   async pull(
     accountId: string,
     stream: StreamName,
-    scope: Omit<StreamScope, "lessonId">,
+    scope: Evidence,
     afterSeq: number,
     limit: number,
   ): Promise<{ events: StoredSyncEvent[]; hasMore: boolean }> {
     const result = await this.db.execute({
-      sql: `SELECT * FROM ${
-        TABLES[stream]
-      } WHERE account_id = ? AND lesson_revision_id = ? AND epoch = ? AND seq > ? ORDER BY seq LIMIT ?`,
-      args: [
-        accountId,
-        scope.lessonRevisionId,
-        scope.epoch,
-        afterSeq,
-        limit + 1,
-      ],
+      sql: `SELECT * FROM ${TABLES[stream]} WHERE account_id = ? AND ${scoped(scope)} AND epoch = ? AND seq > ? ORDER BY seq LIMIT ?`,
+      args: [accountId, scopeId(scope), scope.epoch, afterSeq, limit + 1],
     });
     const events = result.rows.map((row) =>
       rowEvent(row as Record<string, unknown>),
@@ -356,13 +408,11 @@ export class TursoProgressRepository implements ProgressRepository {
   async all(
     accountId: string,
     stream: StreamName,
-    scope: Omit<StreamScope, "lessonId">,
+    scope: Evidence,
   ): Promise<StoredSyncEvent[]> {
     const result = await this.db.execute({
-      sql: `SELECT * FROM ${
-        TABLES[stream]
-      } WHERE account_id = ? AND lesson_revision_id = ? AND epoch = ? ORDER BY seq`,
-      args: [accountId, scope.lessonRevisionId, scope.epoch],
+      sql: `SELECT * FROM ${TABLES[stream]} WHERE account_id = ? AND ${scoped(scope)} AND epoch = ? ORDER BY seq`,
+      args: [accountId, scopeId(scope), scope.epoch],
     });
     return result.rows.map((row) => rowEvent(row as Record<string, unknown>));
   }
@@ -382,25 +432,52 @@ export class MemoryProgressRepository
   summaries(accountId: string): Promise<ProgressSummary[]> {
     const summaries: ProgressSummary[] = [];
     for (const [key, stream] of this.streams) {
-      if (key !== `${accountId}/${stream.lessonId}`) continue;
+      const { lessonId, lessonRevisionId, epoch } = stream;
+      if (key !== `${accountId}/${lessonId}`) continue;
       const rows = this.tables.learning.filter((row) =>
-        this.inScope(row, accountId, stream),
+        this.inScope(row, accountId, { lessonId, epoch }),
       );
-      const progress = reduceProgress(
-        { concepts: [] },
-        rows.map((row) => row.event),
+      const revisionIds = new Set(
+        rows.map(({ event }) => event.lessonRevisionId),
       );
       summaries.push({
-        lessonId: stream.lessonId,
-        lessonRevisionId: stream.lessonRevisionId,
-        epoch: stream.epoch,
-        started: rows.length > 0,
-        cardsSeen: progress.cardsSeen.size,
-        conceptsLearned: progress.learnedConcepts.size,
+        lessonId,
+        lessonRevisionId,
+        epoch,
+        revisions: [...revisionIds].map((revisionId) => {
+          const progress = reduceProgress(
+            { concepts: [] },
+            rows
+              .map(({ event }) => event)
+              .filter((event) => event.lessonRevisionId === revisionId),
+          );
+          return {
+            revisionId,
+            cardsSeen: progress.cardsSeen.size,
+            conceptsLearned: progress.learnedConcepts.size,
+          };
+        }),
         lastActivityAt: rows.at(-1)?.receivedAt ?? null,
       });
     }
     return Promise.resolve(summaries);
+  }
+
+  evidence(
+    accountId: string,
+    lessonIds: string[],
+  ): Promise<Map<string, SyncEvent[]>> {
+    const byLesson = new Map<string, SyncEvent[]>();
+    for (const lessonId of lessonIds) {
+      const stream = this.streams.get(`${accountId}/${lessonId}`);
+      if (!stream) continue;
+      const { epoch } = stream;
+      const events = this.tables.learning
+        .filter((row) => this.inScope(row, accountId, { lessonId, epoch }))
+        .map(({ event }) => structuredClone(event));
+      if (events.length) byLesson.set(lessonId, events);
+    }
+    return Promise.resolve(byLesson);
   }
 
   stream(accountId: string, lessonId: string): Promise<ProgressStream | null> {
@@ -454,7 +531,7 @@ export class MemoryProgressRepository
   pull(
     accountId: string,
     stream: StreamName,
-    scope: Omit<StreamScope, "lessonId">,
+    scope: Evidence,
     afterSeq: number,
     limit: number,
   ): Promise<{ events: StoredSyncEvent[]; hasMore: boolean }> {
@@ -472,7 +549,7 @@ export class MemoryProgressRepository
   all(
     accountId: string,
     stream: StreamName,
-    scope: Omit<StreamScope, "lessonId">,
+    scope: Evidence,
   ): Promise<StoredSyncEvent[]> {
     return Promise.resolve(
       this.tables[stream]
@@ -523,13 +600,15 @@ export class MemoryProgressRepository
   }
 
   private inScope(
-    row: StoredSyncEvent & { accountId: string },
+    row: StoredSyncEvent & { accountId: string; lessonId: string },
     accountId: string,
-    scope: Omit<StreamScope, "lessonId">,
+    scope: Evidence,
   ): boolean {
     return (
       row.accountId === accountId &&
-      row.event.lessonRevisionId === scope.lessonRevisionId &&
+      ("lessonRevisionId" in scope
+        ? row.event.lessonRevisionId === scope.lessonRevisionId
+        : row.lessonId === scope.lessonId) &&
       row.event.epoch === scope.epoch
     );
   }

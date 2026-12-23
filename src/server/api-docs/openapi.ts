@@ -554,6 +554,16 @@ const createdRevision = {
   },
 };
 
+const revisedLesson = {
+  ...createdRevision,
+  content: {
+    "application/json": media(
+      "#/components/schemas/RevisedLesson",
+      "revisedLesson",
+    ),
+  },
+};
+
 const lessonIdParameter = {
   name: "lessonId",
   in: "path",
@@ -660,8 +670,24 @@ const progressQuery = [
   },
 ];
 
+const [revisionQuery, epochQuery] = progressQuery;
+
 const pullQuery = [
-  ...progressQuery,
+  {
+    name: "lesson",
+    in: "query",
+    required: false,
+    description:
+      "Every revision of this Lesson, which is what progress is counted from. Name this or `revision`.",
+    schema: { type: "string", format: "uuid" },
+    example: exampleLessonId,
+  },
+  {
+    ...revisionQuery,
+    required: false,
+    description: "One Lesson Revision alone. Not read when `lesson` is there.",
+  },
+  epochQuery,
   {
     name: "cursor",
     in: "query",
@@ -1787,7 +1813,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           security: [{ bearer: ["lessons:write"] }, { label: [], agent: [] }],
           requestBody: lessonBody,
           responses: {
-            201: createdRevision,
+            201: revisedLesson,
             400: problems[400],
             401: problems[401],
             403: problems[403],
@@ -1839,7 +1865,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           tags: ["progress"],
           operationId: "pullLearningEvents",
           summary:
-            "Read learning events for one revision and epoch, one page at a time",
+            "Read learning events of a Lesson, or of one revision, under one epoch, one page at a time",
           parameters: pullQuery,
           security: [
             { session: [] },
@@ -1865,7 +1891,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           tags: ["progress"],
           operationId: "pullNavigationEvents",
           summary:
-            "Read navigation events for one revision and epoch, one page at a time",
+            "Read navigation events of a Lesson, or of one revision, under one epoch, one page at a time",
           parameters: pullQuery,
           security: [
             { session: [] },
@@ -2416,6 +2442,19 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary: "The first draft revision of a new Lesson",
           value: exampleRevision,
         },
+        revisedLesson: {
+          summary: "A correction that brings one Concept's Questions back",
+          value: {
+            ...exampleRevision,
+            revisionNumber: 2,
+            agent: "claude-code",
+            effect: {
+              applies: true,
+              corrected: 1,
+              redo: [exampleLesson.concepts[0].title],
+            },
+          },
+        },
         revisionList: {
           summary: "One account with one revision",
           value: {
@@ -2559,6 +2598,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                   started: true,
                   cardsSeen: 2,
                   conceptsLearned: 0,
+                  toRedo: 0,
                   lastActivityAt: 1758416400000,
                 },
               },
@@ -3093,6 +3133,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             "fingerprint",
             "content",
             "createdAt",
+            "agent",
           ],
           properties: {
             lessonId: { type: "string", format: "uuid" },
@@ -3114,7 +3155,48 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               type: "integer",
               description: "Unix time in milliseconds.",
             },
+            agent: {
+              type: ["string", "null"],
+              description:
+                "The name the agent gave that sent it with a label. Null without a label, and when the learner undid a change.",
+            },
           },
+        },
+        RevisedLesson: {
+          description:
+            "The stored revision, and what it means for the learner.",
+          allOf: [
+            { $ref: "#/components/schemas/StoredRevision" },
+            {
+              type: "object",
+              required: ["effect"],
+              properties: {
+                effect: {
+                  type: "object",
+                  required: ["applies", "corrected", "redo"],
+                  properties: {
+                    applies: {
+                      type: "boolean",
+                      description:
+                        "False when it lacks a Concept the learner started, so they stay on the revision they have.",
+                    },
+                    corrected: {
+                      type: "integer",
+                      minimum: 0,
+                      description:
+                        "How many Cards the learner read that say something else now.",
+                    },
+                    redo: {
+                      type: "array",
+                      items: { type: "string" },
+                      description:
+                        "The titles of the Concepts whose Questions come back, because one that was answered is rewritten.",
+                    },
+                  },
+                },
+              },
+            },
+          ],
         },
         Tag: {
           type: "string",
@@ -3325,6 +3407,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                     "started",
                     "cardsSeen",
                     "conceptsLearned",
+                    "toRedo",
                     "lastActivityAt",
                   ],
                   properties: {
@@ -3333,6 +3416,12 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                     started: { type: "boolean" },
                     cardsSeen: { type: "integer", minimum: 0 },
                     conceptsLearned: { type: "integer", minimum: 0 },
+                    toRedo: {
+                      type: "integer",
+                      minimum: 0,
+                      description:
+                        "Concepts whose Questions come back after a correction.",
+                    },
                     lastActivityAt: { type: ["integer", "null"] },
                   },
                 },

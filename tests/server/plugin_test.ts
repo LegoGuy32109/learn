@@ -480,6 +480,12 @@ class MemoryLessons implements LessonRepository {
   deletedLessons() {
     return Promise.resolve([]);
   }
+  owns() {
+    return Promise.resolve(true);
+  }
+  contents() {
+    return Promise.resolve([]);
+  }
   bringBack() {
     return Promise.resolve(null);
   }
@@ -513,6 +519,7 @@ class MemoryLessons implements LessonRepository {
       fingerprint: resolved.fingerprint,
       content: { ...resolved.normalizedLesson, lessonId, revisionId },
       createdAt: Date.now(),
+      agent: null,
     };
     this.revisions.push(stored);
     return Promise.resolve(stored);

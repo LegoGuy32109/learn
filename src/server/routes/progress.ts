@@ -22,6 +22,7 @@ import {
   validateBatch,
 } from "../progress/validation.ts";
 import type {
+  Evidence,
   ProgressStream,
   StoredSyncEvent,
 } from "../repositories/progress.ts";
@@ -232,15 +233,35 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
       },
     );
 
-  /** The scope of a pull or checkpoint read, or the problem to send. */
-  const readScope = async (request: Request, accountId: string) => {
+  /**
+   * What a read is about: one revision, or with `lesson` every revision of a Lesson, whose events all
+   * count towards the newest. Or the problem to send.
+   */
+  const readScope = async (
+    request: Request,
+    accountId: string,
+    lessons = true,
+  ) => {
     const url = new URL(request.url);
-    const revision = await revisionFor(
-      dependencies,
-      accountId,
-      url.searchParams.get("revision") ?? "",
-    );
+    const named = lessons ? url.searchParams.get("lesson") : null;
+    if (
+      named !== null &&
+      !(await dependencies.lessons.owns(accountId, named))
+    ) {
+      return problem(404, "Not found", "Lesson was not found.", {
+        code: "revision.unknown",
+      });
+    }
+    const revision =
+      named === null
+        ? await revisionFor(
+            dependencies,
+            accountId,
+            url.searchParams.get("revision") ?? "",
+          )
+        : null;
     if (revision instanceof Response) return revision;
+    const lessonId = revision?.lessonId ?? String(named);
     const epoch = epochOf(url.searchParams.get("epoch") ?? "0");
     if (epoch === null) {
       return problem(
@@ -250,18 +271,12 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
         { code: "epoch.shape" },
       );
     }
-    const stream = await dependencies.progress.stream(
-      accountId,
-      revision.lessonId,
-    );
+    const stream = await dependencies.progress.stream(accountId, lessonId);
     if (stream && epoch < stream.epoch) return staleEpoch(stream);
-    return {
-      url,
-      revision,
-      epoch,
-      stream,
-      scope: { lessonRevisionId: revision.revisionId, epoch },
-    };
+    const scope: Evidence = revision
+      ? { lessonRevisionId: revision.revisionId, epoch }
+      : { lessonId, epoch };
+    return { url, stream, scope };
   };
 
   const pull = (stream: StreamName) =>
@@ -318,7 +333,7 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
         PROGRESS_READ_SCOPE,
       );
       if (accountId instanceof Response) return accountId;
-      const read = await readScope(request, accountId);
+      const read = await readScope(request, accountId, false);
       if (read instanceof Response) return read;
       const [navigation, learning] = await Promise.all([
         dependencies.progress.all(accountId, NAVIGATION_STREAM, read.scope),
