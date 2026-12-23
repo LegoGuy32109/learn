@@ -35,7 +35,7 @@ their owner can remove them.
 - **It plays with an iPhone on silent.** The application computes the notes as samples in memory
   and plays them through an audio element. Nothing is stored or downloaded.
 - **The application limits what can sound.** There is one plain tone, and a lesson cannot choose
-  instruments, volume or effects. A Sound lasts at most 30 seconds, at 40 to 200 quarter notes a
+  instruments, volume or effects. `Q:1/4=80` in the ABC sets the tempo. A Sound lasts at most 30 seconds, at 40 to 200 quarter notes a
   minute, with at most eight notes at once, between A0 and C8. *Proposal.*
 - **One at a time.** Playing another Sound stops the first, and so does leaving the screen.
   *Proposal.*
@@ -72,6 +72,8 @@ too, and `say` waits with the staff.
 - **With more, an arrow button stands at the bottom left and one at the bottom right.** Between
   them is a dot for each slide, which also shows that there is more to swipe to. A screen reader
   hears "2 of 5".
+- **A tap between the arrows goes to the nearest dot.** The whole strip is one target, at least 44
+  pixels tall. It need not be exact, because a swipe corrects a tap that is off by one.
 - **A swipe anywhere in the box moves too:** on the picture, the sentence or the buttons. A drag
   up or down on it still scrolls the page. After the last slide comes the first, in both
   directions.
@@ -89,8 +91,13 @@ steeper is a scroll. That holds until the finger lifts. The slide changes after 
 sideways, or 12 when the finger is fast. The numbers are named in one place, to tune on a real
 phone. *Proposal.*
 
+A swipe has to work right after a scroll, without a tap first. A phone can still own the touch
+then, and the page can no longer hold its scroll back. The slide changes all the same when the
+finger goes sideways.
+
 The browser keeps a touch that starts within 24 pixels of the screen's side (its own back swipe),
-a long press to select text, a pinch, and any touch while the page is zoomed. A swipe that starts
+a long press on the sentence to select text, a pinch, and any touch while the page is zoomed. Text
+selected somewhere else on the page does not matter. A swipe that starts
 on a button does not press it. The arrow keys work while the Slides have the focus.
 
 ### What a slide shows
@@ -104,6 +111,8 @@ Slides show a drawing or staves, not both in one set.
 - **A step changes named parts:** show, hide, move, turn, scale, fill or stroke. `move` says where
   a part stands on that slide. Each slide is computed from the drawing and the changes up to it,
   so any slide opens directly.
+- **A part whose first change is `show` starts hidden.** Changes are measured from the drawing as it
+  is written and not from the slide before. IDs belong to one set of Slides.
 - **Colors are names**, as in Card markup. The application picks the shade for light and dark.
   `black` and `white` stay the same in both, for things such as piano keys.
 - **A staff** is ABC text on each step, in place of `box`, `svg` and `do`. A chord can then grow
@@ -199,7 +208,7 @@ the author to compare the two.
 
 The guide tells agents not to show or name the answer before the learner has answered.
 
-The server can see words: the right option or an accepted answer in `say`, in `alt`, in the text of
+The server can see words that show before the answer: the right option or an accepted answer in `say`, in `alt`, in the text of
 a drawing or in words on a staff. It can also see that a Question and its right option have the
 same notes. These are warnings and not errors, because a word can be there for a good reason, such
 as the letter C. *Proposal.*
@@ -284,4 +293,11 @@ AI for each format wrote all of them without checking its work.
 - HyperFrames, HeyGen's open source tool, describes a video as a web page with a scripted timeline.
   Lottie files come from animation software. Both are made for movement, and the first runs the
   author's script.
-- The swipe was tested with simulated touches only.
+- The angle for a swipe was tried on an iPhone and felt right. Swiping right after a scroll failed
+  there at times; the change above has only been tested with simulated touches.
+
+### The whole format
+
+A fresh AI read this description and wrote the `media` list for one Concept: a drawn keyboard in five
+steps on a Card, a Sound with its staff, a Sound that comes before its staff, a staff in a Question
+and a drawing in feedback. All five were valid and showed the right notes.
