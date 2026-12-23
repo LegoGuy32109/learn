@@ -6,16 +6,18 @@
 /** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
 /** @typedef {import("../../shared/lessons/types.js").Question} Question */
 /** @typedef {import("../../shared/lessons/types.js").Slides} Slides */
+/** @typedef {import("../../shared/lessons/types.js").Sound} Sound */
 /** @typedef {ReturnType<typeof cardFlow>} CardFlow */
+/** @typedef {import("../../shared/lessons/lesson.js").Shown} Shown */
 // Renders the Card, Question, feedback, corrective and summary views of the learning shell.
 import { shuffled } from "../../shared/learning/shuffle.js";
 import { drawSlide } from "../../shared/lessons/drawing.js";
 import {
   cardFlow,
   card as findCard,
-  feedbackSlides,
-  optionSlides,
-  questionSlides,
+  feedbackMedia,
+  optionMedia,
+  questionMedia,
 } from "../../shared/lessons/lesson.js";
 import { renderMarkup } from "../../shared/lessons/markup.js";
 import { answerInWords } from "../../shared/learning/answer.js";
@@ -28,22 +30,69 @@ import {
   CHEVRON,
   escape,
   icon,
+  PLAY,
 } from "../ui/controls.js";
 
 /**
- * A Card's paragraphs and Slides. An agent wrote them, so only the markup in `markup.js` and the
- * drawings of `drawing.js` reach the page as HTML. `data-part` marks the text of a Card that a comment
+ * A Card's paragraphs, Slides and Sounds. An agent wrote them, so only the markup in `markup.js` and
+ * the drawings of `drawing.js` reach the page as HTML. `data-part` marks the text of a Card that a comment
  * can be about: the heading, then each paragraph and each sentence on a slide, in reading order.
+ * @param {Lesson} lesson
  * @param {CardFlow} flow
  */
-export function cardParts(flow) {
+export function cardParts(lesson, flow) {
   return flow
     .map((part) =>
       "text" in part
         ? `<p data-part>${renderMarkup(part.text)}</p>`
-        : slidesView(part.slides),
+        : mediaView(lesson, part),
     )
     .join("");
+}
+
+/** Slides, or a Sound with everything it can show. @param {Lesson} lesson @param {Shown} shown */
+function mediaView(lesson, shown) {
+  return "slides" in shown
+    ? slidesView(shown.slides)
+    : soundView(lesson, shown.sound);
+}
+
+/**
+ * Where a Sound is in the lesson. The page holds this number in place of the notes, so nothing on it
+ * gives an answer away. `public/js/sound.js` plays the notes and draws the staff.
+ * @param {Lesson} lesson
+ * @param {Sound} sound
+ */
+function soundNumber(lesson, sound) {
+  return (lesson.media ?? []).findIndex(
+    (entry) => "sound" in entry && entry.sound === sound,
+  );
+}
+
+/** @param {Lesson} lesson @param {Sound} sound */
+function staffView(lesson, sound) {
+  return `<span class="staff" data-staff="${soundNumber(lesson, sound)}"></span>`;
+}
+
+/** @param {Lesson} lesson @param {Sound} sound @param {string} label @param {boolean} [short]  Only the sign on the button */
+function playButton(lesson, sound, label, short = false) {
+  const words = short ? "" : `<span>${label}</span>`;
+  return `<button type="button" class="play" data-sound="${soundNumber(lesson, sound)}" aria-label="${label}">${icon(PLAY)}${words}</button>`;
+}
+
+/**
+ * A button that plays notes, with their staff and a sentence. Before the answer to a Question whose
+ * staff comes after it, there is only the button.
+ * @param {Lesson} lesson
+ * @param {Sound} sound
+ * @param {boolean} [waits]  The learner has not answered yet
+ */
+export function soundView(lesson, sound, waits = false) {
+  const { staff, say } = sound;
+  const hidden = waits && staff === "after";
+  const notes = staff && !hidden ? staffView(lesson, sound) : "";
+  const words = say && !hidden ? `<p data-part>${escape(say)}</p>` : "";
+  return `<div class="sound">${notes}${playButton(lesson, sound, "Play the sound")}<p class="soundnote" role="status"></p>${words}</div>`;
 }
 
 /**
@@ -62,11 +111,11 @@ export function slidesView(slides) {
     .join("");
   const says = steps
     .map(
-      ({ say }, index) =>
-        `<p data-part${index ? ' class="off"' : ""}>${escape(say ?? "")}</p>`,
+      (step, index) =>
+        `<p data-part${index ? ' class="off"' : ""}>${escape("say" in step ? step.say : "")}</p>`,
     )
     .join("");
-  const spoken = steps.some(({ say }) => say)
+  const spoken = steps.some((step) => "say" in step)
     ? `<div class="says">${says}</div>`
     : "";
   const picture = `${pictures}${spoken}`;
@@ -100,6 +149,7 @@ export function cardView(lesson, concept, card, flow, corrected = false) {
     ? '<button class="textbtn corrected" data-action="corrected">Corrected</button>'
     : "";
   return `${notice}<div class="cardbody" data-card="${escape(card.id)}"><div class="cardtop"><p class="eyebrow">${position}</p>${mark}</div><h2 data-part>${renderMarkup(card.heading)}</h2>${cardParts(
+    lesson,
     cardFlow(lesson, card),
   )}</div>`;
 }
@@ -116,29 +166,31 @@ export function clampedCardView(lesson, card) {
   const rest = flow.filter((part) => part !== first);
   const more = rest.length
     ? `<details class="more"><summary>Read the rest of this card</summary>${cardParts(
+        lesson,
         rest,
       )}</details>`
     : "";
-  return `<aside class="corrects" data-card="${escape(card.id)}" aria-label="Correcting card"><p class="eyebrow">Corrected by</p><h3 data-part>${renderMarkup(card.heading)}</h3>${cardParts([first])}${more}</aside>`;
+  return `<aside class="corrects" data-card="${escape(card.id)}" aria-label="Correcting card"><p class="eyebrow">Corrected by</p><h3 data-part>${renderMarkup(card.heading)}</h3>${cardParts(lesson, [first])}${more}</aside>`;
 }
 
 /**
- * An option that has a picture, once it is answered: the picture with the words that waited.
+ * An option that has a picture or a Sound, once it is answered, with the words that waited.
  * @param {Lesson} lesson
  * @param {Question} question
  * @param {import("./flow.js").Feedback} feedback
  */
 function answeredOption(lesson, question, { about, idk }) {
   if (typeof about !== "string") return "";
-  const slides = optionSlides(lesson, question.conceptId, about);
-  if (!slides) return "";
+  const media = optionMedia(lesson, question.conceptId, about);
+  if (!media) return "";
   const label = idk ? "The answer" : "Your answer";
   const text = answerInWords(lesson, question, about);
-  return `<div class="answered"><p class="eyebrow">${label}</p><p>${escape(text)}</p>${slidesView(slides)}</div>`;
+  return `<div class="answered"><p class="eyebrow">${label}</p><p>${escape(text)}</p>${mediaView(lesson, media)}</div>`;
 }
 
 /**
- * Verdict, option feedback with its Slides and, for a chosen distractor, the belief behind it.
+ * Verdict, option feedback with its Slides or Sound and, for a chosen distractor, the belief behind
+ * it. A Sound of the Question whose staff waited for the answer comes back with it.
  * @param {Lesson} lesson
  * @param {Question | undefined} question
  * @param {import("./flow.js").Feedback} feedback
@@ -159,12 +211,18 @@ export function feedbackView(lesson, question, feedback) {
   const corrective = feedback.cardId
     ? '<button class="source" data-action="corrective">Review the correcting card</button>'
     : "";
-  const shown =
+  const waited = question
+    ? questionMedia(lesson, question.id).filter(
+        (one) => "sound" in one && one.sound.staff === "after",
+      )
+    : [];
+  const about =
     question && feedback.about !== undefined
-      ? feedbackSlides(lesson, question.id, feedback.about)
-          .map(slidesView)
-          .join("") + answeredOption(lesson, question, feedback)
-      : "";
+      ? feedbackMedia(lesson, question.id, feedback.about)
+      : [];
+  const shown =
+    [...waited, ...about].map((one) => mediaView(lesson, one)).join("") +
+    (question ? answeredOption(lesson, question, feedback) : "");
   return `<div class="${className}"><p class="verdict">${mark}${verdict}</p><p>${renderMarkup(feedback.text)}</p></div>${shown}${belief}${corrective}`;
 }
 
@@ -196,20 +254,33 @@ export function optionOrder(concept, question, flow) {
 }
 
 /**
- * What an option shows. Its text often names the answer, so one with a picture has a number until the
- * learner has answered.
+ * One option. Its text often names the answer, so one with a picture or a Sound has a number until the
+ * learner has answered. The play button stands beside it: hearing an option does not choose it.
  * @param {Lesson} lesson
  * @param {Concept} concept
  * @param {Concept["options"][number]} option
  * @param {number} index  Its place on the screen
  */
-function optionContent(lesson, concept, option, index) {
-  const slides = optionSlides(lesson, concept.id, option.id);
-  if (!slides) return escape(option.text);
-  const [{ say }] = slides.steps;
-  return `<span>Option ${index + 1}</span><span class="picture">${drawSlide(slides, 0)}</span>${
-    say ? `<span>${escape(say)}</span>` : ""
-  }`;
+function optionView(lesson, concept, option, index) {
+  /** @param {string} content */
+  const button = (content) =>
+    `<button class="opt" data-answer="${escape(option.id)}">${content}</button>`;
+  const media = optionMedia(lesson, concept.id, option.id);
+  if (!media) return button(escape(option.text));
+  const name = `Option ${index + 1}`;
+  /** @param {string | undefined} say */
+  const words = (say) => (say ? `<span>${escape(say)}</span>` : "");
+  if ("slides" in media) {
+    const [step] = media.slides.steps;
+    return button(
+      `<span>${name}</span><span class="picture">${drawSlide(media.slides, 0)}</span>${words("say" in step ? step.say : undefined)}`,
+    );
+  }
+  const { sound } = media;
+  const notes = sound.staff ? staffView(lesson, sound) : "";
+  return `<div class="optrow">${playButton(lesson, sound, `Play option ${index + 1}`, true)}${button(
+    `<span>${name}</span>${notes}${words(sound.say)}`,
+  )}</div>`;
 }
 
 /**
@@ -223,14 +294,8 @@ function optionContent(lesson, concept, option, index) {
 function answerForm(lesson, concept, question, flow) {
   if (question.type === "mcq") {
     const options = optionOrder(concept, question, flow);
-    const buttons = options.map(
-      (option, index) =>
-        `<button class="opt" data-answer="${escape(option.id)}">${optionContent(
-          lesson,
-          concept,
-          option,
-          index,
-        )}</button>`,
+    const buttons = options.map((option, index) =>
+      optionView(lesson, concept, option, index),
     );
     return `<div class="opts">${buttons.join("")}</div>`;
   }
@@ -258,8 +323,12 @@ export function questionView(lesson, concept, question, flow) {
   const from = `${kind} · ${escape(concept?.title || "Review")}`;
   return `<div class="prompt"><p class="from">${from}</p><p class="qhead">${escape(
     question.stem,
-  )}</p></div>${questionSlides(lesson, question.id)
-    .map(slidesView)
+  )}</p></div>${questionMedia(lesson, question.id)
+    .map((one) =>
+      "sound" in one
+        ? soundView(lesson, one.sound, true)
+        : slidesView(one.slides),
+    )
     .join("")}${answerForm(lesson, concept, question, flow)}`;
 }
 

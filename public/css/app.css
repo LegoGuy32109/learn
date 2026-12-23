@@ -608,6 +608,61 @@ span.fresh {
 .region > .slides {
   margin: 0;
 }
+/* Sound: public/js/sound.js. A staff is drawn in the color of the text around it. */
+.sound {
+  margin: 18px 0;
+}
+.sound:last-child {
+  margin-bottom: 0;
+}
+.region > .sound {
+  margin: 0;
+}
+.staff {
+  display: block;
+  min-height: 60px;
+  color: var(--a-ink);
+}
+.staff .on {
+  color: var(--a-acc);
+  fill: var(--a-acc);
+}
+.play {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+  font-weight: 500;
+}
+.play svg {
+  width: 20px;
+  height: 20px;
+}
+.sound p {
+  margin: 10px 0 0;
+}
+.sound .soundnote:empty {
+  display: none;
+}
+.optrow {
+  display: flex;
+  gap: 8px;
+}
+.optrow .play {
+  flex: none;
+  width: 56px;
+  padding: 0;
+  justify-content: center;
+}
+.optrow .opt {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
 /* An option with a picture, before the answer and after it. */
 .opt .picture {
   display: block;
@@ -616,7 +671,8 @@ span.fresh {
 .opt span {
   display: block;
 }
-.answered .slides {
+.answered .slides,
+.answered .sound {
   margin: 10px 0 0;
 }
 .picture {
@@ -1021,6 +1077,7 @@ span.fresh {
 }
 @media (hover: hover) {
   .opt:hover,
+  .play:hover,
   .iconbtn:hover,
   .back:hover,
   .close:hover,

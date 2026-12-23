@@ -17,6 +17,8 @@ export function escape(text) {
 
 export const CHEVRON = "M9 6l6 6l-6 6";
 export const BACK = "M15 6l-6 6l6 6";
+export const PLAY = "M7 4v16l13 -8z";
+export const STOP = "M6 6h12v12h-12z";
 export const CHECK = "M5 12l5 5l10 -10";
 export const SEARCH = "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M21 21l-6 -6";
 export const CLOSE = "M18 6l-12 12 M6 6l12 12";

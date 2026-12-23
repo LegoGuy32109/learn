@@ -848,6 +848,7 @@ export const BROWSER_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/css/*",
   "/js/*",
   "/icons/*",
+  "/vendor/*",
   "/src/client/*",
   "/src/shared/*",
   "/shell",
@@ -3593,6 +3594,32 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               type: ["object", "null"],
               description:
                 "The lesson rebuilt from contract fields only, text trimmed, reserved defaulted, map and feedback keys sorted. Null when invalid.",
+            },
+            sounds: {
+              type: "array",
+              description:
+                "What the server read in each Sound, to compare with what you meant. Absent when the lesson has none it could read.",
+              items: {
+                type: "object",
+                required: ["path", "voices", "seconds"],
+                additionalProperties: false,
+                properties: {
+                  path: {
+                    type: "string",
+                    description: "JSON Pointer to the Sound.",
+                  },
+                  voices: {
+                    type: "array",
+                    items: { type: "string" },
+                    description:
+                      "The notes of each voice in order, such as Eb4 F4 | [G4 Bb4] rest. C4 is middle C.",
+                  },
+                  seconds: {
+                    type: "number",
+                    description: "How long it plays, repeats included.",
+                  },
+                },
+              },
             },
           },
         },

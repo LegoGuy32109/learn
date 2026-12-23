@@ -29,6 +29,7 @@ export function contentSecurityPolicy(nonce: string): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self'",
     "connect-src 'self'",
+    "media-src blob:",
     "manifest-src 'self'",
     "worker-src 'self'",
     "form-action 'self'",

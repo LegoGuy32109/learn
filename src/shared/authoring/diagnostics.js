@@ -540,14 +540,58 @@ export const DIAGNOSTICS = [
     fix: "Add drawable Questions to the Pool until it has at least three, plus one reserved.",
   },
 
+  // Sounds.
+  {
+    code: "sound.shape",
+    severity: "error",
+    path: "/media/<i>/sound",
+    schema: true,
+    meaning:
+      "sound is not an object with abc, or has a property other than abc, say and staff.",
+    fix: "Send abc, and say or staff when you want them.",
+  },
+  {
+    code: "sound.abc",
+    severity: "error",
+    path: "/media/<i>/sound/abc",
+    schema: true,
+    meaning:
+      "The notes are missing, outside the accepted part of ABC, or do not add up.",
+    fix: "Follow the message, which names the first five problems. The accepted part is in /docs/api-v1.md, under Sound.",
+  },
+  {
+    code: "sound.say",
+    severity: "error",
+    path: "/media/<i>/sound/say",
+    schema: true,
+    meaning: "say is empty or has more than 300 characters.",
+    fix: "Write one or two plain sentences, or leave say out.",
+  },
+  {
+    code: "sound.staff",
+    severity: "error",
+    path: "/media/<i>/sound/staff",
+    schema: true,
+    meaning: "staff is not shown, or after stands outside a Question.",
+    fix: "Write shown, write after in a Question, or leave staff out.",
+  },
+  {
+    code: "sound.unread",
+    severity: "warning",
+    path: "/media/<i>/sound/abc",
+    schema: false,
+    meaning:
+      "This validator does not read notes. It has only checked the letters.",
+    fix: "Send the document to POST /api/v1/lesson-resolutions and compare the notes it lists with what you meant.",
+  },
   // Slides.
   {
     code: "media.list",
     severity: "error",
     path: "/media",
     schema: true,
-    meaning: "media is not an array.",
-    fix: "Send a list of entries, or leave media out.",
+    meaning: "media is not an array, or has more than 100 entries.",
+    fix: "Send an array of entries, or leave media out.",
   },
   {
     code: "media.entry",
@@ -555,8 +599,8 @@ export const DIAGNOSTICS = [
     path: "/media/<i>",
     schema: true,
     meaning:
-      "An entry has no slides, or a property that is not in the contract.",
-    fix: "Give each entry at and slides, and nothing else.",
+      "An entry has neither slides nor sound, has both, or has a property that is not in the contract.",
+    fix: "Send at and one of the two, and nothing else.",
   },
   {
     code: "media.at",
@@ -620,8 +664,9 @@ export const DIAGNOSTICS = [
     severity: "error",
     path: "/media/<i>",
     schema: false,
-    meaning: "Some options of the Concept have a picture and some do not.",
-    fix: "Give all three options a picture, or none of them.",
+    meaning:
+      "Some options of the Concept have a picture or a Sound and some do not.",
+    fix: "Give all three options a picture, all three a Sound, or none of them anything.",
   },
   {
     code: "media.option.single",
@@ -637,8 +682,8 @@ export const DIAGNOSTICS = [
     path: "/media/<i>",
     schema: false,
     meaning:
-      "Words that show before the learner answers name the right answer, or an option that has a picture.",
-    fix: "Say what the picture shows without the answer. Leave it when the word is part of the question.",
+      "Words or notes that come before the learner answers give the right answer away.",
+    fix: "Follow the message. Leave it when the word or the comparison is part of the question.",
   },
   {
     code: "slides.shape",

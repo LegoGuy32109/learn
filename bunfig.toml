@@ -10,12 +10,19 @@ ignorePatterns = [
   "issues/",
   "public/plugin/",
   "public/tools/",
+  "public/vendor/",
 ]
 
 [lint]
 plugins = ["./lint/plugin.ts"]
 # Generated files are checked where they are generated.
-ignorePatterns = ["docs/", "issues/", "public/plugin/", "public/tools/"]
+ignorePatterns = [
+  "docs/",
+  "issues/",
+  "public/plugin/",
+  "public/tools/",
+  "public/vendor/",
+]
 
 [lint.rules]
 "learn/jsdoc-no-any" = "error"

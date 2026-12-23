@@ -3,7 +3,7 @@
 // revision, and the learner goes on with it. Nothing is copied or restarted: the events of every
 // revision stay as they are, and these pure functions decide what each one means for one revision.
 // The browser and the server run the same ones, and the order of the events makes no difference.
-import { cardFlow, optionSlides, questionSlides } from "../lessons/lesson.js";
+import { cardFlow, optionMedia, questionMedia } from "../lessons/lesson.js";
 import { evaluateAnswer } from "./evaluate.js";
 
 /** What these rules read of a Lesson Revision. @typedef {Pick<import("../lessons/types.d.ts").Lesson, "revisionId" | "concepts" | "questions" | "media">} Taught */
@@ -30,7 +30,7 @@ const isAnswer = (event) => event.type === "question_answered";
 const spaced = (text) => String(text).replace(/\s+/g, " ").trim();
 
 /**
- * What a Question asks and shows and what its right answer is, or null when the lesson does not have it. More
+ * What a Question asks, shows and plays and what its right answer is, or null when the lesson does not have it. More
  * accepted spellings, a wider tolerance and other feedback leave this as it was.
  * @param {Taught} lesson
  * @param {string} questionId
@@ -47,7 +47,7 @@ export function questionWording(lesson, questionId) {
           (concept?.options ?? [])
             .map(({ id, text }) => [
               `${id}: ${spaced(text)}`,
-              optionSlides(lesson, conceptId, id),
+              optionMedia(lesson, conceptId, id),
             ])
             .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
         ]
@@ -60,17 +60,17 @@ export function questionWording(lesson, questionId) {
     conceptId,
     spaced(question.stem),
     answer,
-    questionSlides(lesson, questionId),
+    questionMedia(lesson, questionId),
   ]);
 }
 
-/** What a Card says and shows, or null when the lesson does not have it. @param {Taught} lesson @param {string} cardId */
+/** What a Card says, shows and plays, or null when the lesson does not have it. @param {Taught} lesson @param {string} cardId */
 export function cardWording(lesson, cardId) {
   for (const concept of lesson.concepts) {
     const card = concept.cards.find(({ id }) => id === cardId);
     if (card) {
       const flow = cardFlow(lesson, card).map((part) =>
-        "text" in part ? spaced(part.text) : part.slides,
+        "text" in part ? spaced(part.text) : part,
       );
       return JSON.stringify([spaced(card.heading), ...flow]);
     }

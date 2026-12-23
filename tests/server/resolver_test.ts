@@ -5,7 +5,8 @@ import {
   authoredLesson,
   DEMO_LESSON as lesson,
 } from "../support/demo-lesson.ts";
-import { DOT, ofType, onFirstCard } from "../support/slides.ts";
+import { DOT, ofType, onFirstCard, SCALE } from "../support/slides.ts";
+import { readNotes } from "../../src/server/tunes.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import {
   MAX_DOCUMENT_BYTES,
@@ -329,7 +330,7 @@ test("a document must name its schema: schemaVersion alone is not lesson/v1", as
 test("Slides come back as they were sent, and a lesson without them keeps its fingerprint", async () => {
   const drawn = await resolveLesson(onFirstCard(structuredClone(lesson)));
   assert(drawn.valid, JSON.stringify(drawn.diagnostics));
-  expect(drawn.normalizedLesson.media?.[0].slides).toStrictEqual(DOT);
+  expect(drawn.normalizedLesson.media?.[0]).toMatchObject({ slides: DOT });
   const again = await resolveLesson({
     ...drawn.normalizedLesson,
     schema: "lesson/v1",
@@ -381,4 +382,81 @@ test("words that show before the answer and name it bring a warning", async () =
     .find(({ id }) => id === mcq.key);
   assert(right);
   expect(await told(right.text, () => ({ question: mcq.id }))).toEqual(warned);
+});
+
+/** The demo lesson with these Sounds at these places, resolved with the notes read. */
+function withSounds(
+  sounds: (lesson: AuthoredLesson) => { at: object; sound: object }[],
+) {
+  const input = authoredLesson(lesson.title);
+  return resolveLesson({ ...input, media: sounds(input) }, readNotes);
+}
+
+test("a Sound comes back with the notes it holds, on a refused lesson too", async () => {
+  const card = ({ concepts }: AuthoredLesson) => ({
+    card: concepts[0].cards[0].id,
+    after: 1,
+  });
+  const good = await withSounds((input) => [{ at: card(input), sound: SCALE }]);
+  assert(good.valid, JSON.stringify(good.diagnostics));
+  expect(good.diagnostics).toStrictEqual([]);
+  expect(good.normalizedLesson.media?.[0]).toMatchObject({ sound: SCALE });
+  const scale = ["C4 D4 E4 F4 | G4 A4 B4 C5"];
+  const sounds = [{ path: "/media/0/sound", voices: scale, seconds: 4 }];
+  expect(good.sounds).toStrictEqual(sounds);
+
+  const abc = "M:4/4\nL:1/4\nK:C\nC | D E F | G |]";
+  const bad = await withSounds((input) => [
+    { at: card(input), sound: { abc } },
+  ]);
+  expect(bad.diagnostics.map(({ code }) => code)).toStrictEqual(["sound.abc"]);
+  expect(bad.diagnostics[0].message).toContain("Bar 2 has 3 quarter notes");
+  expect(bad.sounds?.[0].voices).toStrictEqual(["C4 | D4 E4 F4 | G4"]);
+
+  const after = await withSounds((input) => [
+    { at: card(input), sound: { ...SCALE, staff: "after" } },
+  ]);
+  expect(after.diagnostics.map(({ code }) => code)).toStrictEqual([
+    "sound.staff",
+  ]);
+});
+
+test("without the library a Sound is taken as it is, and a warning says that nobody read it", async () => {
+  const input = authoredLesson(lesson.title);
+  const at = { card: input.concepts[0].cards[0].id, after: 0 };
+  const alone = await resolveLesson({
+    ...input,
+    media: [{ at, sound: SCALE }],
+  });
+  expect(alone.valid).toBe(true);
+  expect(alone.sounds).toBeUndefined();
+  expect(alone.diagnostics.map(({ code }) => code)).toStrictEqual([
+    "sound.unread",
+  ]);
+  const read = await withSounds(() => [{ at, sound: SCALE }]);
+  expect(alone.fingerprint).toStrictEqual(read.fingerprint);
+});
+
+test("a Question that plays or names its answer brings a warning, and a staff that waits does not", async () => {
+  const mcq = ofType(lesson, "mcq");
+  const concept = lesson.concepts.find(({ id }) => id === mcq.conceptId);
+  assert(concept);
+  const right = concept.options.find(({ id }) => id === mcq.key);
+  const abc = (note: string) => `L:1/4\nK:C\n${note}`;
+  const asks = async (sound: object) => {
+    const { valid, diagnostics } = await withSounds(() => [
+      { at: { question: mcq.id }, sound },
+      ...concept.options.map(({ id }, index) => ({
+        at: { concept: concept.id, option: id },
+        sound: { abc: abc(id === mcq.key ? "C" : "DE"[index % 2]) },
+      })),
+    ]);
+    assert(valid, JSON.stringify(diagnostics));
+    return diagnostics.map(({ code }) => code);
+  };
+  expect(await asks({ abc: abc("G") })).toStrictEqual([]);
+  expect(await asks({ abc: abc("C") })).toStrictEqual(["media.answer"]);
+  const say = `This is: ${right?.text}`;
+  expect(await asks({ abc: abc("G"), say })).toStrictEqual(["media.answer"]);
+  expect(await asks({ abc: abc("G"), say, staff: "after" })).toStrictEqual([]);
 });

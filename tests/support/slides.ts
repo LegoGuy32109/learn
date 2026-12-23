@@ -1,7 +1,9 @@
-// Slides for tests: one valid set, and every way to break it with the code that names the mistake.
+// Slides and Sounds for tests: a valid one of each, and every way to break them with the code that
+// names the mistake.
 import type {
   Question,
   Slides as SlideSet,
+  Sound,
 } from "../../src/shared/lessons/types.d.ts";
 import type { AuthoredLesson } from "./demo-lesson.ts";
 
@@ -26,6 +28,13 @@ export const DOT: SlideSet = {
       ],
     },
   ],
+};
+
+/** One octave of C major. */
+export const SCALE: Sound = {
+  abc: "M:4/4\nL:1/4\nQ:1/4=120\nK:C\nC D E F | G A B c |]",
+  say: "Eight notes going up.",
+  staff: "shown",
 };
 
 /** The demo lesson with these Slides on its first Card, after `after` paragraphs. */
@@ -72,6 +81,14 @@ function onOptions(
   }));
 }
 
+/** Put this Sound in place of the Slides. */
+function sound(value: unknown) {
+  return (entry: Entry) => {
+    Reflect.deleteProperty(entry, "slides");
+    Object.assign(entry, { sound: value });
+  };
+}
+
 /** One broken lesson each: the code, whether the JSON Schema refuses it too, and the change that breaks it. */
 export const BROKEN_SLIDES: [
   code: string,
@@ -82,6 +99,13 @@ export const BROKEN_SLIDES: [
   ) => void,
 ][] = [
   ["media.list", true, (_, lesson) => (lesson.media = {})],
+  ["media.list", true, (entry, lesson) => (lesson.media = Array(101).fill({}))],
+  ["sound.shape", true, sound({ ...SCALE, volume: 11 })],
+  ["sound.shape", true, sound(SCALE.abc)],
+  ["sound.abc", true, sound({ say: "No notes." })],
+  ["sound.abc", true, sound({ abc: `K:C\n${"C ".repeat(1000)}` })],
+  ["sound.say", true, sound({ ...SCALE, say: "" })],
+  ["sound.staff", true, sound({ ...SCALE, staff: "hidden" })],
   ["media.entry", true, (entry) => Object.assign(entry, { sound: {} })],
   ["media.entry", true, (entry) => Reflect.deleteProperty(entry, "slides")],
   ["media.at", true, (entry) => (entry.at.after = -1)],
