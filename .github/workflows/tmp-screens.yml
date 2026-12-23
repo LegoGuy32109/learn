@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [device, library, rest, audit, pictures]
+        part: [device, pictures]
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
