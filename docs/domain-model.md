@@ -77,6 +77,14 @@ one to be found.
 The filters are one list in `src/client/library/shelf-view.js`. A later state,
 such as a lesson an agent flagged for deletion, is one more entry there.
 
+## Agents
+
+- **Agent**: An AI model that works with lessons through the API for the
+  learner. It is not an account and never signs in.
+- **Label**: The public word an agent sends in `x-learn-label` to act on the
+  learner's lessons. It is not a key, a token or a tag, and it protects nothing.
+  The design is in `docs/agent-api.md`; it is not built.
+
 ## Learning evidence
 
 Persist three learning event types in the first milestone:
