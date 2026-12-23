@@ -46,19 +46,31 @@ It cannot read what belongs to signing in: passkeys, sessions, invites and
 personal tokens. Drill answers and unsubmitted drafts never leave the device, so
 no agent sees them.
 
-### A Card holds text and simple formatting
+### A Card holds text, simple formatting and named colors
 
-A Card's heading and paragraphs may use `<code>`, `<em>` and `<strong>`,
-without attributes. No other markup is allowed: no script, link, image or style.
-A link belongs in the lesson's `sources`.
+A Card's heading and paragraphs, and a Question's feedback, may use:
+
+| Markup | For |
+| --- | --- |
+| `<code>`, `<em>`, `<strong>` | Code, italics and bold, without attributes |
+| `<span data-color="red">` | Colored text |
+| `<mark data-color="yellow">` | A background highlight; plain `<mark>` is yellow |
+
+The colors are `red`, `orange`, `yellow`, `green`, `blue` and `purple`. The app
+owns the exact shade of each, one for the light theme and one for the dark, so
+text stays readable in both. A `style`, a `class` or a hex value is refused.
+Color never carries the meaning alone: the text must read the same without it.
+
+No other markup is allowed: no script, link or image. A link belongs in the
+lesson's `sources`.
 
 - The resolver refuses anything else with a diagnostic that names the tag and
   the fix, such as writing `&lt;T&gt;` for a literal `<T>`. It never cleans a
   document silently, so the agent knows what was stored.
 - The rule is part of `lesson/v1`, so it holds for a token as well as the label.
-- The browser shows only those three tags whatever the database holds, because
-  older revisions were stored before the rule.
+- The browser shows only this markup whatever the database holds, because older
+  revisions were stored before the rule.
 
-This comes first when the API is built. Today a Card is shown as raw HTML, so a
-script in one would run in the learner's signed-in browser. Check the lessons
-already in production against the rule before the resolver enforces it.
+This comes first when the API is built. Today Cards and feedback are shown as raw
+HTML, so a script in one would run in the learner's signed-in browser. Check the
+lessons already in production against the rule before the resolver enforces it.
