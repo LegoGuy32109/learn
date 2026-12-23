@@ -75,26 +75,30 @@ This comes first when the API is built. Today Cards and feedback are shown as ra
 HTML, so a script in one would run in the learner's signed-in browser. Check the
 lessons already in production against the rule before the resolver enforces it.
 
-### Delete hides a lesson and keeps it in the database
+### Delete is real for agents, and the learner can restore
 
 `DELETE` sets `deleted_at` on the lesson. There is no flag for deletion and no
-question to the learner. A deleted lesson leaves the shelf, the lists, the tags
-and its learning URL at once. Its revisions, tags and progress stay in the
-database.
+question to the learner. A deleted lesson leaves the shelf's lists, the tags and
+its learning URL at once, and moves to the shelf's **Deleted** tab. Its
+revisions, tags and progress stay in the database.
 
-- Nothing in the API or the app brings a lesson back. Someone with access to the
-  database clears `deleted_at`. The reply to a delete says so.
+- Any signed-in user restores their own lessons from the Deleted tab, one or
+  many at once. A restored lesson comes back with its tags and all its progress.
+- The Deleted tab shows which agent deleted each lesson and when, so a bad batch
+  is easy to see and select.
+- An agent cannot restore. The reply to a delete says where the learner can.
 - Deleting a lesson that is already deleted succeeds and changes nothing.
-- The delete records the agent's name and the time, so a bad batch can be found
-  and brought back with one statement.
-- Sending the same document again does not bring the lesson back. It answers
-  `409` with `code: "lesson.deleted"`, because a fingerprint belongs to one
-  revision.
-- The shelf reply lists the IDs of deleted lessons. Without that, a device that
-  holds a copy would take the lesson for one the server never had, show it as
-  "Sync failed" and offer to erase its progress for good.
+- Reading a deleted lesson answers `410`, and sending the same document again
+  answers `409`, both with `code: "lesson.deleted"`. A fingerprint belongs to one
+  revision, so the same document cannot become a second lesson.
+- The shelf reply lists deleted lessons in a field of their own, not in
+  `lessons`. An installed copy from before the change then never shows one as
+  live. A device that holds a copy must read that field too: otherwise it takes
+  the lesson for one the server never had, shows "Sync failed" and offers to
+  erase its progress for good.
 - The server still accepts progress for a deleted lesson from a device that was
-  offline, so a restored lesson has all of it.
+  offline.
+- Nothing is purged. A permanent delete is a later decision.
 
-Accepted cost: anyone who has the label can delete every lesson at once, and the
-shelf stays empty until the database is repaired.
+Accepted cost: anyone who has the label can delete every lesson at once. The
+learner selects them all in the Deleted tab and restores them.

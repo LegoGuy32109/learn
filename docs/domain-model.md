@@ -83,10 +83,10 @@ one more entry there.
   learner. It is not an account and never signs in.
 - **Label**: The public word an agent sends in `x-learn-label` to act on the
   learner's lessons. It is not a key, a token or a tag, and it protects nothing.
-- **Deleted**: A date on a lesson that takes it out of the application
-  everywhere. Its revisions and progress stay in the database, and only someone
-  with database access can bring it back. Archived is different: the learner can
-  still see and restore an archived lesson.
+- **Deleted**: A date on a lesson that takes it off the shelf and closes its
+  learning URL. Its revisions and progress stay, and the learner can restore it
+  from the Deleted tab. Archived is different: an archived lesson can still be
+  opened and studied, and the learner put it away, not an agent.
 
 The design is in `docs/agent-api.md`; it is not built.
 
