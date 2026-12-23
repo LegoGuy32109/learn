@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [e2e1, e2e2, audit, pictures, webkit]
+        part: [e2e1, e2e2, audit, pictures]
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -34,8 +34,22 @@ jobs:
           esac
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.part }}", path: results, retention-days: 3 }
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    env: { HOME: /root }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          apt-get install -y unzip >/dev/null 2>&1 || true
+          npm install -g bun@1.4 >/dev/null 2>&1; bun --version; bun install --frozen-lockfile
+          mkdir -p results/webkit; r=$PWD/results/webkit
+          for f in corrections comments; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; timeout 120 bun test --no-env-file --timeout 60000 ./tests/e2e/webkit_${f}_test.ts >> $r/log.txt 2>&1 || true; done
+      - uses: actions/upload-artifact@v4
+        with: { name: webkit, path: results, retention-days: 3 }
   collect:
-    needs: run
+    needs: [run, webkit]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -47,6 +61,7 @@ jobs:
       - run: |
           git switch -q --orphan tmp-learning-results
           cp -r /tmp/results/* .
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
           git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "Results for ${GITHUB_SHA}"
           git push -q -f origin tmp-learning-results

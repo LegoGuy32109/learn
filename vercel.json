@@ -8,15 +8,27 @@
     {
       "source": "/(css|js|icons|tools|docs|plugin)/(.*)",
       "headers": [
-        { "key": "x-content-type-options", "value": "nosniff" },
-        { "key": "referrer-policy", "value": "same-origin" }
+        {
+          "key": "x-content-type-options",
+          "value": "nosniff"
+        },
+        {
+          "key": "referrer-policy",
+          "value": "same-origin"
+        }
       ]
     },
     {
       "source": "/tools/lesson-validator.d.ts",
       "headers": [
-        { "key": "content-type", "value": "text/plain; charset=utf-8" }
+        {
+          "key": "content-type",
+          "value": "text/plain; charset=utf-8"
+        }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
 }
