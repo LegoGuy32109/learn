@@ -1,0 +1,51 @@
+# Temporary, on its own throwaway branch: runs the browser tests and takes pictures of made-up
+# lessons, and leaves the results on a second throwaway branch.
+name: Screens (temporary)
+on:
+  push:
+    branches: [tmp-learning-screens]
+concurrency: { group: "tmp-${{ github.sha }}", cancel-in-progress: true }
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [e2e1, e2e2, audit, pictures, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.x }
+      - timeout-minutes: 6
+        run: bun install --frozen-lockfile && bunx playwright install --with-deps chromium webkit
+      - name: Work
+        run: |
+          mkdir -p results/${{ matrix.part }}; r=$PWD/results/${{ matrix.part }}
+          case ${{ matrix.part }} in
+            e2e1) timeout 240 bun test --no-env-file --timeout 180000 $(ls ./tests/e2e/*_test.ts | awk 'NR%2') > $r/log.txt 2>&1 || true ;;
+            e2e2) timeout 240 bun test --no-env-file --timeout 180000 $(ls ./tests/e2e/*_test.ts | awk '!(NR%2)') > $r/log.txt 2>&1 || true ;;
+            flake) for i in 1 2 3 4 5; do timeout 60 bun test --no-env-file --timeout 180000 ./tests/e2e/comments_test.ts ./tests/e2e/update_test.ts ./tests/e2e/pwa_offline_test.ts >> $r/log.txt 2>&1 || true; done ;;
+            webkit) for f in comments deleted; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; timeout 90 bun test --no-env-file --timeout 40000 ./tests/e2e/webkit_${f}_test.ts >> $r/log.txt 2>&1 || true; done ;;
+            audit) bun run audit:phone > $r/log.txt 2>&1 || true ;;
+            pictures) timeout 120 bun tests/tmp-screens/screens.ts $r > $r/log.txt 2>&1 || true ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.part }}", path: results, retention-days: 3 }
+  collect:
+    needs: run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/results, merge-multiple: true }
+      - run: |
+          git switch -q --orphan tmp-learning-results
+          cp -r /tmp/results/* .
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Results for ${GITHUB_SHA}"
+          git push -q -f origin tmp-learning-results
