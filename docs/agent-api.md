@@ -12,6 +12,10 @@ built: `docs/api-v1.md`, "Labels for agents" and "Deleted lessons".
 update reaches a started lesson by itself, and agents reply to comments. The second is built:
 `docs/api-v1.md`, "Threads". Until the first is, this document says how it works.
 
+`docs/card-media.md` is the design after that, and is being built. It adds sound and
+pictures to lessons, so it will change "A Card holds text, simple
+formatting and named colors" below.
+
 ## Purpose
 
 Any agent that can run `curl` can work with a learner's lessons, without an API
