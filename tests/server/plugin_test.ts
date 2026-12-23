@@ -472,6 +472,18 @@ const TOKEN = "learn_pat_testprefix_" + "s".repeat(43);
 class MemoryLessons implements LessonRepository {
   revisions: StoredRevision[] = [];
   constructor(private fixture: Lesson) {}
+  deletedLessons() {
+    return Promise.resolve([]);
+  }
+  isDeleted() {
+    return Promise.resolve(false);
+  }
+  deleteLesson() {
+    return Promise.resolve(false);
+  }
+  restore() {
+    return Promise.resolve(0);
+  }
   featured() {
     return Promise.resolve(this.fixture);
   }

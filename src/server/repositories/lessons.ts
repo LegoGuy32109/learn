@@ -1,5 +1,9 @@
 import type { Client, Row } from "../db.ts";
-import { NotFoundError, StaleRevisionError } from "../errors.ts";
+import {
+  DeletedLessonError,
+  NotFoundError,
+  StaleRevisionError,
+} from "../errors.ts";
 import type {
   RevisionListing,
   RevisionStatus,
@@ -33,6 +37,12 @@ export interface StoredRevision {
  * and the route adds the progress, which another repository owns. */
 export type ShelfLesson = Omit<ShelfLessonReply, "progress">;
 
+/** A deleted lesson, with when it went and the name of the agent that deleted it. */
+export interface DeletedLesson extends ShelfLesson {
+  deletedAt: number;
+  deletedBy: string | null;
+}
+
 /** Tags to add to a lesson and tags to take off it. */
 export interface TagChange {
   add: string[];
@@ -47,6 +57,10 @@ export interface LessonStanding {
   tags: string[];
 }
 
+/**
+ * A deleted lesson is on nobody's shelf: only `deletedLessons`, `isDeleted`, `restore` and
+ * `learnableRevision` still find it. Sending its document again throws `DeletedLessonError`.
+ */
 export interface LessonRepository {
   /** The newest published revision, or null when nothing is published yet. */
   featured(): Promise<Lesson | null>;
@@ -81,6 +95,18 @@ export interface LessonRepository {
   listMine(accountId: string): Promise<RevisionListing[]>;
   /** Every lesson the account owns, newest revision first. */
   shelf(accountId: string): Promise<ShelfLesson[]>;
+  /** The account's deleted lessons, the last one deleted first. */
+  deletedLessons(accountId: string): Promise<DeletedLesson[]>;
+  /** Whether this is a deleted lesson of the account. */
+  isDeleted(accountId: string, lessonId: string): Promise<boolean>;
+  /** Take one lesson off the shelf. False when it is not there: never the account's, or already deleted. */
+  deleteLesson(
+    accountId: string,
+    lessonId: string,
+    deletedBy: string | null,
+  ): Promise<boolean>;
+  /** Put deleted lessons back as they were. Returns how many of them the account owns. */
+  restore(accountId: string, lessonIds: string[]): Promise<number>;
   /**
    * Put lessons away, or bring them back. Lessons the account does not own are skipped. Returns how
    * many it owns; naming a lesson already in that state changes nothing and still counts.
@@ -102,8 +128,8 @@ export interface LessonRepository {
   /** Every tag the account uses, with how many of its lessons carry it, in order of name. */
   tags(accountId: string): Promise<TagCount[]>;
   /**
-   * One revision the account may record progress on: any revision of a lesson it owns, or any
-   * published revision. Null otherwise, so progress on an unknown revision is refused.
+   * One revision the account may record progress on: any revision of a lesson it owns, a deleted one
+   * included because a device may have been offline, or any published revision. Null otherwise, so progress on an unknown revision is refused.
    */
   learnableRevision(
     accountId: string,
@@ -178,7 +204,7 @@ export class TursoLessonRepository implements LessonRepository {
 
   async featured(): Promise<Lesson | null> {
     const result = await this.db.execute(
-      "SELECT * FROM lesson_revisions WHERE status = 'published' ORDER BY published_at DESC LIMIT 1",
+      "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.status = 'published' AND l.deleted_at IS NULL ORDER BY r.published_at DESC LIMIT 1",
     );
     if (!result.rows.length) return null;
     return (await this.hydrate(result.rows[0])).content;
@@ -192,7 +218,7 @@ export class TursoLessonRepository implements LessonRepository {
       accountId,
       resolved.fingerprint,
     );
-    if (duplicate) return duplicate;
+    if (duplicate) return await this.live(accountId, duplicate);
     const lessonId = crypto.randomUUID();
     return await this.insert(accountId, lessonId, 1, resolved, true);
   }
@@ -207,12 +233,13 @@ export class TursoLessonRepository implements LessonRepository {
       accountId,
       resolved.fingerprint,
     );
-    if (duplicate) return duplicate;
+    if (duplicate) return await this.live(accountId, duplicate);
     const lesson = await this.db.execute({
-      sql: "SELECT id FROM lessons WHERE id = ? AND owner_account_id = ?",
+      sql: "SELECT deleted_at FROM lessons WHERE id = ? AND owner_account_id = ?",
       args: [lessonId, accountId],
     });
     if (!lesson.rows.length) throw new NotFoundError("Lesson not found");
+    if (lesson.rows[0].deleted_at != null) throw new DeletedLessonError();
     const newest = await this.newestRevision(lessonId);
     if (base && newest.id !== base) throw new StaleRevisionError(newest.id);
     try {
@@ -229,6 +256,17 @@ export class TursoLessonRepository implements LessonRepository {
       if (latest.id !== newest.id) throw new StaleRevisionError(latest.id);
       throw error;
     }
+  }
+
+  /** A document the account sent before, unless its lesson was deleted. */
+  private async live(
+    accountId: string,
+    stored: StoredRevision,
+  ): Promise<StoredRevision> {
+    if (await this.isDeleted(accountId, stored.lessonId)) {
+      throw new DeletedLessonError();
+    }
+    return stored;
   }
 
   private async newestRevision(
@@ -249,7 +287,7 @@ export class TursoLessonRepository implements LessonRepository {
     const places = lessonIds.map(() => "?").join(", ");
     const [result, tags] = await Promise.all([
       this.db.execute({
-        sql: `SELECT l.id, (SELECT r.id FROM lesson_revisions r WHERE r.lesson_id = l.id ORDER BY r.revision_number DESC LIMIT 1) AS revision_id, EXISTS (SELECT 1 FROM archived_lessons a WHERE a.lesson_id = l.id AND a.account_id = l.owner_account_id) AS archived FROM lessons l WHERE l.owner_account_id = ? AND l.id IN (${places})`,
+        sql: `SELECT l.id, (SELECT r.id FROM lesson_revisions r WHERE r.lesson_id = l.id ORDER BY r.revision_number DESC LIMIT 1) AS revision_id, EXISTS (SELECT 1 FROM archived_lessons a WHERE a.lesson_id = l.id AND a.account_id = l.owner_account_id) AS archived FROM lessons l WHERE l.owner_account_id = ? AND l.deleted_at IS NULL AND l.id IN (${places})`,
         args: [accountId, ...lessonIds],
       }),
       this.tagsByLesson(accountId),
@@ -268,7 +306,7 @@ export class TursoLessonRepository implements LessonRepository {
     revisionId: string,
   ): Promise<StoredRevision | null> {
     const result = await this.db.execute({
-      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = ? AND r.lesson_id = ? AND l.owner_account_id = ?",
+      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = ? AND r.lesson_id = ? AND l.owner_account_id = ? AND l.deleted_at IS NULL",
       args: [revisionId, lessonId, accountId],
     });
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
@@ -279,30 +317,89 @@ export class TursoLessonRepository implements LessonRepository {
     lessonId: string,
   ): Promise<StoredRevision | null> {
     const result = await this.db.execute({
-      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.lesson_id = ? AND l.owner_account_id = ? ORDER BY r.revision_number DESC LIMIT 1",
+      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.lesson_id = ? AND l.owner_account_id = ? AND l.deleted_at IS NULL ORDER BY r.revision_number DESC LIMIT 1",
       args: [lessonId, accountId],
     });
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
   }
 
   async shelf(accountId: string): Promise<ShelfLesson[]> {
+    const shelved = await this.shelved(
+      accountId,
+      "l.deleted_at IS NULL",
+      "r.created_at DESC, l.id",
+    );
+    return shelved.map(({ lesson }) => lesson);
+  }
+
+  async deletedLessons(accountId: string): Promise<DeletedLesson[]> {
+    const shelved = await this.shelved(
+      accountId,
+      "l.deleted_at IS NOT NULL",
+      "l.deleted_at DESC, l.id",
+    );
+    return shelved.map(({ lesson, row }) => ({
+      ...lesson,
+      deletedAt: Number(row.deleted_at),
+      deletedBy: row.deleted_by == null ? null : String(row.deleted_by),
+    }));
+  }
+
+  private async shelved(
+    accountId: string,
+    which: string,
+    order: string,
+  ): Promise<Array<{ lesson: ShelfLesson; row: Row }>> {
     const tagged = this.tagsByLesson(accountId);
     const result = await this.db.execute({
-      sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at, a.archived_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id LEFT JOIN archived_lessons a ON a.lesson_id = l.id AND a.account_id = l.owner_account_id WHERE l.owner_account_id = ? AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY r.created_at DESC, l.id",
+      sql: `SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at, a.archived_at, l.deleted_at, l.deleted_by FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id LEFT JOIN archived_lessons a ON a.lesson_id = l.id AND a.account_id = l.owner_account_id WHERE l.owner_account_id = ? AND ${which} AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY ${order}`,
       args: [accountId],
     });
     const tags = await tagged;
     return result.rows.map((row) => ({
-      lessonId: String(row.lesson_id),
-      title: String(row.instructional_title),
-      ...outline(JSON.parse(String(row.content_json)) as StoredContent),
-      latestRevisionId: String(row.revision_id),
-      latestRevisionNumber: Number(row.revision_number),
-      status: String(row.status) as StoredRevision["status"],
-      updatedAt: Number(row.created_at),
-      archived: row.archived_at != null,
-      tags: tags.get(String(row.lesson_id)) ?? [],
+      row,
+      lesson: {
+        lessonId: String(row.lesson_id),
+        title: String(row.instructional_title),
+        ...outline(JSON.parse(String(row.content_json)) as StoredContent),
+        latestRevisionId: String(row.revision_id),
+        latestRevisionNumber: Number(row.revision_number),
+        status: String(row.status) as StoredRevision["status"],
+        updatedAt: Number(row.created_at),
+        archived: row.archived_at != null,
+        tags: tags.get(String(row.lesson_id)) ?? [],
+      },
     }));
+  }
+
+  async isDeleted(accountId: string, lessonId: string): Promise<boolean> {
+    const result = await this.db.execute({
+      sql: "SELECT 1 FROM lessons WHERE id = ? AND owner_account_id = ? AND deleted_at IS NOT NULL",
+      args: [lessonId, accountId],
+    });
+    return result.rows.length > 0;
+  }
+
+  async deleteLesson(
+    accountId: string,
+    lessonId: string,
+    deletedBy: string | null,
+  ): Promise<boolean> {
+    const result = await this.db.execute({
+      sql: "UPDATE lessons SET deleted_at = ?, deleted_by = ? WHERE id = ? AND owner_account_id = ? AND deleted_at IS NULL",
+      args: [Date.now(), deletedBy, lessonId, accountId],
+    });
+    return result.rowsAffected > 0;
+  }
+
+  async restore(accountId: string, lessonIds: string[]): Promise<number> {
+    const result = await this.db.execute({
+      sql: `UPDATE lessons SET deleted_at = NULL, deleted_by = NULL WHERE owner_account_id = ? AND id IN (${lessonIds
+        .map(() => "?")
+        .join(", ")})`,
+      args: [accountId, ...lessonIds],
+    });
+    return result.rowsAffected;
   }
 
   /** The tags of every lesson that has any, in order of name. */
@@ -323,13 +420,13 @@ export class TursoLessonRepository implements LessonRepository {
     return byLesson;
   }
 
-  /** Those of the named lessons that the account owns. */
+  /** Those of the named lessons that are on the account's shelf. */
   private async owned(
     accountId: string,
     lessonIds: string[],
   ): Promise<string[]> {
     const result = await this.db.execute({
-      sql: `SELECT id FROM lessons WHERE owner_account_id = ? AND id IN (${lessonIds
+      sql: `SELECT id FROM lessons WHERE owner_account_id = ? AND deleted_at IS NULL AND id IN (${lessonIds
         .map(() => "?")
         .join(", ")})`,
       args: [accountId, ...lessonIds],
@@ -369,7 +466,7 @@ export class TursoLessonRepository implements LessonRepository {
 
   async tags(accountId: string): Promise<TagCount[]> {
     const result = await this.db.execute({
-      sql: "SELECT tag, COUNT(*) AS lessons FROM lesson_tags WHERE account_id = ? GROUP BY tag ORDER BY tag",
+      sql: "SELECT t.tag, COUNT(*) AS lessons FROM lesson_tags t JOIN lessons l ON l.id = t.lesson_id WHERE t.account_id = ? AND l.deleted_at IS NULL GROUP BY t.tag ORDER BY t.tag",
       args: [accountId],
     });
     return result.rows.map((row) => ({
@@ -416,7 +513,7 @@ export class TursoLessonRepository implements LessonRepository {
 
   async listMine(accountId: string): Promise<RevisionListing[]> {
     const result = await this.db.execute({
-      sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.fingerprint, r.created_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id WHERE l.owner_account_id = ? ORDER BY r.created_at DESC",
+      sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.fingerprint, r.created_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id WHERE l.owner_account_id = ? AND l.deleted_at IS NULL ORDER BY r.created_at DESC",
       args: [accountId],
     });
     return result.rows.map((row) => ({
@@ -532,6 +629,7 @@ export class FixtureLessonRepository implements LessonRepository {
   private revisions: StoredRevision[] = [];
   private archived = new Set<string>();
   private tagged = new Map<string, Set<string>>();
+  private deleted = new Map<string, { at: number; by: string | null }>();
   private clock: () => number;
 
   constructor(
@@ -555,7 +653,8 @@ export class FixtureLessonRepository implements LessonRepository {
 
   featured(): Promise<Lesson | null> {
     const published = this.revisions.filter(
-      (revision) => revision.status === "published",
+      ({ status, lessonId }) =>
+        status === "published" && !this.deleted.has(lessonId),
     );
     return Promise.resolve(published.at(-1)?.content ?? null);
   }
@@ -565,7 +664,7 @@ export class FixtureLessonRepository implements LessonRepository {
     resolved: ResolvedLesson,
   ): Promise<StoredRevision> {
     const duplicate = this.byFingerprint(accountId, resolved.fingerprint);
-    if (duplicate) return Promise.resolve(duplicate);
+    if (duplicate) return this.live(duplicate);
     const lessonId = crypto.randomUUID();
     this.owners.set(lessonId, accountId);
     return Promise.resolve(this.insert(lessonId, 1, resolved));
@@ -578,9 +677,12 @@ export class FixtureLessonRepository implements LessonRepository {
     base?: string,
   ): Promise<StoredRevision> {
     const duplicate = this.byFingerprint(accountId, resolved.fingerprint);
-    if (duplicate) return Promise.resolve(duplicate);
+    if (duplicate) return this.live(duplicate);
     if (this.owners.get(lessonId) !== accountId) {
       return Promise.reject(new NotFoundError("Lesson not found"));
+    }
+    if (this.deleted.has(lessonId)) {
+      return Promise.reject(new DeletedLessonError());
     }
     const newest = this.newest(lessonId);
     if (newest && base && newest.revisionId !== base) {
@@ -601,7 +703,7 @@ export class FixtureLessonRepository implements LessonRepository {
   standing(accountId: string, lessonIds: string[]): Promise<LessonStanding[]> {
     return Promise.resolve(
       lessonIds
-        .filter((id) => this.owners.get(id) === accountId)
+        .filter((id) => this.shelves(accountId, id))
         .map((lessonId) => ({
           lessonId,
           revisionId: this.newest(lessonId)!.revisionId,
@@ -616,7 +718,7 @@ export class FixtureLessonRepository implements LessonRepository {
     lessonId: string,
     revisionId: string,
   ): Promise<StoredRevision | null> {
-    if (this.owners.get(lessonId) !== accountId) return Promise.resolve(null);
+    if (!this.shelves(accountId, lessonId)) return Promise.resolve(null);
     return Promise.resolve(
       this.revisions.find(
         (revision) =>
@@ -629,13 +731,14 @@ export class FixtureLessonRepository implements LessonRepository {
     accountId: string,
     lessonId: string,
   ): Promise<StoredRevision | null> {
-    if (this.owners.get(lessonId) !== accountId) return Promise.resolve(null);
+    if (!this.shelves(accountId, lessonId)) return Promise.resolve(null);
     return Promise.resolve(this.newest(lessonId));
   }
 
   listMine(accountId: string): Promise<RevisionListing[]> {
     return Promise.resolve(
       this.owned(accountId)
+        .filter(({ lessonId }) => !this.deleted.has(lessonId))
         .sort((a, b) => b.createdAt - a.createdAt)
         .map(
           ({
@@ -659,21 +762,74 @@ export class FixtureLessonRepository implements LessonRepository {
     );
   }
 
-  shelf(accountId: string): Promise<ShelfLesson[]> {
+  /** Whether a lesson is on this account's shelf. */
+  private shelves(accountId: string, lessonId: string): boolean {
+    return (
+      this.owners.get(lessonId) === accountId && !this.deleted.has(lessonId)
+    );
+  }
+
+  private live(stored: StoredRevision): Promise<StoredRevision> {
+    return this.deleted.has(stored.lessonId)
+      ? Promise.reject(new DeletedLessonError())
+      : Promise.resolve(stored);
+  }
+
+  /** Every lesson the account owns, deleted ones included. */
+  private everyLesson(accountId: string): ShelfLesson[] {
     const lessonIds = [
       ...new Set(this.owned(accountId).map((revision) => revision.lessonId)),
     ];
+    return lessonIds.map((lessonId) =>
+      shelfLesson(
+        this.newest(lessonId)!,
+        this.archived.has(lessonId),
+        this.tagsOf(lessonId),
+      ),
+    );
+  }
+
+  shelf(accountId: string): Promise<ShelfLesson[]> {
     return Promise.resolve(
-      lessonIds
-        .map((lessonId) =>
-          shelfLesson(
-            this.newest(lessonId)!,
-            this.archived.has(lessonId),
-            this.tagsOf(lessonId),
-          ),
-        )
+      this.everyLesson(accountId)
+        .filter(({ lessonId }) => !this.deleted.has(lessonId))
         .sort((a, b) => b.updatedAt - a.updatedAt),
     );
+  }
+
+  deletedLessons(accountId: string): Promise<DeletedLesson[]> {
+    return Promise.resolve(
+      this.everyLesson(accountId)
+        .flatMap((lesson) => {
+          const gone = this.deleted.get(lesson.lessonId);
+          return gone
+            ? [{ ...lesson, deletedAt: gone.at, deletedBy: gone.by }]
+            : [];
+        })
+        .sort((a, b) => b.deletedAt - a.deletedAt),
+    );
+  }
+
+  isDeleted(accountId: string, lessonId: string): Promise<boolean> {
+    return Promise.resolve(
+      this.owners.get(lessonId) === accountId && this.deleted.has(lessonId),
+    );
+  }
+
+  deleteLesson(
+    accountId: string,
+    lessonId: string,
+    deletedBy: string | null,
+  ): Promise<boolean> {
+    if (!this.shelves(accountId, lessonId)) return Promise.resolve(false);
+    this.deleted.set(lessonId, { at: this.clock(), by: deletedBy });
+    return Promise.resolve(true);
+  }
+
+  restore(accountId: string, lessonIds: string[]): Promise<number> {
+    const owned = lessonIds.filter((id) => this.owners.get(id) === accountId);
+    for (const id of owned) this.deleted.delete(id);
+    return Promise.resolve(owned.length);
   }
 
   setArchived(
@@ -681,7 +837,7 @@ export class FixtureLessonRepository implements LessonRepository {
     lessonIds: string[],
     archived: boolean,
   ): Promise<number> {
-    const owned = lessonIds.filter((id) => this.owners.get(id) === accountId);
+    const owned = lessonIds.filter((id) => this.shelves(accountId, id));
     for (const id of owned) {
       if (archived) this.archived.add(id);
       else this.archived.delete(id);
@@ -698,7 +854,7 @@ export class FixtureLessonRepository implements LessonRepository {
     lessonIds: string[],
     { add, remove }: TagChange,
   ): Promise<TaggedLesson[]> {
-    const owned = lessonIds.filter((id) => this.owners.get(id) === accountId);
+    const owned = lessonIds.filter((id) => this.shelves(accountId, id));
     return Promise.resolve(
       owned.map((lessonId) => {
         const tags = this.tagged.get(lessonId) ?? new Set();
@@ -713,7 +869,7 @@ export class FixtureLessonRepository implements LessonRepository {
   tags(accountId: string): Promise<TagCount[]> {
     const counts = new Map<string, number>();
     for (const [lessonId, tags] of this.tagged) {
-      if (this.owners.get(lessonId) !== accountId) continue;
+      if (!this.shelves(accountId, lessonId)) continue;
       for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
     return Promise.resolve(

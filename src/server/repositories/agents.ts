@@ -25,7 +25,7 @@ export interface KnownLabel {
   revoked: boolean;
 }
 
-export type AgentAction = "add" | "update" | "tags" | "archive";
+export type AgentAction = "add" | "update" | "tags" | "archive" | "delete";
 
 /** One lesson a labeled call is about to change, and what it was before. */
 export interface PlannedChange {

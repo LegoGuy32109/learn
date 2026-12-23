@@ -68,13 +68,13 @@ export function capabilitiesFor(origin: string) {
         "lessons:read":
           "GET routes under /api/v1/lessons, GET /api/v1/shelf and GET /api/v1/tags",
         "lessons:write":
-          "POST routes under /api/v1/lessons, PUT /api/v1/shelf/archive and PUT /api/v1/shelf/tags",
+          "POST routes under /api/v1/lessons, DELETE /api/v1/lessons/{lessonId}, PUT /api/v1/shelf/archive and PUT /api/v1/shelf/tags",
       },
       label: {
         header: LABEL_HEADER,
         agentHeader: AGENT_HEADER,
         allows:
-          "Everything lessons:read allows, and adding, updating, tagging and archiving lessons. A change also needs the agent's name in agentHeader.",
+          "Everything lessons:read allows, and adding, updating, tagging, archiving and deleting lessons. A change also needs the agent's name in agentHeader.",
         from: "The agent's user copies it from Settings, inside a prompt.",
         changesPerHour: MAX_CHANGES_PER_HOUR,
       },

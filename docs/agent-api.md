@@ -5,8 +5,8 @@ far it is. `docs/api-v1.md` stays the contract for what the server does today.
 When a part is built, its contract moves there.
 `docs/adr/0001-label-for-agents.md` says why agents use a label.
 
-Labels, the guide, the error codes, the change log and the hourly limit are
-built: `docs/api-v1.md`, "Labels for agents".
+Labels, the guide, the error codes, the change log, the hourly limit and delete are
+built: `docs/api-v1.md`, "Labels for agents" and "Deleted lessons".
 
 ## Purpose
 
@@ -112,28 +112,13 @@ label: `docs/api-v1.md`, "Markup in Cards and feedback".
 
 ### Delete is real for agents, and the learner can restore
 
-`DELETE` sets `deleted_at` on the lesson. There is no flag for deletion and no
-question to the learner. A deleted lesson leaves the shelf's lists, the tags and
-its learning URL at once, and moves to the shelf's **Deleted** tab. Its
-revisions, tags and progress stay in the database.
+Built: `docs/api-v1.md`, "Deleted lessons". There is no flag for deletion and no question
+to the learner, any signed-in user restores their own lessons, and a permanent delete is a
+later decision.
 
-- Any signed-in user restores their own lessons from the Deleted tab, one or
-  many at once. A restored lesson comes back with its tags and all its progress.
-- The Deleted tab shows which agent deleted each lesson and when, so a bad batch
-  is easy to see and select.
-- An agent cannot restore. The reply to a delete says where the learner can.
-- Deleting a lesson that is already deleted succeeds and changes nothing.
-- Reading a deleted lesson answers `410`, and sending the same document again
-  answers `409`, both with `code: "lesson.deleted"`. A fingerprint belongs to one
-  revision, so the same document cannot become a second lesson.
-- The shelf reply lists deleted lessons in a field of their own, not in
-  `lessons`. An installed copy from before the change then never shows one as
-  live. A device that holds a copy must read that field too: otherwise it takes
-  the lesson for one the server never had, shows "Sync failed" and offers to
-  erase its progress for good.
-- The server still accepts progress for a deleted lesson from a device that was
-  offline.
-- Nothing is purged. A permanent delete is a later decision.
+A device with a copy of the application from before this change that holds a deleted lesson
+takes it for one the server never had. It still opens and syncs there, and archiving it
+offers to erase that device's copy. Synchronized progress is safe on the server.
 
 Accepted cost: anyone who has the label can delete every lesson of that account. The
 learner selects them all in the Deleted tab and restores them.
@@ -331,17 +316,11 @@ guide links them.
 
 Built: `src/server/api-docs/guide.ts` holds the text, and `docs/api-v1.md` the error
 codes. The guide lists only what the server does today, so each later step adds its
-lines: delete with step 5 and comments with step 7.
+lines: comments with step 7.
 
 ### An error tells the agent what to do next
 
-Built, with these codes still to come:
-
-| Status | `code` | `detail` tells the agent to |
-| --- | --- | --- |
-| `409`, `410` | `lesson.deleted` | ask the user to restore the lesson in the Deleted tab |
-
-No reply ever contains the right label.
+Built: `docs/api-v1.md`, "Labels for agents". No reply ever contains the right label.
 
 ## Routes
 
@@ -349,8 +328,6 @@ What is left to build. The routes that take a label today are in `docs/api-v1.md
 
 | Route | Today | With this design |
 | --- | --- | --- |
-| `DELETE /api/v1/lessons/{id}` | None | New: token or label |
-| `PUT /api/v1/shelf/restore` | None | New: session only |
 | `POST /api/v1/accounts` | None | New, public: starts the passkey sign-up |
 | `POST /api/v1/sign-in-invites` | Token | Also the session, to add a device |
 | `POST /api/v1/recoveries` | None | New, public: starts a new passkey with the code |
@@ -381,7 +358,7 @@ allow. There `learn.joshhale.me` has to be on the list first.
 4. **Built.** The guide and the error codes. Now one account can use the agent API. The
    check for a stale revision came with it, because an update has to name its base from
    its first day.
-5. Delete, with the Deleted tab.
+5. **Built.** Delete, with the Deleted tab.
 6. Undoing an update, and undoing what one label changed.
 7. Comments: the table and routes, then the tooltip and the highlights.
 8. Adding and removing devices, and the recovery code.

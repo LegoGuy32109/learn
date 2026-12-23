@@ -16,7 +16,11 @@ import {
   randomSessionKey,
 } from "./server/identity/sessions.ts";
 import { redactedErrorText } from "./server/identity/redaction.ts";
-import { NotFoundError, StaleRevisionError } from "./server/errors.ts";
+import {
+  DeletedLessonError,
+  NotFoundError,
+  StaleRevisionError,
+} from "./server/errors.ts";
 import { problem } from "./server/http.ts";
 import { API_REVISION, API_REVISION_HEADER } from "./shared/api/revision.js";
 import type { OutdatedClientReply } from "./shared/api/v1.d.ts";
@@ -160,6 +164,11 @@ export function createApp(dependencies: Dependencies) {
     } catch (error) {
       if (error instanceof NotFoundError) {
         return problem(404, "Not found", error.message);
+      }
+      if (error instanceof DeletedLessonError) {
+        return problem(409, "Deleted lesson", error.message, {
+          code: "lesson.deleted",
+        });
       }
       if (error instanceof StaleRevisionError) {
         return problem(409, "Stale revision", error.message, {

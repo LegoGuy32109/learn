@@ -20,6 +20,7 @@ import {
   fetchRevision,
   changeTags,
   fetchShelf,
+  restoreLessons,
   setArchived,
 } from "../../src/client/library/remote.js";
 import { installPwa } from "../../src/client/pwa/register.js";
@@ -149,7 +150,7 @@ async function loadShelf() {
     // Before the client's first report the word stays: the cycle after the next render settles it.
     if (synced.status !== "hidden") showSync(synced);
     if (fetched.ok) {
-      state.remote = fetched.value.lessons;
+      state.remote = fetched.value;
       state.remoteStatus = "ok";
       await localRepository.projection(SHELF_PROJECTION, state.remote);
     } else if (fetched.status === 401) {
@@ -254,6 +255,16 @@ async function adoptRemoteEpoch() {
   const stream = await sync.adoptRemoteEpoch();
   if (!stream) return;
   location.assign(`/learn/${encodeURIComponent(stream.id)}`);
+}
+
+/** Why a learning URL opens nothing. @param {ShelfEntry|undefined} entry */
+function whyClosed(entry) {
+  if (entry) {
+    return "This lesson was deleted. You can restore it in the Deleted tab of your shelf.";
+  }
+  return account.signedIn
+    ? "This lesson is not on your shelf."
+    : "This lesson is not on this device yet.";
 }
 
 /** The navigation surface every page renders against. @typedef {typeof nav} Nav */
@@ -369,6 +380,27 @@ const nav = {
     return { moved, onlyHere: local };
   },
   /**
+   * Put deleted lessons back on the shelf. Only the learner can: an agent that deleted one cannot.
+   * @param {string[]} lessonIds
+   * @returns {Promise<boolean>}
+   */
+  async restore(lessonIds) {
+    state.notice = null;
+    const outcome = await restoreLessons(lessonIds);
+    if (!outcome.ok) {
+      state.notice = `Could not restore. ${outcome.message}`;
+      return false;
+    }
+    const back = new Set(lessonIds);
+    state.remote = (state.remote ?? []).map((lesson) => {
+      if (!back.has(lesson.lessonId)) return lesson;
+      const { deletedAt: _at, deletedBy: _by, ...live } = lesson;
+      return live;
+    });
+    await localRepository.projection(SHELF_PROJECTION, state.remote);
+    return true;
+  },
+  /**
    * Erase lessons that only this device has. The learner confirmed; the server is asked once more,
    * because the question may have stood open for a while.
    * @param {string[]} lessonIds
@@ -420,11 +452,9 @@ const nav = {
     const entry = state.shelf.find(
       (candidate) => candidate.lessonId === lessonId,
     );
-    if (!entry) {
+    if (!entry || entry.deletedAt !== null) {
       if (state.surface !== "prompt") return;
-      state.promptReason = nav.account.signedIn
-        ? "This lesson is not on your shelf."
-        : "This lesson is not on this device yet.";
+      state.promptReason = whyClosed(entry);
       return render();
     }
     const failure = await openEntry(entry);
@@ -590,10 +620,8 @@ async function openFromUrl(lessonId, recorded) {
   const entry = state.shelf.find(
     (candidate) => candidate.lessonId === lessonId,
   );
-  if (!entry) {
-    state.promptReason = nav.account.signedIn
-      ? "This lesson is not on your shelf."
-      : "This lesson is not on this device yet.";
+  if (!entry || entry.deletedAt !== null) {
+    state.promptReason = whyClosed(entry);
     state.surface = "prompt";
     return;
   }

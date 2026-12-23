@@ -3,7 +3,9 @@
 // session cookie or a bearer token, through the one current-account resolver.
 import type {
   ArchiveReply,
+  LessonDeletedReply,
   LessonsReply,
+  RestoreReply,
   ShelfReply,
   TagsChangedReply,
   TagsReply,
@@ -16,8 +18,10 @@ import {
   authorize,
   type Caller,
   change,
+  learner,
 } from "../agents/access.ts";
 import type { Dependencies } from "../dependencies.ts";
+import { DeletedLessonError } from "../errors.ts";
 import { crossSite, json, jsonBody, problem } from "../http.ts";
 import type { ProgressSummary } from "../repositories/progress.ts";
 import type { PlannedChange } from "../repositories/agents.ts";
@@ -150,6 +154,23 @@ function created(stored: StoredRevision): Response {
   return json(stored, 201, { location });
 }
 
+/** The answer to a read of a lesson that is not on the shelf: deleted, or not the account's at all. */
+async function missing(
+  { lessons }: Dependencies,
+  accountId: string,
+  lessonId: string,
+  detail: string,
+): Promise<Response> {
+  return (await lessons.isDeleted(accountId, lessonId))
+    ? agentProblem(
+        410,
+        "Deleted lesson",
+        "lesson.deleted",
+        "This lesson was deleted. It can be restored in the Deleted tab of the shelf.",
+      )
+    : problem(404, "Not found", detail);
+}
+
 function notOnShelf(): Response {
   return problem(404, "Not found", "No such lesson on this shelf.");
 }
@@ -184,7 +205,11 @@ async function alreadyStored(
     caller.accountId,
     resolved.fingerprint,
   );
-  return stored && created(stored);
+  if (!stored) return null;
+  if (await lessons.isDeleted(caller.accountId, stored.lessonId)) {
+    throw new DeletedLessonError();
+  }
+  return created(stored);
 }
 
 export function lessonRoutes(dependencies: Dependencies): Route[] {
@@ -207,19 +232,46 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     route("GET", "/api/v1/shelf", async (request) => {
       const accountId = await reader(request, dependencies);
       if (accountId instanceof Response) return accountId;
-      const [lessons, summaries] = await Promise.all([
+      const [lessons, deleted, summaries] = await Promise.all([
         dependencies.lessons.shelf(accountId),
+        dependencies.lessons.deletedLessons(accountId),
         dependencies.progress.summaries(accountId),
       ]);
       const byLesson = new Map(
         summaries.map((summary) => [summary.lessonId, summary]),
       );
+      const withProgress = <T extends { lessonId: string }>(lesson: T) => ({
+        ...lesson,
+        progress: shelfProgress(byLesson.get(lesson.lessonId)),
+      });
       return privateJson({
-        lessons: lessons.map((lesson) => ({
-          ...lesson,
-          progress: shelfProgress(byLesson.get(lesson.lessonId)),
-        })),
+        lessons: lessons.map(withProgress),
+        deleted: deleted.map(withProgress),
       } satisfies ShelfReply);
+    }),
+
+    route("PUT", "/api/v1/shelf/restore", async (request) => {
+      const accountId = await learner(
+        request,
+        dependencies,
+        "restore a lesson",
+      );
+      if (accountId instanceof Response) return accountId;
+      const parsed = await jsonBody(request);
+      if (parsed instanceof Response) return parsed;
+      const lessonIds = isRecord(parsed)
+        ? namedLessons(parsed.lessonIds)
+        : null;
+      if (!lessonIds) {
+        return problem(
+          422,
+          "Invalid restore request",
+          `Send lessonIds, 1 to ${MAX_NAMED_LESSONS} lesson IDs.`,
+        );
+      }
+      const count = await dependencies.lessons.restore(accountId, lessonIds);
+      if (!count) return notOnShelf();
+      return privateJson({ count } satisfies RestoreReply);
     }),
 
     route("PUT", "/api/v1/shelf/archive", async (request) => {
@@ -351,6 +403,11 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
           ({ revisionId }) => ({ revisionId }),
         );
         if (!changes) {
+          if (
+            await dependencies.lessons.isDeleted(caller.accountId, lessonId)
+          ) {
+            throw new DeletedLessonError();
+          }
           return problem(404, "Not found", "Lesson was not found.");
         }
         const stored = await change(
@@ -378,8 +435,56 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
         accountId,
         params.lessonId,
       );
-      if (!stored) return problem(404, "Not found", "Lesson was not found.");
-      return privateJson(stored);
+      return stored
+        ? privateJson(stored)
+        : await missing(
+            dependencies,
+            accountId,
+            params.lessonId,
+            "Lesson was not found.",
+          );
+    }),
+
+    route("DELETE", "/api/v1/lessons/:lessonId", async (request, params) => {
+      const caller = await author(request, dependencies);
+      if (caller instanceof Response) return caller;
+      const { lessons } = dependencies;
+      const { lessonId } = params;
+      const reply = () =>
+        privateJson({
+          lessonId,
+          deleted: true,
+          detail:
+            "The lesson is off the shelf. Your user can restore it, with its tags and progress, in the Deleted tab.",
+        } satisfies LessonDeletedReply);
+      // Deleting it again succeeds, changes nothing and leaves no trace.
+      if (await lessons.isDeleted(caller.accountId, lessonId)) return reply();
+      const changes = await planned(
+        dependencies,
+        caller,
+        [lessonId],
+        ({ revisionId }) => ({ revisionId }),
+      );
+      if (!changes) return notOnShelf();
+      const gone = await change(
+        request,
+        dependencies,
+        caller,
+        "delete",
+        changes,
+        () =>
+          lessons.deleteLesson(
+            caller.accountId,
+            lessonId,
+            caller.label?.agent ?? null,
+          ),
+        (deleted) => (deleted ? "" : null),
+      );
+      if (gone instanceof Response) return gone;
+      if (gone || (await lessons.isDeleted(caller.accountId, lessonId))) {
+        return reply();
+      }
+      return notOnShelf();
     }),
 
     route(
@@ -393,10 +498,14 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
           params.lessonId,
           params.revisionId,
         );
-        if (!stored) {
-          return problem(404, "Not found", "Lesson Revision was not found.");
-        }
-        return privateJson(stored);
+        return stored
+          ? privateJson(stored)
+          : await missing(
+              dependencies,
+              accountId,
+              params.lessonId,
+              "Lesson Revision was not found.",
+            );
       },
     ),
   ];

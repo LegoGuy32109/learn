@@ -17,6 +17,8 @@ import { evidenceFor } from "../learning/session.js";
  * @property {number} updatedAt  Milliseconds
  * @property {boolean} [archived]
  * @property {string[]} [tags]
+ * @property {number} [deletedAt]  Set when the lesson was deleted
+ * @property {string|null} [deletedBy]
  * @property {import("../../shared/api/v1.d.ts").ShelfProgress|null} [progress]
  */
 
@@ -36,6 +38,8 @@ import { evidenceFor } from "../learning/session.js";
  * @property {number} conceptsLearned  The same, counted in Concepts
  * @property {string[]} conceptTitles  In order, so a search finds a lesson by what it teaches
  * @property {boolean} archived        The learner put it away
+ * @property {number|null} deletedAt   When an agent deleted it, or null while it is on the shelf
+ * @property {string|null} deletedBy   The name that agent gave
  * @property {string[]} tags           The words it is filed under, in order
  * @property {number} lastActivityAt   When a learning event last happened, or 0 for never
  * @property {string|null} latestRevisionId  The server's newest revision, when the server answered
@@ -147,6 +151,8 @@ export function buildShelf({
         server?.conceptTitles ??
         [],
       archived: server?.archived === true,
+      deletedAt: server?.deletedAt ?? null,
+      deletedBy: server?.deletedBy ?? null,
       tags: server?.tags ?? [],
       lastActivityAt: Math.max(
         counted?.lastActivityAt ?? 0,

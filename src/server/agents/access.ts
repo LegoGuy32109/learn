@@ -8,7 +8,7 @@ import {
   MAX_CHANGES_PER_HOUR,
 } from "../../shared/agents/label.js";
 import type { Dependencies } from "../dependencies.ts";
-import { problem } from "../http.ts";
+import { crossSite, problem } from "../http.ts";
 import { currentAccount } from "../identity/current-account.ts";
 import type {
   AgentAction,
@@ -138,6 +138,30 @@ export async function authorize(
     tokenPrefix: null,
     label: { id: label.id, agent },
   };
+}
+
+/**
+ * The account of the browser session, for what only the learner does. A token or a label is not
+ * enough. `purpose` completes "Sign in to …".
+ */
+export async function learner(
+  request: Request,
+  dependencies: Pick<Dependencies, "sessions" | "agents" | "agentApi">,
+  purpose: string,
+): Promise<string | Response> {
+  const refused = request.method === "GET" ? null : crossSite(request);
+  if (refused) return refused;
+  const session = await dependencies.sessions.read(request);
+  if (session) return session.accountId;
+  if (await presentedLabel(request, dependencies)) {
+    return agentProblem(
+      403,
+      "Not for agents",
+      "label.forbidden",
+      `A label cannot ${purpose}. Your user does it in the app.`,
+    );
+  }
+  return problem(401, "Authentication required", `Sign in to ${purpose}.`);
 }
 
 /** The address the call came from. Vercel sets this header itself, whatever the caller sent. */

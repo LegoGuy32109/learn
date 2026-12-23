@@ -108,9 +108,32 @@ export interface ShelfLessonReply {
   progress: ShelfProgress | null;
 }
 
+/** A deleted lesson: what the shelf knew of it, with when it went and who deleted it. */
+export interface DeletedLessonReply extends ShelfLessonReply {
+  deletedAt: number;
+  /** The name the agent gave, or null when a token deleted it. */
+  deletedBy: string | null;
+}
+
 /** `GET /api/v1/shelf`. */
 export interface ShelfReply {
   lessons: ShelfLessonReply[];
+  /** Apart from `lessons`, so a copy of the application that does not know them never shows one as live. */
+  deleted: DeletedLessonReply[];
+}
+
+/** `DELETE /api/v1/lessons/{lesson_id}`. */
+export interface LessonDeletedReply {
+  lessonId: string;
+  deleted: true;
+  /** Where the learner can take it back. */
+  detail: string;
+}
+
+/** `PUT /api/v1/shelf/restore`. */
+export interface RestoreReply {
+  /** How many of the named lessons the account owns, and so are now on the shelf. */
+  count: number;
 }
 
 /** `PUT /api/v1/shelf/archive`. */
