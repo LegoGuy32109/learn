@@ -102,3 +102,22 @@ revisions, tags and progress stay in the database.
 
 Accepted cost: anyone who has the label can delete every lesson at once. The
 learner selects them all in the Deleted tab and restores them.
+
+### An update is a new revision, and progress stays where it is
+
+An agent updates a lesson by sending the whole changed document. The server
+stores it as the next Lesson Revision and never edits an old one.
+
+- The learner stays on the revision they started, marked **Outdated**. Moving to
+  the new one starts it from the beginning, and they choose when. This is what
+  the application does today. It holds for a typo fix too.
+- A lesson that was not started opens on the new revision.
+- An update names the revision it was made from. When that is no longer the
+  newest, the server answers `409` with `code: "revision.stale"` and the newest
+  revision's ID, and stores nothing. Two agents that edit the same lesson then
+  cannot overwrite each other unseen: the second reads the lesson again and
+  repeats its change.
+- Every older revision stays readable, so a bad update is undone by sending the
+  earlier content as a new revision. Today the same content is recognized by its
+  fingerprint and returned as the old revision, without becoming the newest.
+  Undoing an update needs that rule to change.
