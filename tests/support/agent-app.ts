@@ -9,6 +9,10 @@ import {
   TursoAgentRepository,
 } from "../../src/server/repositories/agents.ts";
 import {
+  MemoryCommentRepository,
+  TursoCommentRepository,
+} from "../../src/server/repositories/comments.ts";
+import {
   FixtureLessonRepository,
   type StoredRevision,
   TursoLessonRepository,
@@ -88,11 +92,13 @@ export async function agentApp(
           progress: new TursoProgressRepository(db),
           auth: new TokenAuthenticator(db, tick),
           agents: new TursoAgentRepository(db, tick),
+          comments: new TursoCommentRepository(db, tick),
         }
       : {
           lessons: new FixtureLessonRepository(DEMO_LESSON, "nobody"),
           auth: stubAuthenticator({ [token]: { accountId: OWNER, scopes } }),
           agents: new MemoryAgentRepository(ACCOUNTS, tick),
+          comments: new MemoryCommentRepository(tick),
         }),
     ...options,
   };

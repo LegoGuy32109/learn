@@ -6,6 +6,7 @@ import {
   signInWithPasskey,
   signOut,
 } from "../../src/client/identity/passkey.js";
+import { comments } from "./comments.js";
 import { escape } from "../../src/client/ui/controls.js";
 
 /**
@@ -53,6 +54,15 @@ export async function handleAccount(action, nav) {
     return true;
   }
   if (action === "sign-out") {
+    if (!(await comments.leave())) {
+      nav.account = {
+        ...nav.account,
+        message:
+          "Could not sign out. Your newest comments are not sent yet. Try again when you are online.",
+      };
+      await nav.refresh();
+      return true;
+    }
     // A fresh load after signing out, so a closed site shows its private page instead of the shelf.
     if (await signOut()) {
       await nav.forgetShelf();

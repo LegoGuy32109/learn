@@ -276,6 +276,37 @@ export interface AgentLabelsReply {
   max: number;
 }
 
+/** `POST /api/v1/comments`: a comment as the browser made it. */
+export interface CommentRequest {
+  /** A UUID the browser made, so sending it again stores it once. */
+  id: string;
+  body: string;
+  /** The part of the application, such as `lesson.card`. */
+  surface: string;
+  /** The page it was written on, such as `/learn/<lesson id>`. */
+  path: string;
+  /** The same in words. */
+  place: string;
+  /** The text the learner highlighted, or null. */
+  quote: string | null;
+  /** What that surface needs to find the place again. */
+  context: Record<string, unknown>;
+  writtenAt: number;
+}
+
+/** A stored comment. */
+export interface CommentReply extends CommentRequest {
+  /** When the server last got a new text for it. */
+  changedAt: number;
+}
+
+/** `GET /api/v1/comments`: the oldest change first. */
+export interface CommentsReply {
+  comments: CommentReply[];
+  /** Send it back as `cursor` for the next page. Null on the last page. */
+  cursor: string | null;
+}
+
 /** Any API request from a copy of the application older than the server's API revision. */
 export interface OutdatedClientReply extends Problem {
   code: "client.outdated";

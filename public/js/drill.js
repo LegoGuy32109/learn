@@ -31,6 +31,7 @@ import {
   escape,
   icon,
 } from "../../src/client/ui/controls.js";
+import { comments } from "./comments.js";
 import { openDrillFlow } from "../../src/client/learning/session.js";
 
 /** @typedef {import("../../src/client/learning/session.js").Session} Session */
@@ -117,6 +118,7 @@ export function renderDrill(root, session, nav) {
     (answer) =>
       once(async () => live() && (await submit(session, nav, answer, false))),
   );
+  comments.show(root, nav.commentPlace(lesson));
 }
 
 /**

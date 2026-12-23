@@ -4,6 +4,7 @@ import type { PasskeyService } from "./identity/passkeys.ts";
 import type { RelyingParty } from "./identity/relying-party.ts";
 import type { SessionCookies } from "./identity/sessions.ts";
 import type { AgentRepository } from "./repositories/agents.ts";
+import type { CommentRepository } from "./repositories/comments.ts";
 import type { LessonRepository } from "./repositories/lessons.ts";
 import type { ProgressRepository } from "./repositories/progress.ts";
 
@@ -15,6 +16,8 @@ export interface Dependencies {
   auth: Authenticator;
   /** Agents' labels, and the log of what they change. */
   agents: AgentRepository;
+  /** What learners wrote for their agents. */
+  comments: CommentRepository;
   /** `off` turns every label off at once; tokens go on working. Omitted, labels work. */
   agentApi?: "on" | "off";
   /** Names the shell version for the service worker. Omitted, the shell on disk is hashed once per process. */

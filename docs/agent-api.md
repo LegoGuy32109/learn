@@ -241,65 +241,7 @@ Two rules follow:
 
 ### The learner leaves comments for agents
 
-The learner highlights text in a Card and leaves a comment about it. An agent
-reads the comments from a stretch of time and acts on them.
-
-In the application:
-
-1. Highlighting text in a Card shows a small tooltip with two buttons: a speech
-   bubble and copy.
-2. Copy puts the highlighted text on the clipboard.
-3. The speech bubble opens a text field with the placeholder **Leave comment for
-   your agent**. It takes up to 1,000 characters.
-4. Save adds one row to the new `comments` table.
-5. The commented text stays highlighted in the Card. Choosing the highlight opens
-   the comment, to edit or delete it.
-
-Delete removes the row for good. The highlight looks different from an author's
-`<mark>`, so the learner can tell their own comment from the lesson's emphasis.
-
-The tooltip must not cover the phone's own selection menu. A guest gets copy
-only, because a comment needs an account.
-
-A comment is not linked to a Card. It carries a description of where it was
-made, so another part of the application can use the same table without a
-migration:
-
-| Column | Holds |
-| --- | --- |
-| `id`, `account_id` | A UUIDv4 made in the browser, and the account |
-| `body` | The comment, 1 to 1,000 characters |
-| `surface` | The part of the application, such as `lesson.card` |
-| `path` | The page, such as `/learn/<lessonId>` |
-| `place` | The same in words, such as "How Tokio schedules tasks, Card 2 of 3" |
-| `quote` | The highlighted text, at most 500 characters, or null |
-| `context_json` | What that surface needs to find the place again: for a Card, the lesson, revision, Concept and Card IDs, the paragraph and the position in it |
-| `written_at`, `changed_at` | When the learner first saved it, and when the server last got a new text for it |
-
-`context_json` has no foreign keys. A comment stays readable after its lesson is
-updated or deleted, because `place` and `quote` say what it was about.
-
-The highlight shows where the Card still holds the quoted text, in a new revision
-too. When that text is gone there is nothing to highlight, so the comment can
-still be read by agents and cannot be opened in the application.
-
-An agent asks for a stretch of time:
-
-```text
-GET /api/v1/comments?since=2026-12-22T00:00:00Z&until=2026-12-23T00:00:00Z
-```
-
-- `until` is optional. Without `since` the server returns the last seven days.
-  `surface` narrows the list.
-- The times compare with `changed_at`. A comment written offline arrives later,
-  and an agent that asks for everything since its last visit must still see it.
-  An edited comment shows up again for the same reason.
-- Agents only read comments. They do not write, answer or mark one as done: a
-  labeled call that tries gets `403`. The learner deletes a comment that is dealt
-  with. An agent can therefore trust that a comment is from the learner, which it
-  cannot do for the text of a lesson.
-- Comments are saved on the device first and sent when there is a connection,
-  like progress.
+Built: `docs/api-v1.md`, "Comments".
 
 ### The first reply is a one-page guide
 
@@ -314,7 +256,7 @@ guide links them.
 
 Built: `src/server/api-docs/guide.ts` holds the text, and `docs/api-v1.md` the error
 codes. The guide lists only what the server does today, so each later step adds its
-lines: comments with step 7.
+lines.
 
 ### An error tells the agent what to do next
 
@@ -331,13 +273,11 @@ What is left to build. The routes that take a label today are in `docs/api-v1.md
 | `POST /api/v1/recoveries` | None | New, public: starts a new passkey with the code |
 | `GET /api/v1/passkeys` and `DELETE /api/v1/passkeys/{id}` | None | New, session only: list and remove devices |
 | `DELETE /api/v1/account` | None | New, session only |
-| `GET /api/v1/comments` | None | New: session, token or label |
-| `POST /api/v1/comments`, `PUT` and `DELETE /api/v1/comments/{id}` | None | New: session only |
 
 ## The prompt for an agent
 
 Built: `agentPrompt` in `src/shared/agents/label.js`, shown for each label in Settings
-with a copy button. It gets the word "comments" with step 7. With sign-up (step 10) the
+with a copy button. With sign-up (step 10) the
 empty shelf makes the first label and shows its prompt.
 
 The last paragraph matters: a careful agent refuses to keep or send something
@@ -358,7 +298,7 @@ allow. There `learn.joshhale.me` has to be on the list first.
    its first day.
 5. **Built.** Delete, with the Deleted tab.
 6. **Built.** Undoing an update, and undoing what one label changed.
-7. Comments: the table and routes, then the tooltip and the highlights.
+7. **Built.** Comments: the table and routes, then the tooltip and the highlights.
 8. Adding and removing devices, and the recovery code.
 9. Reads limited to one account, the account limits and **Delete my account**.
 10. The first page and **Create account**. This opens the site.

@@ -8,6 +8,7 @@ import {
   FixtureLessonRepository,
 } from "./server/repositories/lessons.ts";
 import { MemoryAgentRepository } from "./server/repositories/agents.ts";
+import { MemoryCommentRepository } from "./server/repositories/comments.ts";
 import { MemoryIdentityRepository } from "./server/repositories/identity.ts";
 import { MemoryProgressRepository } from "./server/repositories/progress.ts";
 import { PasskeyService } from "./server/identity/passkeys.ts";
@@ -28,6 +29,7 @@ import { dispatch } from "./server/routes/route.ts";
 import { pageRoutes } from "./server/routes/pages.ts";
 import { discoveryRoutes } from "./server/routes/discovery.ts";
 import { agentRoutes } from "./server/routes/agents.ts";
+import { commentRoutes } from "./server/routes/comments.ts";
 import { lessonRoutes } from "./server/routes/lessons.ts";
 import { identityRoutes } from "./server/routes/identity.ts";
 import { progressRoutes } from "./server/routes/progress.ts";
@@ -44,6 +46,7 @@ export function composeRoutes(dependencies: Dependencies) {
     ...discoveryRoutes(),
     ...pluginRoutes(),
     ...agentRoutes(dependencies),
+    ...commentRoutes(dependencies),
     ...lessonRoutes(dependencies),
     ...pwaRoutes(dependencies),
     ...identityRoutes(dependencies),
@@ -214,6 +217,7 @@ export async function fixtureDependencies(): Promise<Dependencies> {
     progress: new MemoryProgressRepository(),
     auth: new RejectingAuthenticator(),
     agents: new MemoryAgentRepository([FIXTURE_ACCOUNT]),
+    comments: new MemoryCommentRepository(),
     sessions: new HmacSessionCookies(randomSessionKey()),
     passkeys: new PasskeyService(
       new MemoryIdentityRepository([FIXTURE_ACCOUNT]),

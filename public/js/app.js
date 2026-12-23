@@ -42,6 +42,7 @@ import { renderOverview } from "./overview.js";
 import { renderLearning } from "./learn.js";
 import { renderDrill } from "./drill.js";
 import { renderSettings } from "./settings.js";
+import { comments } from "./comments.js";
 
 /** @typedef {import("../../src/client/library/shelf-model.js").ShelfEntry} ShelfEntry */
 /** @typedef {import("../../src/client/library/shelf-model.js").RemoteLesson} RemoteLesson */
@@ -78,9 +79,14 @@ const sync = createSyncClient({
   },
 });
 sync.setEnabled(account.signedIn);
-globalThis.addEventListener("online", () => sync.wake());
+comments.setSignedIn(account.signedIn);
+function wake() {
+  sync.wake();
+  comments.sync();
+}
+globalThis.addEventListener("online", wake);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") sync.wake();
+  if (document.visibilityState === "visible") wake();
 });
 
 const state = {
@@ -276,7 +282,23 @@ const nav = {
   set account(value) {
     account = value;
     sync.setEnabled(value.signedIn);
-    if (value.signedIn) sync.kick();
+    comments.setSignedIn(value.signedIn);
+    if (value.signedIn) {
+      sync.kick();
+      comments.sync();
+    }
+  },
+  /**
+   * Where a comment on this lesson's Cards belongs. A guest leaves none; offline the page does not
+   * know its account, but the device does.
+   * @param {import("../../src/shared/lessons/types.js").Lesson} lesson
+   */
+  commentPlace(lesson) {
+    return {
+      lesson,
+      path: nav.lessonPath,
+      write: account.signedIn || state.away,
+    };
   },
   get lessonPath() {
     return `/learn/${state.entry?.lessonId ?? ""}`;
@@ -339,9 +361,10 @@ const nav = {
   async refresh() {
     await render();
   },
-  /** Drop the kept list, so the next person on this device does not see this account's lessons. */
+  /** Drop the kept list and comments, so the next person on this device does not see them. */
   async forgetShelf() {
     state.remote = null;
+    await comments.forget();
     await localRepository.projection(SHELF_PROJECTION, []);
   },
   /**
@@ -543,6 +566,7 @@ async function render() {
   const next = position();
   if (next !== shownPosition) {
     shownPosition = next;
+    comments.close();
     scrollTo(0, state.surface === "shelf" ? shelfScroll() : 0);
   }
   pwa.notifyRender();
@@ -661,6 +685,7 @@ async function openFromUrl(lessonId, recorded) {
 async function main() {
   const inlined = page.__LESSON__;
   if (inlined) await localRepository.seed(inlined);
+  await comments.load();
   // The page puts itself back where it was; the browser would do it before the lessons are drawn.
   history.scrollRestoration = "manual";
   if (account.signedIn) {
@@ -673,6 +698,7 @@ async function main() {
     state.away = Boolean(state.remote?.length);
   }
   await loadShelf();
+  comments.sync();
   // A lesson opened from the kept list while the server answered stays open.
   if (state.session) return;
   await restoreFromLocation(history.state?.surface);
