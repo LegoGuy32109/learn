@@ -5,9 +5,7 @@ import {
   authoredLesson,
   DEMO_LESSON as lesson,
 } from "../support/demo-lesson.ts";
-import manifest from "../../fixtures/authoring/manifest.json" with {
-  type: "json",
-};
+import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import {
   MAX_DOCUMENT_BYTES,
   resolveLesson,

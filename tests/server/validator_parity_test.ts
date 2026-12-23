@@ -9,9 +9,7 @@ import { ok as assert } from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import manifest from "../../fixtures/authoring/manifest.json" with {
-  type: "json",
-};
+import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import {
   MAX_DOCUMENT_BYTES,
   resolveLesson,

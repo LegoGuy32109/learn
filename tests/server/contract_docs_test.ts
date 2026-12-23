@@ -11,12 +11,8 @@ import { expect, test } from "bun:test";
 import { ok as assert } from "node:assert/strict";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
-import manifest from "../../fixtures/authoring/manifest.json" with {
-  type: "json",
-};
-import openapiMetaSchema from "./support/openapi-3.1-schema.json" with {
-  type: "json",
-};
+import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
+import openapiMetaSchema from "./support/openapi-3.1-schema.json" with { type: "json" };
 import {
   lessonSchema,
   MAX_DOCUMENT_BYTES,

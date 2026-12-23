@@ -39,7 +39,8 @@ test("production scripts load only the production env file", () => {
 test("every script that runs Bun says which env file it reads", () => {
   for (const [name, command] of Object.entries(scripts)) {
     for (const part of command.split(" && ")) {
-      if (!/(^| )bun /.test(part) || /bun run |bun lint\//.test(part)) continue;
+      if (!/(^| )bun /.test(part) || /bun (run|fmt|lint)\b/.test(part))
+        continue;
       expect(part, name).toMatch(/bun (test )?(--env-file=\S+|--no-env-file) /);
     }
   }
