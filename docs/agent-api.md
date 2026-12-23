@@ -168,9 +168,46 @@ Without one the server answers `400` with `code: "agent.unnamed"`, stores nothin
 and shows the header to add. A read needs only the label.
 
 The server keeps a log of labeled changes: the name, the time, the action, the
-lesson and what it was before, such as the tags it had. The log feeds the Deleted
-tab and lets someone undo one agent's changes since a given time.
+lesson, what it was before (such as the tags it had), and the caller's address
+and `user-agent`. The log feeds the Deleted tab, lets someone undo one agent's
+changes since a given time, and gives an address to block.
 
 The name is what the caller says it is. It helps the learner trace their own
 agents, and it proves nothing about a stranger. A lesson document still carries
 its `provenance`, which names the model that wrote it.
+
+### Two limits protect the application
+
+| Limit | Where | What it stops |
+| --- | --- | --- |
+| 100 requests a minute from one address, on every `/api/` path | A Vercel firewall rule, before the function runs | A loop or a flood that would use up the plan's function calls and compute |
+| 100 changed lessons an hour, shared by all labeled calls | The application, counted from the change log | A stranger who adds or deletes lessons slowly enough to pass the first limit |
+
+- A request that names several lessons counts each of them.
+- Over the second limit the server answers `429` with `code: "changes.limit"` and
+  `retry-after`. Reads go on working.
+- The learner's own use of the browser and calls with a token count toward the
+  first limit only.
+- The Hobby plan allows one rate limit rule for each project, with a window of 10
+  seconds to 10 minutes, counted by address and separately in each Vercel
+  region. A flood from many addresses gets past it. Vercel's own attack
+  protection is on by default for that case.
+- The firewall answers in its own words, so its `429` does not carry the
+  application's problem document.
+
+### Vercel's logs are not the record of changes
+
+What Vercel keeps about a call on the Hobby plan, from its documentation in
+December 2026:
+
+| Kept | For | Holds |
+| --- | --- | --- |
+| Runtime logs | 1 hour | Time, method, path with its query, status, `user-agent`, region, duration, memory, outgoing requests and anything the application prints |
+| Observability | 12 hours | Totals of requests, function calls and errors, without a breakdown by path |
+
+Request headers and bodies are not among the fields it lists, so the label, the
+agent's name and the lesson do not show there unless the application prints them.
+Two rules follow:
+
+- The label never goes in a URL, because URLs are logged.
+- The change log in the database is the only lasting record of who changed what.
