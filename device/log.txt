@@ -1,0 +1,13 @@
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/device_only_test.ts:
+(pass) Archive deletes a lesson the server does not have, after a question, and it never comes back [3941.54ms]
+(pass) without the server's answer nothing can be deleted, before the question or after it [1322.13ms]
+(pass) a lesson that an old list lacks is archived like any other, with no question [1036.64ms]
+(pass) a mixed selection archives what the server has and asks about the rest, from the keyboard [1779.03ms]
+
+::endgroup::
+
+ 4 pass
+ 0 fail
+Ran 4 tests across 1 file. [8.75s]
