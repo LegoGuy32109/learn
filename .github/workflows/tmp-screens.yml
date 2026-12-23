@@ -10,18 +10,18 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    env: { HOME: /root }
     strategy:
       fail-fast: false
       matrix:
         part: [e2e1, e2e2, audit, pictures]
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version: 1.4.x }
-      - timeout-minutes: 13
-        run: bun install --frozen-lockfile && bunx playwright install --with-deps ${{ matrix.part == 'webkit' && 'webkit' || 'chromium' }}
+      - run: npm install -g bun@1.4 >/dev/null 2>&1; bun --version; bun install --frozen-lockfile
       - name: Work
+        shell: bash
         run: |
           mkdir -p results/${{ matrix.part }}; r=$PWD/results/${{ matrix.part }}
           case ${{ matrix.part }} in
@@ -32,6 +32,7 @@ jobs:
             audit) bun run audit:phone > $r/log.txt 2>&1 || true ;;
             pictures) timeout 120 bun tests/tmp-screens/screens.ts $r > $r/log.txt 2>&1 || true ;;
           esac
+          grep -vE '^\(pass\)|^$|group::|^- ' $r/log.txt | tail -120
       - uses: actions/upload-artifact@v4
         with: { name: "${{ matrix.part }}", path: results, retention-days: 3 }
   webkit:
@@ -41,11 +42,12 @@ jobs:
     env: { HOME: /root }
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - shell: bash
+        run: |
           apt-get install -y unzip >/dev/null 2>&1 || true
           npm install -g bun@1.4 >/dev/null 2>&1; bun --version; bun install --frozen-lockfile
           mkdir -p results/webkit; r=$PWD/results/webkit
-          for f in corrections comments; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; timeout 120 bun test --no-env-file --timeout 60000 ./tests/e2e/webkit_${f}_test.ts >> $r/log.txt 2>&1 || true; done
+          for f in corrections comments; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; timeout 120 bun test --no-env-file --timeout 60000 ./tests/e2e/webkit_${f}_test.ts >> $r/log.txt 2>&1 || true; done; cat $r/log.txt
       - uses: actions/upload-artifact@v4
         with: { name: webkit, path: results, retention-days: 3 }
   collect:
