@@ -16,6 +16,7 @@ import { evidenceFor } from "../learning/session.js";
  * @property {string} latestRevisionId
  * @property {number} updatedAt  Milliseconds
  * @property {boolean} [archived]
+ * @property {string[]} [tags]
  * @property {import("../../shared/api/v1.d.ts").ShelfProgress|null} [progress]
  */
 
@@ -35,6 +36,7 @@ import { evidenceFor } from "../learning/session.js";
  * @property {number} conceptsLearned  The same, counted in Concepts
  * @property {string[]} conceptTitles  In order, so a search finds a lesson by what it teaches
  * @property {boolean} archived        The learner put it away
+ * @property {string[]} tags           The words it is filed under, in order
  * @property {number} lastActivityAt   When a learning event last happened, or 0 for never
  * @property {string|null} latestRevisionId  The server's newest revision, when the server answered
  * @property {boolean} outdated        Progress exists on an older revision than the server's newest
@@ -145,6 +147,7 @@ export function buildShelf({
         server?.conceptTitles ??
         [],
       archived: server?.archived === true,
+      tags: server?.tags ?? [],
       lastActivityAt: Math.max(
         counted?.lastActivityAt ?? 0,
         ...evidenceFor(learningEvents, pinned, epoch).map(

@@ -42,7 +42,8 @@ plugin. The scripts run under Node 20+ or Bun.
 The skill reads Josh's bearer token from the `LEARN_TOKEN` environment variable
 of the shell that runs the agent. It never prints the token, never writes it
 into a lesson or a log and never passes it on a command line. Mint one with
-`lessons:write` scope using the site's `token:mint` task.
+`lessons:write` scope using the site's `token:mint` task, and `lessons:read` too if
+agents should see and tidy the tags on your lessons.
 
 ## Why the interface is fixed
 
@@ -84,7 +85,7 @@ before it submits. Every code is explained in
 Every text in this plugin is generated from the site's own sources by
 `bun run plugin:generate`: the resolver's constants, the JSON Schema and the
 diagnostics catalog. Do not edit the files here; change the sources and
-regenerate. Version 0.3.0.
+regenerate. Version 0.4.0.
 
 ## Credits
 

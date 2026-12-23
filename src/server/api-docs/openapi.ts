@@ -781,6 +781,64 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           },
         },
       },
+      "/api/v1/shelf/tags": {
+        put: {
+          tags: ["drafts"],
+          operationId: "tagLessons",
+          summary: "Add tags to lessons and take tags off them",
+          description:
+            "A tag is a word the account files lessons under. Tags are lower case with hyphens for spaces, so `Tokio` and `#tokio` are both `tokio`. A tag exists while a lesson carries it: adding a new one creates it, and taking it off its last lesson removes it. Rename a tag by removing the old name and adding the new one in one request. Read /api/v1/tags first and reuse a tag that fits. Lessons the account does not own are skipped. The same request twice changes nothing.",
+          security: [{ session: [] }, { bearer: ["lessons:write"] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/TagRequest" },
+                examples: {
+                  default: { $ref: "#/components/examples/tagRequest" },
+                },
+              },
+            },
+          },
+          responses: {
+            200: jsonResponse(
+              "Each named lesson the account owns, with all the tags it now has.",
+              "#/components/schemas/TagResult",
+              "tagResult",
+            ),
+            400: problems[400],
+            401: problems[401],
+            403: problems[403],
+            404: problems[404],
+            413: problems[413],
+            422: problemResponse(
+              "The body does not name lessons and tags, or names something that cannot be a tag.",
+              problem(
+                422,
+                "Invalid tag request",
+                '"!" cannot be a tag. A tag has 1 to 40 characters: letters, digits and . + # _ -, starting with a letter or a digit.',
+              ),
+            ),
+          },
+        },
+      },
+      "/api/v1/tags": {
+        get: {
+          tags: ["drafts"],
+          operationId: "listTags",
+          summary: "Every tag the account uses, with its number of lessons",
+          security: [{ session: [] }, { bearer: ["lessons:read"] }],
+          responses: {
+            200: jsonResponse(
+              "The tags, in order of name.",
+              "#/components/schemas/Tags",
+              "tags",
+            ),
+            401: problems[401],
+            403: problems[403],
+          },
+        },
+      },
       "/api/v1/lessons/{lessonId}": {
         parameters: [lessonIdParameter],
         get: {
@@ -1224,6 +1282,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                 status: "draft",
                 updatedAt: 1758412800000,
                 archived: false,
+                tags: ["http"],
                 progress: {
                   revisionId: exampleRevisionId,
                   epoch: 0,
@@ -1239,6 +1298,22 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         archiveRequest: {
           summary: "Put one lesson away",
           value: { lessonIds: [exampleLessonId], archived: true },
+        },
+        tagRequest: {
+          summary: "Rename the tag of one lesson",
+          value: {
+            lessonIds: [exampleLessonId],
+            add: ["http"],
+            remove: ["web"],
+          },
+        },
+        tagResult: {
+          summary: "The lesson has one tag",
+          value: { lessons: [{ lessonId: exampleLessonId, tags: ["http"] }] },
+        },
+        tags: {
+          summary: "One tag on one lesson",
+          value: { tags: [{ tag: "http", lessons: 1 }] },
         },
         archiveResult: {
           summary: "One lesson is archived",
@@ -1397,6 +1472,78 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             },
           },
         },
+        Tag: {
+          type: "string",
+          minLength: 1,
+          maxLength: 40,
+          description:
+            "Letters, digits and . + # _ -, starting with a letter or a digit. Stored in lower case.",
+        },
+        TagRequest: {
+          type: "object",
+          required: ["lessonIds"],
+          description: "At least one tag, and at most 20 in both lists.",
+          properties: {
+            lessonIds: {
+              type: "array",
+              minItems: 1,
+              maxItems: 500,
+              items: { type: "string", format: "uuid" },
+            },
+            add: {
+              type: "array",
+              maxItems: 20,
+              items: { $ref: "#/components/schemas/Tag" },
+            },
+            remove: {
+              type: "array",
+              maxItems: 20,
+              items: { $ref: "#/components/schemas/Tag" },
+            },
+          },
+        },
+        TagResult: {
+          type: "object",
+          required: ["lessons"],
+          properties: {
+            lessons: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["lessonId", "tags"],
+                properties: {
+                  lessonId: { type: "string", format: "uuid" },
+                  tags: {
+                    type: "array",
+                    items: { $ref: "#/components/schemas/Tag" },
+                  },
+                },
+              },
+            },
+          },
+        },
+        Tags: {
+          type: "object",
+          required: ["tags"],
+          properties: {
+            tags: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["tag", "lessons"],
+                properties: {
+                  tag: { $ref: "#/components/schemas/Tag" },
+                  lessons: {
+                    type: "integer",
+                    minimum: 1,
+                    description:
+                      "How many lessons carry it, archived ones included.",
+                  },
+                },
+              },
+            },
+          },
+        },
         ArchiveRequest: {
           type: "object",
           required: ["lessonIds", "archived"],
@@ -1440,6 +1587,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                   "status",
                   "updatedAt",
                   "archived",
+                  "tags",
                   "progress",
                 ],
                 properties: {
@@ -1474,6 +1622,12 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                     type: "boolean",
                     description:
                       "The account put this lesson away. It stays readable and keeps its progress.",
+                  },
+                  tags: {
+                    type: "array",
+                    items: { $ref: "#/components/schemas/Tag" },
+                    description:
+                      "The words the account files this lesson under, in order.",
                   },
                   progress: {
                     description:

@@ -41,6 +41,24 @@ async function read(path, init = { headers: { accept: "application/json" } }) {
 }
 
 /**
+ * A change to the shelf.
+ * @template T
+ * @param {string} path
+ * @param {unknown} body
+ * @returns {Promise<Fetched<T>>}
+ */
+function write(path, body) {
+  return read(path, {
+    method: "PUT",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
  * The account's lessons, newest first.
  * @returns {Promise<Fetched<{ lessons: import("./shelf-model.js").RemoteLesson[] }>>}
  */
@@ -55,14 +73,17 @@ export function fetchShelf() {
  * @returns {Promise<Fetched<import("../../shared/api/v1.d.ts").ArchiveReply>>}
  */
 export function setArchived(lessonIds, archived) {
-  return read("/api/v1/shelf/archive", {
-    method: "PUT",
-    headers: {
-      accept: "application/json",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ lessonIds, archived }),
-  });
+  return write("/api/v1/shelf/archive", { lessonIds, archived });
+}
+
+/**
+ * Add tags to lessons and take tags off them.
+ * @param {string[]} lessonIds
+ * @param {{ add?: string[], remove?: string[] }} change
+ * @returns {Promise<Fetched<import("../../shared/api/v1.d.ts").TagsChangedReply>>}
+ */
+export function changeTags(lessonIds, change) {
+  return write("/api/v1/shelf/tags", { lessonIds, ...change });
 }
 
 /**

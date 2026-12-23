@@ -102,6 +102,8 @@ export interface ShelfLessonReply {
   updatedAt: number;
   /** The account put this lesson away. It stays readable and keeps its progress. */
   archived: boolean;
+  /** The words the account files this lesson under, in order. */
+  tags: string[];
   /** Null before the account's first synchronized event on this lesson. */
   progress: ShelfProgress | null;
 }
@@ -116,6 +118,28 @@ export interface ArchiveReply {
   archived: boolean;
   /** How many of the named lessons the account owns, and so are now in that state. */
   count: number;
+}
+
+/** One lesson with every tag it has. */
+export interface TaggedLesson {
+  lessonId: string;
+  tags: string[];
+}
+
+/** `PUT /api/v1/shelf/tags`: the named lessons the account owns, as they are after the change. */
+export interface TagsChangedReply {
+  lessons: TaggedLesson[];
+}
+
+export interface TagCount {
+  tag: string;
+  /** How many lessons carry it, archived ones included. */
+  lessons: number;
+}
+
+/** `GET /api/v1/tags`. */
+export interface TagsReply {
+  tags: TagCount[];
 }
 
 export type RevisionStatus = "draft" | "published" | "superseded" | "withdrawn";

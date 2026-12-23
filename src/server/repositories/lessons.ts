@@ -4,6 +4,8 @@ import type {
   RevisionListing,
   RevisionStatus,
   ShelfLessonReply,
+  TagCount,
+  TaggedLesson,
 } from "../../shared/api/v1.d.ts";
 import type {
   Lesson,
@@ -30,6 +32,12 @@ export interface StoredRevision {
 /** One shelf card's worth of a lesson: its identity and its newest revision. Content is not included,
  * and the route adds the progress, which another repository owns. */
 export type ShelfLesson = Omit<ShelfLessonReply, "progress">;
+
+/** Tags to add to a lesson and tags to take off it. */
+export interface TagChange {
+  add: string[];
+  remove: string[];
+}
 
 export interface LessonRepository {
   /** The newest published revision, or null when nothing is published yet. */
@@ -66,6 +74,17 @@ export interface LessonRepository {
     archived: boolean,
   ): Promise<number>;
   /**
+   * Add and remove tags on lessons. Lessons the account does not own are skipped. Returns each owned
+   * lesson with all the tags it now has; repeating a change is safe. The tags are normalized.
+   */
+  setTags(
+    accountId: string,
+    lessonIds: string[],
+    change: TagChange,
+  ): Promise<TaggedLesson[]>;
+  /** Every tag the account uses, with how many of its lessons carry it, in order of name. */
+  tags(accountId: string): Promise<TagCount[]>;
+  /**
    * One revision the account may record progress on: any revision of a lesson it owns, or any
    * published revision. Null otherwise, so progress on an unknown revision is refused.
    */
@@ -93,7 +112,11 @@ function outline(
   };
 }
 
-function shelfLesson(stored: StoredRevision, archived: boolean): ShelfLesson {
+function shelfLesson(
+  stored: StoredRevision,
+  archived: boolean,
+  tags: string[],
+): ShelfLesson {
   return {
     lessonId: stored.lessonId,
     title: String(stored.content.title),
@@ -103,6 +126,7 @@ function shelfLesson(stored: StoredRevision, archived: boolean): ShelfLesson {
     status: stored.status,
     updatedAt: stored.createdAt,
     archived,
+    tags,
   };
 }
 
@@ -202,10 +226,12 @@ export class TursoLessonRepository implements LessonRepository {
   }
 
   async shelf(accountId: string): Promise<ShelfLesson[]> {
+    const tagged = this.tagsByLesson(accountId);
     const result = await this.db.execute({
       sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at, a.archived_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id LEFT JOIN archived_lessons a ON a.lesson_id = l.id AND a.account_id = l.owner_account_id WHERE l.owner_account_id = ? AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY r.created_at DESC, l.id",
       args: [accountId],
     });
+    const tags = await tagged;
     return result.rows.map((row) => ({
       lessonId: String(row.lesson_id),
       title: String(row.instructional_title),
@@ -215,6 +241,80 @@ export class TursoLessonRepository implements LessonRepository {
       status: String(row.status) as StoredRevision["status"],
       updatedAt: Number(row.created_at),
       archived: row.archived_at != null,
+      tags: tags.get(String(row.lesson_id)) ?? [],
+    }));
+  }
+
+  /** The tags of every lesson that has any, in order of name. */
+  private async tagsByLesson(
+    accountId: string,
+  ): Promise<Map<string, string[]>> {
+    const result = await this.db.execute({
+      sql: "SELECT lesson_id, tag FROM lesson_tags WHERE account_id = ? ORDER BY tag",
+      args: [accountId],
+    });
+    const byLesson = new Map<string, string[]>();
+    for (const row of result.rows) {
+      const lessonId = String(row.lesson_id);
+      const tags = byLesson.get(lessonId);
+      if (tags) tags.push(String(row.tag));
+      else byLesson.set(lessonId, [String(row.tag)]);
+    }
+    return byLesson;
+  }
+
+  /** Those of the named lessons that the account owns. */
+  private async owned(
+    accountId: string,
+    lessonIds: string[],
+  ): Promise<string[]> {
+    const result = await this.db.execute({
+      sql: `SELECT id FROM lessons WHERE owner_account_id = ? AND id IN (${lessonIds
+        .map(() => "?")
+        .join(", ")})`,
+      args: [accountId, ...lessonIds],
+    });
+    return result.rows.map((row) => String(row.id));
+  }
+
+  async setTags(
+    accountId: string,
+    lessonIds: string[],
+    { add, remove }: TagChange,
+  ): Promise<TaggedLesson[]> {
+    const now = Date.now();
+    const owned = await this.owned(accountId, lessonIds);
+    if (!owned.length) return [];
+    // One statement per tag, however many lessons it covers.
+    const places = owned.map(() => "?").join(", ");
+    await this.db.batch(
+      [
+        ...remove.map((tag) => ({
+          sql: `DELETE FROM lesson_tags WHERE account_id = ? AND tag = ? AND lesson_id IN (${places})`,
+          args: [accountId, tag, ...owned],
+        })),
+        ...add.map((tag) => ({
+          sql: `INSERT OR IGNORE INTO lesson_tags(account_id, lesson_id, tag, created_at) SELECT owner_account_id, id, ?, ? FROM lessons WHERE owner_account_id = ? AND id IN (${places})`,
+          args: [tag, now, accountId, ...owned],
+        })),
+      ],
+      "immediate",
+    );
+    const tags = await this.tagsByLesson(accountId);
+    return owned.map((lessonId) => ({
+      lessonId,
+      tags: tags.get(lessonId) ?? [],
+    }));
+  }
+
+  async tags(accountId: string): Promise<TagCount[]> {
+    const result = await this.db.execute({
+      sql: "SELECT tag, COUNT(*) AS lessons FROM lesson_tags WHERE account_id = ? GROUP BY tag ORDER BY tag",
+      args: [accountId],
+    });
+    return result.rows.map((row) => ({
+      tag: String(row.tag),
+      lessons: Number(row.lessons),
     }));
   }
 
@@ -224,28 +324,23 @@ export class TursoLessonRepository implements LessonRepository {
     archived: boolean,
   ): Promise<number> {
     const now = Date.now();
-    const owned = await this.db.execute({
-      sql: `SELECT id FROM lessons WHERE owner_account_id = ? AND id IN (${lessonIds
-        .map(() => "?")
-        .join(", ")})`,
-      args: [accountId, ...lessonIds],
-    });
-    if (!owned.rows.length) return 0;
+    const owned = await this.owned(accountId, lessonIds);
+    if (!owned.length) return 0;
     await this.db.batch(
-      owned.rows.map((row) =>
+      owned.map((id) =>
         archived
           ? {
               sql: "INSERT OR IGNORE INTO archived_lessons(account_id, lesson_id, archived_at) VALUES (?, ?, ?)",
-              args: [accountId, String(row.id), now],
+              args: [accountId, id, now],
             }
           : {
               sql: "DELETE FROM archived_lessons WHERE account_id = ? AND lesson_id = ?",
-              args: [accountId, String(row.id)],
+              args: [accountId, id],
             },
       ),
       "immediate",
     );
-    return owned.rows.length;
+    return owned.length;
   }
 
   async learnableRevision(
@@ -376,6 +471,7 @@ export class FixtureLessonRepository implements LessonRepository {
   private owners = new Map<string, string>();
   private revisions: StoredRevision[] = [];
   private archived = new Set<string>();
+  private tagged = new Map<string, Set<string>>();
   private clock: () => number;
 
   constructor(
@@ -488,7 +584,11 @@ export class FixtureLessonRepository implements LessonRepository {
     return Promise.resolve(
       lessonIds
         .map((lessonId) =>
-          shelfLesson(this.newest(lessonId)!, this.archived.has(lessonId)),
+          shelfLesson(
+            this.newest(lessonId)!,
+            this.archived.has(lessonId),
+            this.tagsOf(lessonId),
+          ),
         )
         .sort((a, b) => b.updatedAt - a.updatedAt),
     );
@@ -505,6 +605,40 @@ export class FixtureLessonRepository implements LessonRepository {
       else this.archived.delete(id);
     }
     return Promise.resolve(owned.length);
+  }
+
+  private tagsOf(lessonId: string): string[] {
+    return [...(this.tagged.get(lessonId) ?? [])].sort();
+  }
+
+  setTags(
+    accountId: string,
+    lessonIds: string[],
+    { add, remove }: TagChange,
+  ): Promise<TaggedLesson[]> {
+    const owned = lessonIds.filter((id) => this.owners.get(id) === accountId);
+    return Promise.resolve(
+      owned.map((lessonId) => {
+        const tags = this.tagged.get(lessonId) ?? new Set();
+        for (const tag of remove) tags.delete(tag);
+        for (const tag of add) tags.add(tag);
+        this.tagged.set(lessonId, tags);
+        return { lessonId, tags: this.tagsOf(lessonId) };
+      }),
+    );
+  }
+
+  tags(accountId: string): Promise<TagCount[]> {
+    const counts = new Map<string, number>();
+    for (const [lessonId, tags] of this.tagged) {
+      if (this.owners.get(lessonId) !== accountId) continue;
+      for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+    return Promise.resolve(
+      [...counts]
+        .map(([tag, lessons]) => ({ tag, lessons }))
+        .sort((a, b) => (a.tag < b.tag ? -1 : 1)),
+    );
   }
 
   learnableRevision(

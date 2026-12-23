@@ -172,6 +172,138 @@ test("a search and Select all archive many lessons at once; undo, restore and th
   });
 }, 60_000);
 
+test("tags narrow the shelf, are changed on many lessons or one, and an agent's change shows after a refresh", async () => {
+  await withShelf(PHONE, async (page, origin) => {
+    const tag = (name: string) =>
+      page.locator("#shelf-tags .filter").filter({ hasText: name });
+    const withTag = (name: string) =>
+      made.filter((lesson) => lesson.tags.includes(name)).length;
+    await expect(tag("#databases")).toContainText(String(withTag("databases")));
+    await tag("#databases").click();
+    await expect(rows(page)).toHaveCount(withTag("databases"));
+    await expect(filter(page, "All").first()).toContainText(
+      String(withTag("databases")),
+    );
+    await page.reload();
+    await expect(tag("#databases")).toHaveAttribute("aria-pressed", "true");
+    await tag("#databases").click();
+    await expect(tag("#databases")).toHaveAttribute("aria-pressed", "false");
+
+    // Two lessons with nothing in common get a new tag, one spelling whatever is typed.
+    const search = page.locator("#shelf-search");
+    await search.fill("bread");
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await rows(page).nth(0).click();
+    await rows(page).nth(1).click();
+    const tags = page.getByRole("button", { name: "Tags", exact: true });
+    await tags.click();
+    const sheet = page.getByRole("dialog", { name: "Tags for 2 lessons" });
+    const box = (name: string) => sheet.getByRole("checkbox", { name });
+    await expect(box("#cooking")).toHaveAttribute("aria-checked", "true");
+    await sheet.getByLabel("New tag").fill("not, a tag");
+    await sheet.getByRole("button", { name: "Add" }).click();
+    await expect(sheet.getByRole("alert")).toContainText("A tag starts with");
+    await sheet.getByLabel("New tag").fill("#Weekend Baking");
+    await sheet.getByLabel("New tag").press("Enter");
+    await expect(box("#weekend-baking")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(sheet.getByRole("alert")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(tags).toBeFocused();
+    await expect(page.locator(".ltag")).toContainText(["#weekend-baking"]);
+
+    // With a third lesson chosen the tag is on some of them, and a tap completes it.
+    await rows(page).nth(2).click();
+    await tags.click();
+    const three = page.getByRole("dialog", { name: "Tags for 3 lessons" });
+    const some = three.getByRole("checkbox", { name: "#weekend-baking" });
+    await expect(some).toHaveAttribute("aria-checked", "mixed");
+    await expect(some).toContainText("2 of 3");
+    await some.click();
+    await expect(some).toHaveAttribute("aria-checked", "true");
+    await three.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await search.fill("#weekend");
+    await expect(rows(page)).toHaveCount(3);
+
+    // One lesson, from its own page. Taking a tag off its last lesson takes it off the shelf.
+    await rows(page).first().click();
+    await expect(page.locator(".lessontags")).toContainText("#weekend-baking");
+    await page.getByRole("button", { name: "Edit tags" }).click();
+    const one = page.getByRole("dialog", { name: "Tags for this lesson" });
+    await one.getByRole("checkbox", { name: "#weekend-baking" }).click();
+    await expect(page.locator(".lessontags")).not.toContainText("#weekend");
+    await one.getByRole("button", { name: "Close" }).click();
+    await page.goBack();
+    await expect(rows(page)).toHaveCount(2);
+    await search.fill("");
+
+    // Another writer, as an agent is, files everything under one tag.
+    const status = await page.evaluate(async () => {
+      const shelf = await (await fetch("/api/v1/shelf")).json();
+      const lessonIds = shelf.lessons.map(
+        (lesson: { lessonId: string }) => lesson.lessonId,
+      );
+      const response = await fetch("/api/v1/shelf/tags", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ lessonIds, add: ["tokio"] }),
+      });
+      return response.status;
+    });
+    expect(status).toBe(200);
+    await page.getByRole("button", { name: "Refresh shelf" }).click();
+    await expect(tag("#tokio")).toContainText(String(COUNT + 1));
+
+    // A server that refuses changes nothing, and the sheet says why.
+    await page.route("**/api/v1/shelf/tags", (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/problem+json",
+        body: JSON.stringify({ detail: "The request could not be completed." }),
+      }),
+    );
+    await page.goto(`${origin}/`);
+    await rows(page).first().click();
+    await page.getByRole("button", { name: "Edit tags" }).click();
+    await one.getByRole("checkbox", { name: "#tokio" }).click();
+    await expect(one.getByRole("alert")).toHaveText(
+      "Could not change the tags. The request could not be completed.",
+    );
+    await expect(one.getByRole("checkbox", { name: "#tokio" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  });
+}, 60_000);
+
+test("Syncing shows while a sync runs, then Synced says so and leaves until the next one", async () => {
+  await withShelf(PHONE, async (page) => {
+    const status = page.locator("#sync-status");
+    await expect(status).toHaveText("Synced");
+    await expect(status).toBeVisible();
+    await expect(status).toBeHidden({ timeout: 5000 });
+    // Drawing the shelf again sends nothing, so it says nothing.
+    await filter(page, "Learned").click();
+    await page.waitForTimeout(500);
+    await expect(status).toBeHidden();
+
+    await page.getByRole("button", { name: "Refresh shelf" }).click();
+    await expect(status).toBeVisible();
+    await expect(status).toHaveText("Syncing");
+    expect(
+      await status.evaluate(
+        (element) => getComputedStyle(element).animationName,
+      ),
+    ).toBe("shimmer");
+    await expect(status).toHaveText("Synced");
+    await expect(status).toBeHidden({ timeout: 5000 });
+  });
+}, 60_000);
+
 test("a refused archive changes nothing and says why", async () => {
   await withShelf(PHONE, async (page) => {
     await page.route("**/api/v1/shelf/archive", (route) =>

@@ -7,6 +7,7 @@ import {
   match,
   terms,
 } from "../../src/client/library/shelf-view.js";
+import { normalizeTag } from "../../src/shared/lessons/tags.js";
 import type {
   LessonState,
   ShelfEntry,
@@ -38,6 +39,7 @@ function entry(
     conceptsLearned: 0,
     conceptTitles: [],
     archived: false,
+    tags: [],
     lastActivityAt: 0,
     latestRevisionId: `${title}-1`,
     outdated: false,
@@ -163,4 +165,66 @@ test("the searched words are marked in the title, special characters included", 
     { text: " and c share", hit: false },
   ]);
   expect(marked("Untouched", [])).toEqual([{ text: "Untouched", hit: false }]);
+});
+
+test("a tag has one spelling, and names like c++ and node.js are tags", () => {
+  for (const [typed, tag] of [
+    ["Tokio", "tokio"],
+    [" #tokio ", "tokio"],
+    ["Async  Rust", "async-rust"],
+    ["C++", "c++"],
+    ["Node.js", "node.js"],
+    ["Größe", "größe"],
+    ["x".repeat(40), "x".repeat(40)],
+  ]) {
+    expect(normalizeTag(typed)).toBe(tag);
+  }
+  for (const typed of ["", " # ", "-x", "a,b", "<b>", "x".repeat(41), "🦀"]) {
+    expect(normalizeTag(typed)).toBeNull();
+  }
+});
+
+test("a tag narrows the list and its counts, every tag stays offered, and a search finds tags after titles", () => {
+  const entries = [
+    entry("Spawning tasks", "learned", { tags: ["async", "tokio"] }),
+    entry("Select", "not_started", { tags: ["tokio"] }),
+    entry("Tokio from outside", "not_started", { updatedAt: NOW - 3 * DAY }),
+    entry("Old tokio notes", "learned", { tags: ["tokio"], archived: true }),
+    entry("Bread", "not_started", { tags: ["cooking"] }),
+  ];
+  const tokio = arrange(entries, { ...ALL, tag: "tokio" }, NOW);
+  expect(tokio.shown).toEqual(["Select", "Spawning tasks"]);
+  expect(tokio.counts).toEqual({
+    all: 2,
+    in_progress: 0,
+    not_started: 1,
+    learned: 1,
+    archived: 1,
+  });
+  expect(tokio.tags).toEqual([
+    { tag: "async", lessons: 1 },
+    { tag: "cooking", lessons: 1 },
+    { tag: "tokio", lessons: 2 },
+  ]);
+  // The tags' counts follow the search and the filter; none of them drops out.
+  expect(
+    arrange(entries, { ...ALL, filter: "learned", query: "spawn" }, NOW).tags,
+  ).toEqual([
+    { tag: "async", lessons: 1 },
+    { tag: "cooking", lessons: 0 },
+    { tag: "tokio", lessons: 1 },
+  ]);
+  expect(arrange(entries, { ...ALL, query: "tokio" }, NOW).shown).toEqual([
+    "Tokio from outside",
+    "Select",
+    "Spawning tasks",
+  ]);
+  expect(arrange(entries, { ...ALL, query: "#tokio" }, NOW).shown).toEqual([
+    "Select",
+    "Spawning tasks",
+  ]);
+  expect(match(entries[0], terms("tasks async"))).toEqual({
+    inTitle: false,
+    concept: null,
+  });
 });

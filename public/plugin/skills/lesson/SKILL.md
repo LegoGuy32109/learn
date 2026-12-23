@@ -123,11 +123,17 @@ stop and tell the user to export it in the shell that runs the agent. Never ask
 the user to paste the token into the chat, never print it, never write it into
 the lesson, a log or a file, and never pass it on a command line.
 
+File the lesson under one to three tags, each a short word for its subject, such
+as `rust` or `tokio`. List the tags in use first and reuse one that fits, so
+the same subject never ends up under two names:
+
 ```bash
-node scripts/submit.mjs lesson.json
+node scripts/tags.mjs list
+node scripts/submit.mjs lesson.json --tag tokio
 ```
 
-Or: `bun scripts/submit.mjs lesson.json`.
+Or with `bun` in place of `node`. Listing needs the `lessons:read` scope; if the
+token lacks it, submit with the tag you think fits.
 
 The script resolves the document again, then `POST`s it to
 https://learn.joshhale.me/api/v1/lessons and prints the created draft: its
@@ -140,6 +146,10 @@ A `401` means the token is missing, invalid, expired or revoked. A `403` means
 it lacks the `lessons:write` scope. A `422` means the server's resolver
 rejected the document; the printed diagnostics say why. Never work around any
 of them.
+
+To change tags later, run `node scripts/tags.mjs` with `add`, `remove` or
+`rename`. It prints its usage when run without arguments. Change the tags of
+lessons you did not just write only when the user asks for it.
 
 ### 6. Report
 

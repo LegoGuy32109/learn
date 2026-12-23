@@ -11,49 +11,67 @@ import { authoredLesson, DEMO_LESSON } from "./demo-lesson.ts";
 
 const DAY = 86_400_000;
 
-/** Lesson titles, each with the three Concept names it teaches. */
-const TOPICS: Array<[string, [string, string, string]]> = [
+/** Lesson titles, each with the three Concept names it teaches and its tags. */
+const TOPICS: Array<[string, [string, string, string], string[]]> = [
   [
     "How TCP decides how fast to send",
     ["Slow start", "Congestion windows", "Loss as a signal"],
+    ["networking"],
   ],
   [
     "Reading a flame graph without guessing",
     ["Width is time", "Stack depth", "Off-CPU gaps"],
+    ["performance"],
   ],
   [
     "Why databases write to a log before they write to the table",
     ["Write-ahead logging", "Checkpoints", "Crash recovery"],
+    ["databases"],
   ],
-  ["Bread hydration", ["Baker's percentage", "Gluten and water", "Handling"]],
+  [
+    "Bread hydration",
+    ["Baker's percentage", "Gluten and water", "Handling"],
+    ["cooking"],
+  ],
   [
     "Isolation levels by the anomalies they allow",
     ["Dirty reads", "Phantom rows", "Serializable snapshots"],
+    ["databases"],
   ],
   [
     "What a lens aperture really changes",
     ["Depth of field", "Light and stops", "Diffraction"],
+    ["photography"],
   ],
   [
     "Backpressure in streaming systems",
     ["Bounded queues", "Pull and push", "Dropping work"],
+    ["networking", "async"],
   ],
   [
     "Interval training and aerobic base",
     ["Easy pace", "Threshold", "Recovery"],
+    ["running"],
   ],
   [
     "The borrow checker's three questions",
     ["Ownership", "Shared borrows", "Lifetimes"],
+    ["rust"],
   ],
-  ["Reading chord charts", ["Triads", "Inversions", "The Nashville numbers"]],
+  [
+    "Reading chord charts",
+    ["Triads", "Inversions", "The Nashville numbers"],
+    ["music"],
+  ],
   [
     "Consistent hashing and what moves when a node leaves",
     ["The ring", "Virtual nodes", "Rebalancing"],
+    ["databases", "networking"],
   ],
   [
     "Color contrast for people and for formulas",
     ["Relative luminance", "Text size", "Dark surfaces"],
+    ["design"],
   ],
 ];
 
@@ -71,6 +89,7 @@ const AREAS = [
 export interface MadeUpLesson {
   title: string;
   concepts: [string, string, string];
+  tags: string[];
   /** Days ago it arrived. */
   age: number;
   state: "not_started" | "in_progress" | "seen" | "learned";
@@ -92,12 +111,13 @@ export function madeUpLessons(count: number): MadeUpLesson[] {
     "learned",
   ] as const;
   return Array.from({ length: count }, (_, index) => {
-    const [title, concepts] = TOPICS[index % TOPICS.length];
+    const [title, concepts, tags] = TOPICS[index % TOPICS.length];
     const area = AREAS[Math.floor(index / TOPICS.length) % AREAS.length];
     const round = Math.floor(index / (TOPICS.length * AREAS.length));
     return {
       title: `${title}${area}${round ? ` ${round + 1}` : ""}`,
       concepts,
+      tags,
       age: Math.floor(index * 2.6),
       state:
         index < states.length
@@ -167,6 +187,10 @@ export async function madeUpLibrary(count: number): Promise<Dependencies> {
       schemaVersion: 1,
       fingerprint: lesson.title,
       normalizedLesson: document,
+    });
+    await lessons.setTags(account, [stored.lessonId], {
+      add: lesson.tags,
+      remove: [],
     });
     const events = evidence(lesson.state, stored.revisionId);
     if (events.length) {

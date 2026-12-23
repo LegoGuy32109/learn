@@ -74,6 +74,10 @@
   margin-right: -6px;
 }
 
+/* A phone lays the search and the tags out in the page; a wide screen makes them one column. */
+.shelfside {
+  display: contents;
+}
 /* --- search and filters: they stay in reach while the list scrolls --- */
 .shelftools {
   position: sticky;
@@ -176,6 +180,14 @@
 }
 .filter[aria-pressed="true"] .cnt {
   color: inherit;
+}
+/* The tags scroll away with the page, so a phone keeps its room for the lessons. */
+.tags {
+  margin-top: -14px;
+}
+.tags:empty,
+.tags .period {
+  display: none;
 }
 
 .shelfbar {
@@ -282,6 +294,20 @@
   font-size: calc(var(--a-fs) * 0.85);
   line-height: 1.45;
   color: var(--a-ink-3);
+}
+.ltag {
+  color: var(--a-ink-2);
+  overflow-wrap: anywhere;
+}
+.lessontags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: -8px;
+}
+.lessontags .textbtn {
+  margin-left: -10px;
 }
 .lstatus {
   display: inline-flex;
@@ -414,6 +440,118 @@
   flex: none;
 }
 
+.selectbar .go.quiet {
+  flex: 0 1 auto;
+  width: auto;
+  padding-inline: 18px;
+}
+
+/* --- the tag sheet --- */
+.sheet {
+  width: min(440px, 100%);
+  max-width: none;
+  max-height: min(620px, 82dvh);
+  margin: auto auto 0;
+  padding: 0;
+  border: 1px solid var(--a-line);
+  border-radius: calc(var(--a-r) + 6px) calc(var(--a-r) + 6px) 0 0;
+  background: var(--a-surface);
+  color: var(--a-ink);
+}
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 6px 18px;
+}
+.sheet h2 {
+  margin: 0;
+  font-size: calc(var(--a-fs) * 1.1);
+  font-weight: 600;
+}
+.sheet .iconbtn {
+  border-color: transparent;
+  background: none;
+}
+.sheet form {
+  display: flex;
+  gap: 8px;
+  padding: 4px 18px 12px;
+}
+.sheet input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-bg);
+  color: var(--a-ink);
+  font: inherit;
+}
+.sheet input::placeholder {
+  color: var(--a-ink-3);
+  opacity: 1;
+}
+.sheet .go {
+  flex: none;
+  width: auto;
+  min-height: 48px;
+  padding-inline: 20px;
+}
+.sheet .notice {
+  margin: 0 18px 12px;
+}
+.sheet .notice[hidden] {
+  display: none;
+}
+#tags-list {
+  overflow-y: auto;
+  border-top: 1px solid var(--a-line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+#tags-list .none {
+  margin: 0;
+  padding: 20px 18px;
+  color: var(--a-ink-3);
+}
+.tagrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 18px;
+  text-align: left;
+}
+.tagrow + .tagrow {
+  border-top: 1px solid var(--a-line);
+}
+.tagrow:active {
+  background: var(--a-hover);
+}
+.tagrow:focus-visible {
+  outline-offset: -3px;
+}
+.tagrow .how {
+  margin-left: auto;
+  font-size: calc(var(--a-fs) * 0.85);
+  color: var(--a-ink-3);
+}
+.tagrow:not([aria-checked="false"]) .tick {
+  background: var(--a-acc);
+  border-color: var(--a-acc);
+  color: var(--a-acc-ink);
+}
+
 /* --- nothing to show, and not yet loaded --- */
 .shelf .empty {
   padding: 34px 6px;
@@ -464,6 +602,7 @@
 @media (hover: hover) {
   .lesson:not([aria-checked="true"]):hover,
   .filter:not([aria-pressed="true"]):hover,
+  .tagrow:hover,
   .search .clear:hover {
     background: var(--a-hover);
   }
@@ -496,12 +635,36 @@
   .shelf:not(.plain) > #shelf-actions {
     grid-row: 5;
   }
-  .shelf:not(.plain) > .shelftools {
+  .shelf:not(.plain) > .shelfside {
     grid-column: 1;
     grid-row: 3 / span 2;
+    position: sticky;
     top: 24px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    /* Room for the focus ring inside the scrolling column. */
+    margin: -4px;
+    padding: 4px;
+  }
+  .shelf:not(.plain) .shelftools {
+    position: static;
     margin: 0;
     padding: 0;
+  }
+  .tags .period {
+    display: block;
+    margin-left: 14px;
+  }
+  .tags .filter > :first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sheet {
+    margin: auto;
+    border-radius: calc(var(--a-r) + 6px);
   }
   .filters {
     flex-direction: column;

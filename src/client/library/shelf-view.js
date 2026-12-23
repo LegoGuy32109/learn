@@ -47,6 +47,7 @@ const DAY = 24 * 60 * 60 * 1000;
  * @property {string} query
  * @property {Filter} filter
  * @property {Sort} sort
+ * @property {string|null} [tag]  Show only lessons with this tag
  */
 
 /**
@@ -59,10 +60,29 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * @typedef {object} Arranged
- * @property {Record<Filter, number>} counts  Lessons in each filter that the search also finds
+ * @property {Record<Filter, number>} counts  Lessons in each filter that the search and the tag also find
+ * @property {TagCount[]} tags  Every tag, and how many lessons the search and the filter find under it
  * @property {ShelfGroup[]} groups
  * @property {string[]} shown  Every lesson ID on screen, in order
  */
+
+/** @typedef {import("../../shared/api/v1.d.ts").TagCount} TagCount */
+
+/**
+ * Every tag these lessons carry, in order of name, with how many of them carry it.
+ * @param {Iterable<ShelfEntry>} entries
+ * @returns {TagCount[]}
+ */
+export function tagCounts(entries) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const { tags } of entries) {
+    for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([tag, lessons]) => ({ tag, lessons }))
+    .sort((a, b) => a.tag.localeCompare(b.tag));
+}
 
 /** Started and not finished, with every Card read or not. @param {ShelfEntry} entry */
 function underway(entry) {
@@ -83,15 +103,21 @@ export function terms(query) {
 }
 
 /**
- * How a lesson answers a search: null when a word appears in neither its title nor any Concept title.
+ * How a lesson answers a search: null when a word appears in none of its title, its tags and its
+ * Concept titles. A leading "#" searches the tags alone.
  * @param {ShelfEntry} entry
  * @param {string[]} words
  * @returns {{ inTitle: boolean, concept: string|null } | null}
  */
 export function match(entry, words) {
   const title = plain(entry.title);
-  const missing = words.filter((word) => !title.includes(word));
-  if (!missing.length) return { inTitle: true, concept: null };
+  const tags = entry.tags.map((tag) => `#${plain(tag)}`);
+  const beyondTitle = words.filter((word) => !title.includes(word));
+  if (!beyondTitle.length) return { inTitle: true, concept: null };
+  const missing = beyondTitle.filter(
+    (word) => !tags.some((tag) => tag.includes(word)),
+  );
+  if (!missing.length) return { inTitle: false, concept: null };
   const concepts = entry.conceptTitles.map(plain);
   const everywhere = missing.every((word) =>
     concepts.some((concept) => concept.includes(word)),
@@ -156,18 +182,32 @@ export function arrange(entries, view, now = Date.now()) {
     const answer = match(entry, words);
     if (answer) found.push({ entry, ...answer });
   }
+  /** @param {ShelfEntry} entry */
+  const tagged = (entry) => !view.tag || entry.tags.includes(view.tag);
   const counts = /** @type {Record<Filter, number>} */ (
     Object.fromEntries(
       FILTERS.map(({ id, holds }) => [
         id,
-        found.filter(({ entry }) => holds(entry)).length,
+        found.filter(({ entry }) => holds(entry) && tagged(entry)).length,
       ]),
     )
   );
   const filter = FILTERS.find(({ id }) => id === view.filter) ?? FILTERS[0];
   const compare = COMPARE[view.sort];
-  const rows = found
-    .filter(({ entry }) => filter.holds(entry))
+  const inFilter = found.filter(({ entry }) => filter.holds(entry));
+  const here = new Map(
+    tagCounts(inFilter.map(({ entry }) => entry)).map(({ tag, lessons }) => [
+      tag,
+      lessons,
+    ]),
+  );
+  // Every tag stays listed, so the row does not move while the learner types.
+  const tags = tagCounts(entries).map(({ tag }) => ({
+    tag,
+    lessons: here.get(tag) ?? 0,
+  }));
+  const rows = inFilter
+    .filter(({ entry }) => tagged(entry))
     .sort(
       (a, b) =>
         Number(b.inTitle) - Number(a.inTitle) || compare(a.entry, b.entry),
@@ -205,6 +245,7 @@ export function arrange(entries, view, now = Date.now()) {
   }
   return {
     counts,
+    tags,
     groups,
     shown: groups.flatMap((group) =>
       group.rows.map(({ entry }) => entry.lessonId),

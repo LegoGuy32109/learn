@@ -15,6 +15,7 @@ import {
   stateName,
 } from "../../src/client/ui/controls.js";
 import { move } from "./shelf.js";
+import { openTags, tagText } from "./tags.js";
 import { startLearning } from "./learn.js";
 import { startDrilling } from "./drill.js";
 
@@ -30,7 +31,7 @@ export function renderOverview(root, session, progress, nav) {
   const outdated = nav.entry?.outdated === true;
   const intro = `<div class="intro"><h1>${escape(lesson.title)}</h1><p class="assumes">${escape(
     lesson.assumedKnowledge,
-  )}</p></div>`;
+  )}</p>${tagLine(nav)}</div>`;
   const marks = `<span class="marks"><span class="state ${progress.state}">${stateName(
     progress,
   )}</span>${
@@ -94,6 +95,20 @@ function conceptList(lesson, progress) {
   return `<ol class="concepts">${items.join("")}</ol>`;
 }
 
+/** The lesson's tags, and the way to change them while the server can take it. @param {Nav} nav */
+function tagLine(nav) {
+  if (!nav.entry) return "";
+  const { tags } = nav.entry;
+  const edit =
+    nav.remoteStatus === "ok"
+      ? `<button class="textbtn" data-action="tags">${tags.length ? "Edit tags" : "Add tags"}</button>`
+      : "";
+  if (!tags.length && !edit) return "";
+  return `<div class="lessontags">${tags
+    .map((tag) => `<span class="ltag">${tagText(tag)}</span>`)
+    .join("")}${edit}</div>`;
+}
+
 /** Put this lesson away, or bring it back. Only when the server can take it. @param {Nav} nav */
 function archiveButton(nav) {
   if (!nav.entry || nav.remoteStatus !== "ok") return "";
@@ -142,6 +157,9 @@ async function handle(action, session, nav) {
     const { lessonId } = nav.entry;
     await nav.show("shelf", "/");
     return move([lessonId], true, nav);
+  }
+  if (action === "tags" && nav.entry) {
+    return openTags([nav.entry.lessonId], nav);
   }
   if (action === "restore" && nav.entry) {
     return move([nav.entry.lessonId], false, nav, false);

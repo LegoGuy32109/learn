@@ -18,6 +18,7 @@ import {
 } from "../../src/client/library/shelf-model.js";
 import {
   fetchRevision,
+  changeTags,
   fetchShelf,
   setArchived,
 } from "../../src/client/library/remote.js";
@@ -60,12 +61,20 @@ const root = /** @type {HTMLElement} */ (document.querySelector("#app"));
  * runs only after a render (`kick`), when the network returns, or on the retry timer. The compact
  * state shows in the shell outside the surface root.
  */
+const showSync = mountSyncStatus(document.querySelector("#sync-status"), {
+  onDiscard: adoptRemoteEpoch,
+});
+/** The last state the sync client reported. @type {import("../../src/client/sync/client.js").SyncState} */
+let synced = { status: "hidden", remote: null, message: null, outbox: 0 };
+/** The shelf is being fetched, which the learner sees as syncing too. */
+let fetching = false;
 const sync = createSyncClient({
   repository: localRepository,
   transport: createTransport(),
-  onStatus: mountSyncStatus(document.querySelector("#sync-status"), {
-    onDiscard: adoptRemoteEpoch,
-  }),
+  onStatus: (next) => {
+    synced = next;
+    if (!fetching || next.status === "hidden") showSync(next);
+  },
 });
 sync.setEnabled(account.signedIn);
 globalThis.addEventListener("online", () => sync.wake());
@@ -133,7 +142,12 @@ async function loadShelf() {
     state.remoteStatus = state.away ? "offline" : "guest";
   } else {
     state.away = false;
+    fetching = true;
+    showSync({ ...synced, status: "syncing" });
     const fetched = await fetchShelf();
+    fetching = false;
+    // Before the client's first report the word stays: the cycle after the next render settles it.
+    if (synced.status !== "hidden") showSync(synced);
     if (fetched.ok) {
       state.remote = fetched.value.lessons;
       state.remoteStatus = "ok";
@@ -326,6 +340,27 @@ const nav = {
     await rebuildShelf();
     await render();
     return true;
+  },
+  /**
+   * Add tags to lessons and take tags off them. The shelf changes only once the server has agreed.
+   * @param {string[]} lessonIds
+   * @param {{ add?: string[], remove?: string[] }} change
+   * @returns {Promise<string|null>}  Why it failed, or null
+   */
+  async tag(lessonIds, change) {
+    const outcome = await changeTags(lessonIds, change);
+    if (!outcome.ok) return outcome.message;
+    const changed = new Map(
+      outcome.value.lessons.map(({ lessonId, tags }) => [lessonId, tags]),
+    );
+    state.remote = (state.remote ?? []).map((lesson) => ({
+      ...lesson,
+      tags: changed.get(lesson.lessonId) ?? lesson.tags,
+    }));
+    await localRepository.projection(SHELF_PROJECTION, state.remote);
+    await rebuildShelf();
+    await render();
+    return null;
   },
   /** Re-read the server and this device, then show the shelf again. */
   async reloadShelf() {

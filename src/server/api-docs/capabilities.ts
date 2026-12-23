@@ -32,6 +32,7 @@ export const discoveryLinks = {
   validatorTypes: "/tools/lesson-validator.d.ts",
   resolver: "/api/v1/lesson-resolutions",
   lessons: "/api/v1/lessons",
+  tags: "/api/v1/tags",
   plugin: PLUGIN_PATH,
 } as const;
 
@@ -58,9 +59,10 @@ export function capabilitiesFor(origin: string) {
       tokenFormat: "learn_pat_<prefix>_<secret>",
       environmentVariable: "LEARN_TOKEN",
       scopes: {
-        "lessons:read": "GET routes under /api/v1/lessons",
+        "lessons:read":
+          "GET routes under /api/v1/lessons, GET /api/v1/shelf and GET /api/v1/tags",
         "lessons:write":
-          "POST routes under /api/v1/lessons, and PUT /api/v1/shelf/archive",
+          "POST routes under /api/v1/lessons, PUT /api/v1/shelf/archive and PUT /api/v1/shelf/tags",
       },
       publicRoutes: [
         links.resolver,

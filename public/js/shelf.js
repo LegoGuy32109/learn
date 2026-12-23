@@ -21,6 +21,7 @@ import {
   terms,
 } from "../../src/client/library/shelf-view.js";
 import { field } from "../../src/shared/json.js";
+import { openTags, tagText } from "./tags.js";
 import { accountMessage, accountPanel, handleAccount } from "./account.js";
 
 /** @typedef {import("../../src/client/library/shelf-model.js").ShelfEntry} ShelfEntry */
@@ -60,7 +61,7 @@ export function shelfScroll() {
 /** @returns {ShelfView} */
 function readView() {
   /** @type {ShelfView} */
-  const start = { query: "", filter: "all", sort: "newest" };
+  const start = { query: "", filter: "all", sort: "newest", tag: null };
   try {
     /** @type {unknown} */
     const kept = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null");
@@ -71,6 +72,8 @@ function readView() {
       start.filter;
     start.sort =
       SORTS.find(({ id }) => id === field(kept, "sort"))?.id ?? start.sort;
+    const tag = field(kept, "tag");
+    if (typeof tag === "string") start.tag = tag;
   } catch {
     // Blocked or unreadable storage: the shelf opens on every lesson, newest first.
   }
@@ -107,13 +110,16 @@ function frame(root, nav) {
   root.innerHTML = `<section class="page shelf" aria-live="off">
 <header class="libhead" id="shelf-head"></header>
 <div id="shelf-notes" role="status"></div>
+<div class="shelfside">
 <div class="shelftools" id="shelf-tools">
 <form class="search" role="search" data-submit="search">${icon(
     SEARCH,
-  )}<input id="shelf-search" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Search lessons" aria-label="Search lessons and concepts" aria-keyshortcuts="/"><button class="clear" type="button" data-action="clear" aria-label="Clear search">${icon(
+  )}<input id="shelf-search" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Search lessons" aria-label="Search lessons, tags and concepts" aria-keyshortcuts="/"><button class="clear" type="button" data-action="clear" aria-label="Clear search">${icon(
     CLOSE,
   )}</button></form>
 <div class="filters" id="shelf-filters" role="group" aria-label="Show"></div>
+</div>
+<div class="filters tags" id="shelf-tags" role="group" aria-label="Tags"></div>
 </div>
 <div class="shelfbar" id="shelf-bar"><p id="shelf-count" role="status"></p><label class="sort"><span>Sort</span><select id="shelf-sort">${sorts}</select></label><span id="shelf-select"></span></div>
 <div id="shelf-list"></div>
@@ -185,6 +191,9 @@ function update(nav) {
     !loading &&
     (entries.length > PLAIN_LIMIT || entries.some((entry) => entry.archived));
   if (!tools) Object.assign(view, { query: "", filter: "all" });
+  if (!tools || !entries.some(({ tags }) => tags.includes(view.tag ?? ""))) {
+    view.tag = null;
+  }
   if (!canArchive(nav)) picked = null;
   const arranged = arrange(entries, view);
   if (picked) {
@@ -195,11 +204,13 @@ function update(nav) {
   section?.classList.toggle("plain", !tools);
   section?.classList.toggle("selecting", picked !== null);
   region("shelf-tools")?.toggleAttribute("hidden", !tools);
+  region("shelf-tags")?.toggleAttribute("hidden", !tools);
   region("shelf-bar")?.toggleAttribute("hidden", !tools);
   region("shelf-list")?.setAttribute("aria-busy", String(loading));
   paint("shelf-head", head(nav));
   paint("shelf-notes", notes(nav));
   paint("shelf-filters", filters(entries, arranged));
+  paint("shelf-tags", tagFilters(arranged));
   paint("shelf-count", countText(arranged.shown.length));
   paint("shelf-select", selectToggle(nav, arranged));
   let list = arranged.groups.map(groupView).join("");
@@ -299,6 +310,18 @@ function filters(entries, arranged) {
     .join("");
 }
 
+/** One button per tag. Pressing the pressed one shows every tag again. @param {Arranged} arranged */
+function tagFilters({ tags }) {
+  if (!tags.length) return "";
+  const buttons = tags.map(
+    ({ tag, lessons }) =>
+      `<button class="filter" data-action="tag:${escape(tag)}" aria-pressed="${
+        view.tag === tag
+      }"><span>${tagText(tag)}</span> <span class="cnt">${lessons}</span></button>`,
+  );
+  return `<h2 class="period">Tags</h2>${buttons.join("")}`;
+}
+
 /** @param {Nav} nav @param {Arranged} arranged */
 function selectToggle(nav, arranged) {
   if (!canArchive(nav) || (!arranged.shown.length && !picked)) return "";
@@ -341,10 +364,15 @@ function rowView({ entry, concept }, current) {
   const found = concept
     ? `<span class="lfound">Covers ${highlight(concept, words)}</span>`
     : "";
+  // The pressed tag is on every row, so the rows do not repeat it.
+  const tags = entry.tags
+    .filter((tag) => tag !== view.tag)
+    .map((tag) => `<span class="ltag">${highlight(`#${tag}`, words)}</span>`)
+    .join("");
   const main = `<span class="lmain"><span class="lname">${highlight(
     entry.title,
     words,
-  )}</span>${found}<span class="lsub">${status}<span class="lmeta">${facts}</span></span>${
+  )}</span>${found}<span class="lsub">${status}<span class="lmeta">${facts}</span>${tags}</span>${
     current ? rail(entry) : ""
   }</span>`;
   const attributes = `class="lesson" data-lesson="${escape(entry.lessonId)}"`;
@@ -413,7 +441,9 @@ function selectionBar(arranged) {
     everything ? "pick-none" : "pick-all"
   }">${
     everything ? "Clear" : `Select all ${arranged.shown.length}`
-  }</button><button class="go" data-action="archive"${
+  }</button><button class="go quiet" data-action="tags"${
+    picked.size ? "" : " disabled"
+  }>Tags</button><button class="go" data-action="archive"${
     picked.size && !busy ? "" : " disabled"
   }>${picked.size ? `${verb} ${plural(picked.size)}` : verb}</button></div>`;
 }
@@ -462,10 +492,13 @@ function nothingFound(arranged) {
   const clear = query
     ? '<button class="go quiet" data-action="clear">Clear search</button>'
     : "";
-  const hint = query
-    ? "<p>The search looks at lesson titles and concept names.</p>"
+  const untag = view.tag
+    ? `<button class="go quiet" data-action="tag:${escape(view.tag)}">Show every tag</button>`
     : "";
-  return `<div class="empty" id="shelf-none"><h2>${title}</h2>${hint}<div class="actions">${elsewhere}${clear}</div></div>`;
+  const hint = query
+    ? "<p>The search looks at lesson titles, tags and concept names.</p>"
+    : "";
+  return `<div class="empty" id="shelf-none"><h2>${title}</h2>${hint}<div class="actions">${elsewhere}${untag}${clear}</div></div>`;
 }
 
 /**
@@ -496,6 +529,12 @@ async function handle(action, nav) {
     if (picked) picked = new Set();
     return update(nav);
   }
+  if (verb === "tag") {
+    view.tag = view.tag === value ? null : value;
+    if (picked) picked = new Set();
+    return update(nav);
+  }
+  if (verb === "tags" && picked?.size) return openTags([...picked], nav);
   if (verb === "clear") {
     view.query = "";
     const search = /** @type {HTMLInputElement} */ (region("shelf-search"));
