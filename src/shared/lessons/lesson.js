@@ -3,6 +3,7 @@
 /** @typedef {import("./types.d.ts").Question} Question */
 /** @typedef {import("./types.d.ts").Card} Card */
 /** @typedef {import("./types.d.ts").Slides} Slides */
+/** @typedef {import("./types.d.ts").Sound} Sound */
 
 /**
  * Structural invariants of the bundled demo.
@@ -83,42 +84,41 @@ export const card = (lesson, id) =>
   lesson.concepts.flatMap((c) => c.cards).find((c) => c.id === id);
 
 /**
- * The Slides at one place, in the order of the list. An entry this copy of the application does not
+ * What stands at one place, in the order of the list. An entry this copy of the application does not
  * know is left out, so a newer lesson still opens.
+ * @typedef {{ slides: Slides } | { sound: Sound }} Shown
  * @param {Pick<Lesson, "media">} lesson
  * @param {(at: Record<string, unknown>) => boolean} here
- * @returns {Slides[]}
+ * @returns {Shown[]}
  */
-function slidesAt(lesson, here) {
-  return (lesson.media ?? []).flatMap(({ at, slides }) =>
-    at && slides?.svg && slides.steps && here(at) ? [slides] : [],
-  );
+function shownAt(lesson, here) {
+  return (lesson.media ?? []).flatMap((entry) => {
+    if (!entry.at || !here(entry.at)) return [];
+    if ("sound" in entry) return entry.sound?.abc ? { sound: entry.sound } : [];
+    const { slides } = entry;
+    return slides?.svg && slides.steps ? { slides } : [];
+  });
 }
 
 /**
- * A Card in reading order: its paragraphs, and the Slides between them.
+ * A Card in reading order: its paragraphs, and the Slides and Sounds between them.
  * @param {Pick<Lesson, "media">} lesson
  * @param {Card} card
- * @returns {({ text: string } | { slides: Slides })[]}
+ * @returns {({ text: string } | Shown)[]}
  */
 export function cardFlow(lesson, card) {
   /** @param {number} after */
-  const slidesAfter = (after) =>
-    slidesAt(lesson, (at) => at.card === card.id && at.after === after).map(
-      (slides) => ({ slides }),
-    );
+  const shownAfter = (after) =>
+    shownAt(lesson, (at) => at.card === card.id && at.after === after);
   return [
-    ...slidesAfter(0),
-    ...card.body.flatMap((text, index) => [
-      { text },
-      ...slidesAfter(index + 1),
-    ]),
+    ...shownAfter(0),
+    ...card.body.flatMap((text, index) => [{ text }, ...shownAfter(index + 1)]),
   ];
 }
 
 /** What stands under the text of a Question. @param {Pick<Lesson, "media">} lesson @param {string} questionId */
-export function questionSlides(lesson, questionId) {
-  return slidesAt(
+export function questionMedia(lesson, questionId) {
+  return shownAt(
     lesson,
     (at) => at.question === questionId && at.feedback === undefined,
   );
@@ -131,16 +131,16 @@ export function questionSlides(lesson, questionId) {
  * @param {string} questionId
  * @param {string | true} answer
  */
-export function feedbackSlides(lesson, questionId, answer) {
-  return slidesAt(
+export function feedbackMedia(lesson, questionId, answer) {
+  return shownAt(
     lesson,
     (at) => at.question === questionId && at.feedback === answer,
   );
 }
 
-/** The picture of an option, or undefined. @param {Pick<Lesson, "media">} lesson @param {string} conceptId @param {string} optionId */
-export function optionSlides(lesson, conceptId, optionId) {
-  return slidesAt(
+/** The picture or the Sound of an option, or undefined. @param {Pick<Lesson, "media">} lesson @param {string} conceptId @param {string} optionId */
+export function optionMedia(lesson, conceptId, optionId) {
+  return shownAt(
     lesson,
     (at) => at.concept === conceptId && at.option === optionId,
   ).at(0);

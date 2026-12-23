@@ -112,11 +112,11 @@ function readParts(lesson) {
     if (known) return known;
     const parts = [
       shown(card.heading),
-      ...cardFlow(lesson, card).flatMap((part) =>
-        "text" in part
-          ? [shown(part.text)]
-          : part.slides.steps.map(({ say }) => say ?? ""),
-      ),
+      ...cardFlow(lesson, card).flatMap((part) => {
+        if ("text" in part) return [shown(part.text)];
+        if ("sound" in part) return part.sound.say ? [part.sound.say] : [];
+        return part.slides.steps.map((step) => ("say" in step ? step.say : ""));
+      }),
     ];
     read.set(card, parts);
     return parts;

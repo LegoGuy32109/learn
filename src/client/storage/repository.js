@@ -10,6 +10,7 @@
 // server cursor per stream, Lesson and epoch.
 
 import { isRecord } from "../../shared/json.js";
+import { keepTuneReader } from "../pwa/tune-reader.js";
 import { databaseName } from "./holder.js";
 import {
   isLessonRecord,
@@ -119,6 +120,7 @@ function done(request) {
 export const localRepository = {
   /** Store a Lesson Revision once; an existing copy only gains who sent it. @param {Lesson} lesson @param {Origin} [origin] */
   async seed(lesson, origin) {
+    keepTuneReader(lesson);
     const db = await open();
     const found = /** @type {LessonRecord | undefined} */ (
       await done(objectStore(db, "lessons", "readonly").get(lesson.revisionId))

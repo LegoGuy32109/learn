@@ -15,7 +15,13 @@ import {
   type Flow,
 } from "../../src/client/learning/flow.js";
 import { reduceProgress } from "../../src/shared/learning/progress.js";
-import { DOT, everywhere, ofType, onFirstCard } from "../support/slides.ts";
+import {
+  DOT,
+  everywhere,
+  ofType,
+  onFirstCard,
+  SCALE,
+} from "../support/slides.ts";
 import type { Lesson, Question } from "../../src/shared/lessons/types.d.ts";
 import { DEMO_LESSON } from "../support/demo-lesson.ts";
 import { reduceDrill } from "../../src/shared/learning/drill.js";
@@ -121,7 +127,9 @@ test("Slides stand after the paragraphs their place names, with every sentence o
     const [above, below] = html.split('<div class="slides"');
     expect(above.match(/<p data-part>/g)?.length ?? 0).toBe(after);
     expect(below.match(/<svg xmlns/g)).toHaveLength(3);
-    for (const { say } of DOT.steps) expect(below).toContain(say ?? "?");
+    for (const step of DOT.steps) {
+      expect(below).toContain("say" in step ? step.say : "?");
+    }
     expect(below.match(/class="picture"/g)).toHaveLength(1);
   }
 });
@@ -158,7 +166,7 @@ test("a lesson with something this copy does not know shows the rest", () => {
   const card = lesson.concepts[0].cards[0].id;
   Object.assign(lesson, {
     media: [
-      { at: { card, after: 1 }, sound: { abc: "C" } },
+      { at: { card, after: 1 }, video: {} },
       { at: { place: "nobody knows" }, slides: DOT },
       { at: { card, after: 1 }, slides: { steps: [{ abc: "C" }] } },
       {},
@@ -223,4 +231,46 @@ test("a Question shows its picture before the answers, and a typed one its own u
   // Feedback saved by a copy from before this says nothing about its answer.
   const plain = questionScreen(DEMO_LESSON, short, "x");
   expect(plain).not.toContain("slides");
+});
+
+test("a Sound is a button, and the notes are not on the page", () => {
+  const lesson = structuredClone(DEMO_LESSON) as Lesson;
+  const [card] = lesson.concepts[0].cards;
+  lesson.media = [
+    { at: { card: card.id, after: 1 }, slides: DOT },
+    { at: { card: card.id, after: 1 }, sound: SCALE },
+  ];
+  const html = firstCard(lesson);
+  expect(html).toContain('data-staff="1"');
+  expect(html).toContain('data-sound="1" aria-label="Play the sound"');
+  expect(html).toContain("<p data-part>Eight notes going up.</p>");
+  expect(html).not.toContain("C D E F");
+});
+
+test("a staff that waits comes with the feedback, and an option is played beside its button", () => {
+  const lesson = structuredClone(DEMO_LESSON) as Lesson;
+  const mcq = ofType(lesson, "mcq");
+  const [{ id: concept, options }] = lesson.concepts;
+  lesson.media = [
+    { at: { question: mcq.id }, sound: { ...SCALE, staff: "after" } },
+    ...options.map(({ id }) => ({
+      at: { concept, option: id },
+      sound: { abc: SCALE.abc },
+    })),
+  ];
+  const asked = questionScreen(lesson, mcq);
+  expect(asked).toContain('data-sound="0"');
+  expect(asked).not.toContain("data-staff");
+  expect(asked).not.toContain("Eight notes");
+  expect(asked.match(/aria-label="Play option [123]"/g)).toHaveLength(3);
+  expect(asked).not.toMatch(
+    /data-answer="[^"]*">(?:(?!<\/button>).)*data-sound/,
+  );
+  for (const { text } of options) expect(asked).not.toContain(text);
+
+  const told = questionScreen(lesson, mcq, mcq.key);
+  expect(told).toContain('data-staff="0"');
+  expect(told).toContain("Eight notes");
+  const chosen = 1 + options.findIndex(({ id }) => id === mcq.key);
+  expect(told).toContain(`data-sound="${chosen}"`);
 });

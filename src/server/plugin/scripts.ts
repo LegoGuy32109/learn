@@ -47,7 +47,16 @@ if (remote) {
   const origin = (process.env.LEARN_BASE_URL || "${CANONICAL_ORIGIN}").replace(/\\/$/, "");
   const response = await fetch(origin + "${discoveryLinks.resolver}", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(document) });
   const served = await response.text();
-  const same = served === JSON.stringify(result);
+  // The site also reads the notes of a Sound, which this validator cannot.
+  const comparable = ({ sounds, ...rest }) => JSON.stringify({ ...rest, diagnostics: rest.diagnostics?.filter(({ code }) => code !== "sound.unread") });
+  let body = {};
+  try {
+    body = JSON.parse(served);
+  } catch {
+    // Not an answer of the resolver. The line below says that it differs.
+  }
+  for (const { path, voices, seconds } of body.sounds ?? []) console.log(\`HEARD \${path}: \${voices.join(" / ")} (\${seconds} s)\`);
+  const same = comparable(body) === comparable(result);
   console.log(\`remote \${response.status} from \${origin}: \${same ? "identical to the local result" : "DIFFERS from the local result; update the plugin"}\`);
   if (!same) process.exit(1);
 }

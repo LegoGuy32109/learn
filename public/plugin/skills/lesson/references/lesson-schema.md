@@ -4,7 +4,7 @@ One file. The site validates and stores it; nothing else is authored. This
 reference is rendered from the JSON Schema served at https://learn.joshhale.me/api/v1/schemas/lesson/v1,
 so the field names and counts below are the server's own.
 
-One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.
+One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change, and the notes of a Sound) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.
 
 ## Shape
 
@@ -168,7 +168,7 @@ slugs local to their Concept.
 | `concepts` | yes | array of [concept](#concept) (min 1) | Concepts in teaching order. Each owns its Cards, shared option set, misconceptions and one Pool ID. |
 | `questions` | yes | array of [question](#question) (min 4) | All Questions, top level, each naming its Concept and that Concept's Pool. Every Pool needs at least three drawable Questions and one reserved Question. |
 | `sources` | yes | array of [source](#source) (min 1) | Structured sources the lesson was authored from. |
-| `media` | no | array of [media](#media) | Optional. Slides, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. Two at one place show in the order of this list. At most 3 on a Card, 2 in a Question and 1 in a feedback or an option. |
+| `media` | no | array of [media](#media) (max 100) | Optional. Slides and Sounds, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. Two at one place show in the order of this list. At most 3 on a Card, 2 in a Question and 1 in a feedback or an option. |
 | `provenance` | yes | [provenance](#provenance) |  |
 
 Unknown top-level fields are rejected by the schema as likely typos. The
@@ -247,10 +247,41 @@ Unknown fields are rejected by the schema as likely typos.
 
 ### media
 
+The `type` selects exactly one variant: [slidesEntry](#slidesentry), [soundEntry](#soundentry). A field that belongs to no variant is rejected.
+
+### slidesEntry
+
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
-| `at` | yes | any | Where it shows. |
+| `at` | yes | [place](#place) |  |
 | `slides` | yes | [slides](#slides) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### soundEntry
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `at` | yes | [place](#place) |  |
+| `sound` | yes | [sound](#sound) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### place
+
+Where it shows.
+
+The `type` selects exactly one variant: [onCard](#oncard), [inQuestion](#inquestion), [inFeedback](#infeedback), [onOption](#onoption). A field that belongs to no variant is rejected.
+
+### sound
+
+A button that plays notes. Nothing plays before the learner presses it.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `abc` | yes | string (non-empty) | The notes as ABC text. The part of ABC that is accepted is in the API document, under Sound. |
+| `say` | no | string (non-empty) | A sentence under the button, in plain text. On a Card it counts toward its words. In a Question with staff after, it shows after the answer. |
+| `staff` | no | `"shown"` or `"after"` | shown puts the notes on a staff above the button. after, in a Question only, shows the staff once the learner has answered. Left out, there is only the button. |
 
 Unknown fields are rejected by the schema as likely typos.
 
@@ -288,7 +319,7 @@ Unknown fields are rejected by the schema as likely typos.
 
 ### onOption
 
-On one of the three options of a Concept, in every MCQ of it. All three have a picture or none.
+On one of the three options of a Concept, in every MCQ of it. All three have a picture, all three a Sound, or none anything.
 
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
@@ -311,13 +342,33 @@ Unknown fields are rejected by the schema as likely typos.
 
 ### slide
 
+The `type` selects exactly one variant: [spokenSlide](#spokenslide), [describedSlide](#describedslide). A field that belongs to no variant is rejected.
+
+### spokenSlide
+
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
-| `say` | no | string (non-empty) | The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words. |
-| `alt` | no | string (non-empty) | In a Question or an option, in place of say: what a screen reader says for a picture that shows no sentence. |
-| `do` | no | array of [change](#change) (max 60) | What changes on this slide. It stays changed on the slides after it. |
+| `say` | yes | string (non-empty) | The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words. |
+| `do` | no | [changes](#changes) |  |
 
 Unknown fields are rejected by the schema as likely typos.
+
+### describedSlide
+
+Only in a Question or on an option.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `alt` | yes | string (non-empty) | In place of say: what a screen reader says for a picture that shows no sentence. |
+| `do` | no | [changes](#changes) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### changes
+
+What changes on this slide. It stays changed on the slides after it.
+
+Type: array of [change](#change) (max 60).
 
 ### change
 

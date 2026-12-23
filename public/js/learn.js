@@ -29,6 +29,7 @@ import {
 import { comments } from "./comments.js";
 import { openCorrected } from "./corrected.js";
 import { bindSlides, fadeBelow } from "./slides.js";
+import { bindSounds } from "./sound.js";
 import { openFlow } from "../../src/client/learning/session.js";
 
 /** @typedef {import("../../src/client/learning/session.js").Session} Session */
@@ -121,6 +122,7 @@ export function renderLearning(root, session, progress, nav) {
       once(async () => live() && (await submit(session, nav, answer, false))),
   );
   bindSlides(root);
+  bindSounds(root, lesson);
   fadeBelow(root);
   comments.show(root, nav.commentPlace(lesson));
 }

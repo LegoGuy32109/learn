@@ -6,12 +6,17 @@
 // precache list for the shell on disk. A changed asset changes those bytes, the browser sees a
 // new worker, and the new worker opens its own cache and deletes the old one on activation.
 //
-// This worker caches only the versioned shell: HTML shell, stylesheets, browser modules, icons
-// and the manifest. Lesson content and progress live in IndexedDB. No `/api/` response and no
+// This worker caches the versioned shell: HTML shell, stylesheets, browser modules, icons and the
+// manifest. It also keeps the library that reads notes, once a lesson has asked for it. Lesson content and progress live in IndexedDB. No `/api/` response and no
 // mutation is ever stored. Routing decisions are pure functions in sw-routing.js so they are
 // unit-tested without a browser.
 
-import { cacheName, classifyRequest, staleCaches } from "./sw-routing.js";
+import {
+  cacheName,
+  classifyRequest,
+  LIBRARY_CACHE,
+  staleCaches,
+} from "./sw-routing.js";
 
 const BUILD_HASH = "__BUILD_HASH__";
 const PRECACHE = ["__PRECACHE__"];
@@ -65,6 +70,23 @@ async function fromShellCache(request) {
 }
 
 /**
+ * The library that reads notes: the kept copy, or one fetch that is kept. Its name holds its version,
+ * so a copy with another name is an old one.
+ * @param {Request} request
+ */
+async function fromLibrary(request) {
+  const cache = await worker.caches.open(LIBRARY_CACHE);
+  const kept = await cache.match(request);
+  if (kept) return kept;
+  const response = await fetch(request);
+  if (response.ok) {
+    for (const old of await cache.keys()) await cache.delete(old);
+    await cache.put(request, response.clone());
+  }
+  return response;
+}
+
+/**
  * A page load: the network first, so a fresh deploy and the inlined featured lesson arrive when
  * they can; the cached lesson-free shell when they cannot. The browser app then reads its lesson
  * from IndexedDB.
@@ -99,5 +121,7 @@ worker.addEventListener("fetch", (event) => {
     event.respondWith(navigation(request));
     return;
   }
-  event.respondWith(fromShellCache(request));
+  event.respondWith(
+    kind === "library" ? fromLibrary(request) : fromShellCache(request),
+  );
 });

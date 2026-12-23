@@ -36,11 +36,15 @@ connection, and their owner can remove them.
 - **It plays with an iPhone on silent.** The application computes the notes as samples in memory
   and plays them through an audio element. Nothing is stored or downloaded.
 - **The application limits what can sound.** There is one plain tone, and a lesson cannot choose
-  instruments, volume or effects. `Q:1/4=80` in the ABC sets the tempo. A Sound lasts at most 30
+  instruments, volume or effects. `Q:1/4=80` in the ABC sets the tempo, and without it there are 100
+  quarter notes a minute. A Sound lasts at most 30
   seconds, at 40 to 200 quarter notes a minute, with at most eight notes at once, between A0 and
   C8. *Proposal.*
 - **One at a time.** Playing another Sound stops the first, and so does leaving the screen.
   *Proposal.*
+- **Only a small part of ABC is accepted**, by an allow list like the one for drawings. What would be
+  drawn and not heard is out, such as staccato, trills and changes of tempo. `docs/api-v1.md` has the
+  list. *Proposal.*
 - **It can show its own staff.** `"staff": "shown"` puts the staff above the button, and the notes
   light up as they play. `"staff": "after"`, in a Question, shows it once the learner has
   answered. Without `staff` there is only the button. One text then gives the staff and the
@@ -178,7 +182,7 @@ the rest folded away. Its Sounds and Slides fold with the rest, wherever they st
 The three options belong to the whole Concept, so a Sound or a picture on an option shows in every
 multiple-choice Question of it.
 
-- A play button stands beside the option and not inside it. Playing an option does not choose it.
+- For a Sound, a play button stands beside the option and not inside it. Playing an option does not choose it.
 - `text` often names the answer, such as "Minor sixth". So an option with a Sound or a picture shows
   "Option 1", "Option 2" and "Option 3" in the order on the screen, and `text` appears after the
   answer. *Proposal.*
@@ -272,9 +276,9 @@ that exists today changes.
 3. **Built.** **Slides in Questions and feedback.** A single picture in a Question is the first use. The rule
    for corrections reads pictures from here on, and so do the warnings about giving the answer away.
 4. **Built.** **Slides in options.** "Option 1" to "Option 3" until the answer.
-5. **Sound on a Card, with or without its staff.** The checker for notes with its reading back,
+5. **Built.** **Sound on a Card, with or without its staff.** The checker for notes with its reading back,
    abcjs kept on the device with the lesson, and the player.
-6. **Sound in Questions, feedback and options.** With it, the Question that plays first and shows its
+6. **Built.** **Sound in Questions, feedback and options.** With it, the Question that plays first and shows its
    staff after the answer.
 7. **Staves on Slides.** It joins the two.
 

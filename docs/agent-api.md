@@ -108,7 +108,8 @@ no agent sees them.
 
 Built. The rule is part of `lesson/v1`, so it holds for a token as well as the
 label: `docs/api-v1.md`, "Markup in Cards and feedback". Since then Cards,
-Questions, feedback and options can also show drawings, which the server checks the same way: "Slides" there.
+Questions, feedback and options can also show drawings
+and play notes, which the server checks the same way: "Pictures and sounds" there.
 
 ### Delete is real for agents, and the learner can restore
 

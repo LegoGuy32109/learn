@@ -18,6 +18,7 @@ import {
   everywhere,
   ofType,
   onFirstCard,
+  SCALE,
 } from "../support/slides.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import openapiMetaSchema from "./support/openapi-3.1-schema.json" with { type: "json" };
@@ -41,6 +42,7 @@ import {
   openapiDocument,
 } from "../../src/server/api-docs/openapi.ts";
 import { generatedFiles } from "../../src/server/api-docs/generated.ts";
+import { readNotes } from "../../src/server/tunes.ts";
 import { FixtureLessonRepository } from "../../src/server/repositories/lessons.ts";
 import { RejectingAuthenticator } from "../../src/server/auth.ts";
 
@@ -167,6 +169,10 @@ function mutatedDocuments(): unknown[] {
       broken(authoredLesson(demo.title), change),
     ),
     mutate((input) => {
+      const at = { card: input.concepts[0].cards[0].id, after: 0 };
+      input.media = [{ at, sound: SCALE }];
+    }),
+    mutate((input) => {
       everywhere(input);
       const { key } = ofType(input, "mcq");
       const [{ options }] = input.concepts;
@@ -242,7 +248,7 @@ test("the resolver names each mistake in Slides, and the JSON Schema refuses the
   assert(validate(placed), JSON.stringify(validate.errors));
   for (const [code, schema, change] of BROKEN_SLIDES) {
     const input = broken(authoredLesson(demo.title), change);
-    const { diagnostics } = await resolveLesson(input);
+    const { diagnostics } = await resolveLesson(input, readNotes);
     expect(diagnostics.map((one) => one.code)).toStrictEqual([code]);
     expect(validate(input), code).toStrictEqual(!schema);
     expect(DIAGNOSTICS.find((one) => one.code === code)?.schema).toStrictEqual(

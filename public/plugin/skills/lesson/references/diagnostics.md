@@ -24,7 +24,7 @@ schema is necessary, not sufficient.
 In paths, `<i>` and `<j>` stand for array indexes and `<optionId>` for an option
 ID of the Concept.
 
-## Errors (91)
+## Errors (95)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
@@ -87,8 +87,12 @@ ID of the Concept.
 | `lesson.key.longest` | error | `/concepts` | resolver only | The key is the longest option in more than one third of the lesson's MCQs, so length signals the answer. | Rewrite options so the key is the longest in at most one third of MCQs, counted across the whole lesson. |
 | `pool.reserved.missing` | error | `/concepts/<i>/poolId` | resolver only | No Question of this Concept's Pool is reserved for the Wrap-up. | Mark at least one MCQ or short Question of the Pool reserved: true. |
 | `pool.drawable.minimum` | error | `/concepts/<i>/poolId` | resolver only | The Pool has fewer than three drawable (non-reserved) Questions, so the Check cannot ask once and re-ask twice. | Add drawable Questions to the Pool until it has at least three, plus one reserved. |
-| `media.list` | error | `/media` | schema and resolver | media is not an array. | Send a list of entries, or leave media out. |
-| `media.entry` | error | `/media/<i>` | schema and resolver | An entry has no slides, or a property that is not in the contract. | Give each entry at and slides, and nothing else. |
+| `sound.shape` | error | `/media/<i>/sound` | schema and resolver | sound is not an object with abc, or has a property other than abc, say and staff. | Send abc, and say or staff when you want them. |
+| `sound.abc` | error | `/media/<i>/sound/abc` | schema and resolver | The notes are missing, outside the accepted part of ABC, or do not add up. | Follow the message, which names the first five problems. The accepted part is in /docs/api-v1.md, under Sound. |
+| `sound.say` | error | `/media/<i>/sound/say` | schema and resolver | say is empty or has more than 300 characters. | Write one or two plain sentences, or leave say out. |
+| `sound.staff` | error | `/media/<i>/sound/staff` | schema and resolver | staff is not shown, or after stands outside a Question. | Write shown, write after in a Question, or leave staff out. |
+| `media.list` | error | `/media` | schema and resolver | media is not an array, or has more than 100 entries. | Send an array of entries, or leave media out. |
+| `media.entry` | error | `/media/<i>` | schema and resolver | An entry has neither slides nor sound, has both, or has a property that is not in the contract. | Send at and one of the two, and nothing else. |
 | `media.at` | error | `/media/<i>/at` | schema and resolver | The place has none of the four shapes. | Use { card, after }, { question }, { question, feedback } or { concept, option }. |
 | `media.at.card` | error | `/media/<i>/at/card` | resolver only | No Card in the lesson has this ID. | Copy the id of the Card the Slides belong to. |
 | `media.at.after` | error | `/media/<i>/at/after` | resolver only | after is larger than the number of paragraphs in the Card. | Use the number of paragraphs that stand above, up to all of them. |
@@ -96,7 +100,7 @@ ID of the Concept.
 | `media.at.feedback` | error | `/media/<i>/at/feedback` | resolver only | The Question has no such feedback. | For an MCQ name the option's ID. For a numeric or short Question write true. |
 | `media.at.option` | error | `/media/<i>/at/option` | resolver only | No Concept with this ID has an option with this ID. | Copy the id of the Concept and of one of its three options. |
 | `media.limit` | error | `/media/<i>` | resolver only | The place already has as many as it can: three on a Card, two in a Question, one in a feedback or an option. | Join two sets into one with more slides, or move one. |
-| `media.option.some` | error | `/media/<i>` | resolver only | Some options of the Concept have a picture and some do not. | Give all three options a picture, or none of them. |
+| `media.option.some` | error | `/media/<i>` | resolver only | Some options of the Concept have a picture or a Sound and some do not. | Give all three options a picture, all three a Sound, or none of them anything. |
 | `media.option.single` | error | `/media/<i>/slides/steps` | resolver only | An option has several slides. | Keep one slide. Several belong under the text of the Question. |
 | `slides.shape` | error | `/media/<i>/slides` | schema and resolver | slides is not an object with box, svg and steps, or has another property. | Send box, svg and steps, and nothing else. |
 | `slides.box` | error | `/media/<i>/slides/box` | schema and resolver | box is not [width, height] within the limits. | Use a width of 240 to 400 and a height of 40 to 400. 320 wide fits a phone. |
@@ -120,9 +124,10 @@ ID of the Concept.
 | `provenance.client_version` | error | `/provenance/client_version` | schema and resolver | status is provided but client_version is missing or blank. | Give the client version, or use unknown. |
 | `provenance.session_reference` | error | `/provenance/session_reference` | schema and resolver | status is provided but session_reference is missing or blank. | Give an opaque session reference, or use unknown. |
 
-## Warnings (2)
+## Warnings (3)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
 | `card.paragraphs.single` | warning | `/concepts/<i>/cards/<j>/body` | resolver only | The Card has one paragraph, so the clamped corrective view has nothing to expand. | Split the Card into at least two paragraphs. The first is shown after a wrong answer. |
-| `media.answer` | warning | `/media/<i>` | resolver only | Words that show before the learner answers name the right answer, or an option that has a picture. | Say what the picture shows without the answer. Leave it when the word is part of the question. |
+| `sound.unread` | warning | `/media/<i>/sound/abc` | resolver only | This validator does not read notes. It has only checked the letters. | Send the document to POST /api/v1/lesson-resolutions and compare the notes it lists with what you meant. |
+| `media.answer` | warning | `/media/<i>` | resolver only | Words or notes that come before the learner answers give the right answer away. | Follow the message. Leave it when the word or the comparison is part of the question. |

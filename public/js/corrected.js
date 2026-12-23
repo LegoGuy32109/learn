@@ -6,6 +6,7 @@ import { CLOSE, escape, icon } from "../../src/client/ui/controls.js";
 import { card as findCard, cardFlow } from "../../src/shared/lessons/lesson.js";
 import { renderMarkup } from "../../src/shared/lessons/markup.js";
 import { bindSlides } from "./slides.js";
+import { bindSounds } from "./sound.js";
 
 /** @param {import("../../src/client/learning/session.js").Session} session @param {string} cardId */
 export function openCorrected(session, cardId) {
@@ -30,6 +31,7 @@ export function openCorrected(session, cardId) {
   dialog.innerHTML = `<form method="dialog"><div class="threadhead"><h2 id="corrected-title" tabindex="-1">When you read it</h2><button class="close" aria-label="Close">${icon(
     CLOSE,
   )}</button></div><div class="was"><h3>${renderMarkup(card.heading)}</h3>${cardParts(
+    lesson,
     cardFlow(lesson, card),
   )}</div>${last}</form>`;
   dialog.addEventListener("close", () => dialog.remove());
@@ -39,4 +41,5 @@ export function openCorrected(session, cardId) {
   bindSlides(dialog);
   document.body.append(dialog);
   dialog.showModal();
+  bindSounds(dialog, lesson);
 }

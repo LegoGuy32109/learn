@@ -397,11 +397,12 @@ one thing, never to carry a meaning the words leave out. Write \`&lt;\` for a
 literal \`<\`, as in \`Vec&lt;T&gt;\`, and put a link in \`sources\`. The resolver
 refuses everything else (\`card.body.markup\`).
 
-### Pictures
+### Pictures and sounds
 
-A Card can show a drawing, or several slides of one drawing, between its paragraphs. So can
-a Question under its text, its feedback, and the options of a Concept.
-The shape and everything a drawing may hold are in the API document, under
+A Card can show a drawing, or several slides of one drawing, between its paragraphs, and a
+button that plays notes. So can a Question under its text, its feedback, and the options of
+a Concept. For notes, read "Sound" in the API document and compare \`sounds\` in the
+server's reply with what you meant. For drawings: the shape and everything a drawing may hold are in the API document, under
 "Slides". Use one when the idea is a place, a shape, an order or a change that words
 make the learner build in their head. Leave it out when it only decorates.
 
@@ -415,10 +416,11 @@ make the learner build in their head. Leave it out when it only decorates.
   carries the meaning alone.
 - Never draw the answer to a Question into its own Card as a hint about which option is
   right.
-- Before the learner answers, a picture in a Question or on an option must not show or name
-  the answer, in its sentence, in \`alt\` or in the drawing. Show the answer in the feedback.
-- Options with pictures show "Option 1" to "Option 3" until the answer, on every MCQ of
-  the Concept. Write each stem so it works with the pictures alone.
+- Before the learner answers, a picture or a sound in a Question or on an option must not
+  show or name the answer, in its sentence, in \`alt\`, in the drawing or on a staff. Show
+  the answer in the feedback, or with \`"staff": "after"\`.
+- Options with pictures or sounds show "Option 1" to "Option 3" until the answer, on every MCQ of
+  the Concept. Write each stem so it works without their text.
 
 Structure that reliably lands in range:
 

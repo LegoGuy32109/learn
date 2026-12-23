@@ -10,11 +10,12 @@
 - **Concept**: The unit of checking, learning, and later retention. It contains
   at least two Cards and one or more Question Pools.
 - **Card**: One teaching idea, written as an array of paragraphs of 80 to 200
-  words in total. Slides can stand between them: still drawings, each with a
-  sentence. A Card becomes Seen only when the learner chooses Continue.
+  words in total. Slides and Sounds can stand between them. A Card becomes Seen only when the learner chooses Continue.
   Shown as a correction, a Card is clamped to its first paragraph.
 - **Slides**: One still drawing or several in the same place. They can stand on a Card, in
   a Question, under its feedback and on an option, which then hides its text until the answer.
+- **Sound**: Notes, written as ABC text, behind a button that plays them. It stands where Slides can,
+  and can show its staff, or show it only after the answer.
 - **Option set**: Exactly three options with stable IDs, owned by a Concept and
   shared by every MCQ in it. Each MCQ names its key, so the key moves and the
   options do not.

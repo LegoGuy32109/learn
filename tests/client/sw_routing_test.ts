@@ -3,7 +3,9 @@ import { ok as assert } from "node:assert/strict";
 import {
   cacheName,
   classifyRequest,
+  LIBRARY_CACHE,
   staleCaches,
+  TUNE_READER,
 } from "../../src/client/pwa/sw-routing.js";
 import { canInterrupt } from "../../src/client/pwa/update-policy.js";
 import { initialFlow } from "../../src/client/learning/flow.js";
@@ -117,4 +119,14 @@ test("an update may not interrupt an unanswered Question", () => {
     }),
   );
   assert(canInterrupt("drill", { screen: "summary", feedback: null }));
+});
+
+test("the reader for notes is kept by itself, and a new version of the application leaves it", () => {
+  expect(get(TUNE_READER)).toStrictEqual("library");
+  expect(get("/vendor/another.js")).toStrictEqual("pass-through");
+  expect(precache.has(TUNE_READER)).toBe(false);
+  const names = [LIBRARY_CACHE, cacheName("old"), cacheName("new")];
+  expect(staleCaches(names, cacheName("new"))).toStrictEqual([
+    cacheName("old"),
+  ]);
 });

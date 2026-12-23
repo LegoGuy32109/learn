@@ -5,7 +5,14 @@
 import type { FromSchema } from "json-schema-to-ts";
 import type { lessonSchema } from "../authoring/resolver.js";
 
-type Contract = typeof lessonSchema;
+type Schema = typeof lessonSchema;
+/** The document without `media`, and one entry of `media`. In one piece they are too deep for TypeScript. */
+type Contract = Omit<Schema, "properties"> & {
+  readonly properties: Omit<Schema["properties"], "media">;
+};
+type MediaContract = Schema["$defs"]["media"] & {
+  readonly $defs: Schema["$defs"];
+};
 
 // ------------------------------------------------------------------------------------------------
 // The authored document, as an agent writes it and as the resolver reads it once validation has
@@ -14,17 +21,18 @@ type Contract = typeof lessonSchema;
 export type LessonInput = FromSchema<
   Contract,
   { keepDefaultedPropertiesOptional: true }
->;
+> & { media?: MediaInput[] };
 export type ConceptInput = LessonInput["concepts"][number];
 export type QuestionInput = LessonInput["questions"][number];
 export type SourceInput = LessonInput["sources"][number];
-export type MediaInput = NonNullable<LessonInput["media"]>[number];
+/** Slides or a Sound, and where in the lesson they stand. Nothing in it has a default. */
+export type MediaInput = FromSchema<MediaContract>;
 
 // ------------------------------------------------------------------------------------------------
 // The normalized lesson the resolver emits (`normalizedLesson`), and as the server stores and serves
 // it (plus `lessonId` and `revisionId`). Defaulted properties are always present.
 
-type Defaulted = FromSchema<Contract>;
+type Defaulted = FromSchema<Contract> & { media?: Media[] };
 type DefaultedQuestion = Defaulted["questions"][number];
 
 export type Concept = Defaulted["concepts"][number];
@@ -45,9 +53,9 @@ export type Source = Omit<Defaulted["sources"][number], "capturedText"> & {
   capturedText: string | null;
 };
 
-/** Slides, and where in the lesson they show. */
-export type Media = NonNullable<Defaulted["media"]>[number];
-export type Slides = Media["slides"];
+export type Media = MediaInput;
+export type Slides = Extract<Media, { slides: unknown }>["slides"];
+export type Sound = Extract<Media, { sound: unknown }>["sound"];
 
 export type Provenance = Defaulted["provenance"];
 
