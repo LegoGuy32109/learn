@@ -1,0 +1,13 @@
+[fmt]
+# Code only. Documents, fixtures and the generated plugin and tools keep the bytes they were written with.
+ignorePatterns = [
+  "*.html",
+  "*.json",
+  "*.md",
+  "*.webmanifest",
+  "docs/",
+  "fixtures/",
+  "issues/",
+  "public/plugin/",
+  "public/tools/",
+]

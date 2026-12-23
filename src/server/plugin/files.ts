@@ -114,9 +114,11 @@ export async function committedPluginFiles(
   try {
     await walk(new URL(PLUGIN_ROOT, repo), PLUGIN_ROOT);
   } catch (error) {
-    if (
-      !(error instanceof Error && "code" in error && error.code === "ENOENT")
-    ) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ENOENT"
+    )) {
       throw error;
     }
   }

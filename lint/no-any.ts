@@ -1,8 +1,8 @@
-// Project lint rule, run by `bun run lint` after Biome.
+// Project lint rule, run by `bun run lint`: no `any`.
 //
-// jsdoc-no-any: browser code is JavaScript typed with JSDoc, and Biome's no-explicit-any rule reads
-// only TypeScript syntax. This rule reads the type expression of every type-bearing JSDoc tag and
-// reports `any`, or the JSDoc wildcard `*`, wherever it appears inside that type.
+// In TypeScript the rule reports the `any` keyword. Browser code is JavaScript typed with JSDoc, so
+// it also reads the type expression of every type-bearing JSDoc tag and reports `any`, or the JSDoc
+// wildcard `*`, wherever it appears inside that type.
 import ts from "typescript";
 
 /** JSDoc tags whose `{...}` holds a type expression. */
@@ -119,9 +119,27 @@ function jsdocComments(path: string, source: string): ts.CommentRange[] {
   return [...found.values()].sort((a, b) => a.pos - b.pos);
 }
 
+/** Every `any` keyword written as a type in TypeScript syntax. */
+function anyKeywords(path: string, source: string): Finding[] {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
+  const findings: Finding[] = [];
+  const visit = (node: ts.Node) => {
+    if (node.kind === ts.SyntaxKind.AnyKeyword) {
+      findings.push({
+        start: node.getStart(file),
+        end: node.getEnd(),
+        token: "any",
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return findings;
+}
+
 /** Every finding in one source file, with offsets from the start of the file. */
 export function lintSource(path: string, source: string): Finding[] {
-  return jsdocComments(path, source).flatMap(({ pos, end }) => {
+  const inJsdoc = jsdocComments(path, source).flatMap(({ pos, end }) => {
     // The comment starts at `/*`; its text starts two characters later and stops before `*/`.
     const base = pos + 2;
     return findJsdocAny(source.slice(base, end - 2)).map((finding) => ({
@@ -130,6 +148,9 @@ export function lintSource(path: string, source: string): Finding[] {
       end: base + finding.end,
     }));
   });
+  return [...inJsdoc, ...anyKeywords(path, source)].sort(
+    (a, b) => a.start - b.start,
+  );
 }
 
 /** The 1-based line and column of an offset. */
@@ -152,7 +173,7 @@ if (import.meta.main) {
         `${path}:${position(
           source,
           finding.start,
-        )} \`${finding.token}\` in a JSDoc type. Name the type, or use \`unknown\` and narrow it where the value is read.`,
+        )} \`${finding.token}\` as a type. Name the type, or use \`unknown\` and narrow it where the value is read.`,
       );
     }
   }

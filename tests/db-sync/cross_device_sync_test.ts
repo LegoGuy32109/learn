@@ -59,8 +59,7 @@ function screenOf(checkpoint: unknown): unknown {
 /** What `GET /api/v1/progress/checkpoint` answers. */
 interface ServedCheckpoint {
   checkpoint:
-    | ({ screen?: string; marker?: string } & Record<string, unknown>)
-    | null;
+    ({ screen?: string; marker?: string } & Record<string, unknown>) | null;
   frontier: number;
   learningEvents: number;
 }

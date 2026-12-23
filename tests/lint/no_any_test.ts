@@ -1,7 +1,7 @@
-// jsdoc-no-any: every `any` inside a JSDoc type is reported at its own position, and nothing
-// outside a type is.
+// no-any: every `any` written as a type, in TypeScript or in JSDoc, is reported at its own
+// position, and nothing outside a type is.
 import { expect, test } from "bun:test";
-import { findJsdocAny, lintSource, position } from "../../lint/jsdoc-no-any.ts";
+import { findJsdocAny, lintSource, position } from "../../lint/no-any.ts";
 
 /** The source text each finding points at, in order. */
 function reported(source: string): string[] {
@@ -101,4 +101,18 @@ test("prose, names containing any, string literal types and plain comments are n
 
 test("an unclosed type is skipped rather than read past the comment", () => {
   expect(findJsdocAny("* @param {Array<any a")).toStrictEqual([]);
+});
+
+test("the any keyword is reported in TypeScript, and a value or string named any is not", () => {
+  const source = [
+    "const a: any = 1;",
+    "const b = a as any;",
+    "type Row = Record<string, any>;",
+    'const any = "any";',
+    "const c: unknown = any;",
+    "",
+  ].join("\n");
+  expect(
+    lintSource("sample.ts", source).map(({ start }) => position(source, start)),
+  ).toStrictEqual(["1:10", "2:16", "3:27"]);
 });

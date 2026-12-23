@@ -611,9 +611,8 @@ async function openapiCoverage() {
   // exactly the invariant tests/server/contract_docs_test.ts already holds for the code in this
   // worktree; it is re-asserted here as a rerunnable audit check, not skipped.
   const { composeRoutes } = await import("../../../src/app.ts");
-  const { BROWSER_ONLY_PATHS, openapiDocument } = await import(
-    "../../../src/server/api-docs/openapi.ts"
-  );
+  const { BROWSER_ONLY_PATHS, openapiDocument } =
+    await import("../../../src/server/api-docs/openapi.ts");
   const localDocument = openapiDocument("https://learn.joshhale.me");
   const routes = composeRoutes(await fixtureDependencies());
   const documented = new Set<string>();

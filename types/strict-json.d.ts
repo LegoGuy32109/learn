@@ -1,5 +1,5 @@
 // Parsed JSON is `unknown`, not `any`. The standard library types `JSON.parse` and `Body.json()` as
-// `any`, which neither no-explicit-any nor noImplicitAny can see, so an unchecked read of a request
+// `any`, which neither the no-any lint rule nor noImplicitAny can see, so an unchecked read of a request
 // body or a stored document typechecks silently. These declarations merge into the global
 // interfaces; a merged overload is tried before the library's own, so every call resolves here.
 // Each read then says what it expects: a runtime check where the data is untrusted, or a named cast

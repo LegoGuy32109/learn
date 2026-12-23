@@ -4,9 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "bun --env-file=.env --watch server.ts",
-    "fmt": "biome format --write",
-    "fmt:check": "biome format",
-    "lint": "biome lint --error-on-warnings && bun lint/jsdoc-no-any.ts",
+    "fmt": "bun fmt",
+    "fmt:check": "bun fmt --check",
+    "lint": "bun lint/no-any.ts",
     "check": "tsc --project tsconfig.json && tsc --project tsconfig.worker.json",
     "verify": "bun run fmt:check && bun run lint && bun run check && bun run audit:contract:local",
     "hooks": "git config core.hooksPath .githooks",
@@ -43,7 +43,6 @@
     "@tursodatabase/serverless": "1.4.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.12",
     "@playwright/test": "1.63.0",
     "@types/bun": "1.5.0",
     "ajv": "8.17.1",
