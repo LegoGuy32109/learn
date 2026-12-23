@@ -65,6 +65,11 @@ worker.
 `headers` in `vercel.json` puts `nosniff` and the referrer policy on the files the
 CDN serves. The application sets them on its own responses.
 
+Every page also carries a Content-Security-Policy, from `contentSecurityPolicy` in
+`src/server/http.ts`. It names what a page may load, which is only this site's own files, and a nonce
+for the page's own inline scripts. A script, image or frame from anywhere else is refused, and
+no other site can show a page in a frame. The service worker keeps the offline page with its policy.
+
 Vercel ends TLS at its edge and hands the server a plain `http:` request with
 `x-forwarded-proto: https`. `publicRequest` in `src/app.ts` restores the public
 URL before any route sees the request. The cross-site check, the passkey origin

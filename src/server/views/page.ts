@@ -1,3 +1,4 @@
+import type { Page } from "../http.ts";
 import { MAX_ACCOUNT_NAME } from "../identity/sign-up.ts";
 import {
   ACCENTS,
@@ -46,29 +47,39 @@ export function themeBoot(): string {
   )})||"null")||{},r=document.documentElement;if(${accents}.includes(t.accent))r.dataset.accent=t.accent;if(t.mode==="light"||t.mode==="dark"){r.dataset.theme=t.mode;for(const m of document.querySelectorAll('meta[name="theme-color"]'))m.setAttribute("content",${colors}[t.mode])}}catch{}})()`;
 }
 
-/** The HTML document every server-rendered page shares: head, stylesheets, body and scripts. */
+/**
+ * The HTML document every server-rendered page shares: head, stylesheets, body and scripts. `data` is
+ * the code of an inline script that hands values to the modules, which run after the whole page is read.
+ */
 export function document(
   body: string,
-  options: { title?: string } = {},
-): string {
-  const head = [
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">',
-    `<meta name="theme-color" content="${THEME_COLORS.light}" media="(prefers-color-scheme: light)">`,
-    `<meta name="theme-color" content="${THEME_COLORS.dark}" media="(prefers-color-scheme: dark)">`,
-    `<script>${themeBoot()}</script>`,
-    `<title>${escapeHtml(options.title ?? "learn")}</title>`,
-    '<link rel="manifest" href="/manifest.webmanifest">',
-    '<link rel="icon" href="/icons/icon-192.png" type="image/png">',
-    '<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">',
-    '<meta name="apple-mobile-web-app-capable" content="yes">',
-    '<link rel="stylesheet" href="/css/tokens.css">',
-    '<link rel="stylesheet" href="/css/reference.css">',
-    '<link rel="stylesheet" href="/css/app.css">',
-    '<link rel="stylesheet" href="/css/library.css">',
-    '<link rel="stylesheet" href="/css/sync.css">',
-  ].join("");
-  return `<!doctype html><html lang="en" data-accent="${DEFAULT_THEME.accent}"><head>${head}</head><body>${body}</body></html>`;
+  options: { title?: string; data?: string } = {},
+): Page {
+  const head = (nonce: string) =>
+    [
+      '<meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">',
+      `<meta name="theme-color" content="${THEME_COLORS.light}" media="(prefers-color-scheme: light)">`,
+      `<meta name="theme-color" content="${THEME_COLORS.dark}" media="(prefers-color-scheme: dark)">`,
+      `<script nonce="${nonce}">${themeBoot()}</script>`,
+      `<title>${escapeHtml(options.title ?? "learn")}</title>`,
+      '<link rel="manifest" href="/manifest.webmanifest">',
+      '<link rel="icon" href="/icons/icon-192.png" type="image/png">',
+      '<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">',
+      '<meta name="apple-mobile-web-app-capable" content="yes">',
+      '<link rel="stylesheet" href="/css/tokens.css">',
+      '<link rel="stylesheet" href="/css/reference.css">',
+      '<link rel="stylesheet" href="/css/app.css">',
+      '<link rel="stylesheet" href="/css/library.css">',
+      '<link rel="stylesheet" href="/css/sync.css">',
+    ].join("");
+  const { data } = options;
+  return (nonce) =>
+    `<!doctype html><html lang="en" data-accent="${DEFAULT_THEME.accent}"><head>${head(
+      nonce,
+    )}</head><body>${body}${
+      data ? `<script nonce="${nonce}">${data}</script>` : ""
+    }</body></html>`;
 }
 
 /**
@@ -82,8 +93,8 @@ export function page(
   lesson: unknown | null,
   session: PageSession,
   origin: { agent: string | null; createdAt: number } | null = null,
-): string {
-  const scripts = [
+): Page {
+  const data = [
     lesson === null ? "" : `window.__LESSON__=${inlineJson(lesson)};`,
     origin === null ? "" : `window.__ORIGIN__=${inlineJson(origin)};`,
     `window.__SESSION__=${inlineJson(session)}`,
@@ -91,10 +102,9 @@ export function page(
   const body = [
     '<main id="app" aria-live="polite"></main>',
     '<p id="sync-status" class="syncstatus" role="status" aria-live="polite" hidden></p>',
-    `<script>${scripts}</script>`,
     '<script type="module" src="/js/app.js"></script>',
   ].join("");
-  return document(body);
+  return document(body, { data });
 }
 
 /**
@@ -102,7 +112,7 @@ export function page(
  * sign-in for a device that already registered one, and the recovery code for a learner who lost them
  * all. A new device registers through an invite link.
  */
-export function closedPage(): string {
+export function closedPage(): Page {
   const body = [
     '<main id="app" class="page invite"><div class="libhead"><div><h1 class="libtitle">learn</h1></div></div>',
     '<div class="firstpage" id="welcome"><p class="lead">Lessons on anything, written for you by the AI you already use.</p><p>Tell your AI what you want to learn. The lesson comes to your shelf here, as short cards with questions that check what stayed with you.</p>',

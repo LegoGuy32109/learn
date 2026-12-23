@@ -258,7 +258,7 @@ someone who looks at the page's data.
 Small pull requests in this order. Each ships alone. There is no migration, and nothing in a lesson
 that exists today changes.
 
-1. **The security header.** A Content-Security-Policy on every page. Nothing changes on screen.
+1. **Built.** **The security header.** A Content-Security-Policy on every page. Nothing changes on screen.
 2. **Slides on a Card.** The `media` list and its checker, drawings, one picture or several, arrows,
    dots, swipes, comments on the sentence, **Corrected**, and the fade at the bottom edge. The
    guide, `docs/api-v1.md` and the validator that agents download say how to write them. After this
