@@ -45,6 +45,7 @@ test("no script in a stored lesson runs on any screen", async () => {
     let feedbacks = 0;
     for (let step = 0; step < 60; step++) {
       if (await page.locator(".seal").count()) break;
+      const before = await page.locator("#app").innerHTML();
       const next = page.locator(
         '[data-action="continue"],[data-action="advance"]',
       );
@@ -65,7 +66,10 @@ test("no script in a stored lesson runs on any screen", async () => {
         await page.locator("#answer").fill("5");
         await page.locator(".fieldwrap button").click();
       }
-      await page.waitForTimeout(40);
+      await page.waitForFunction(
+        (html) => document.querySelector("#app")?.innerHTML !== html,
+        before,
+      );
     }
     expect(feedbacks).toBeGreaterThan(3);
     expect(await page.evaluate(() => "__ran" in globalThis)).toBe(false);
