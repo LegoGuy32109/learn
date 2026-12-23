@@ -187,9 +187,15 @@ function draw() {
   }
 }
 
-/** The comments that are not being deleted. */
+/** The comments that are not being deleted, oldest first. */
 function standing() {
-  return mine ? records.filter(({ change }) => change !== "delete") : [];
+  if (!mine) return [];
+  return records
+    .filter(({ change }) => change !== "delete")
+    .sort(
+      (a, b) =>
+        a.comment.writtenAt - b.comment.writtenAt || (a.id < b.id ? -1 : 1),
+    );
 }
 
 /** The way to the threads about words that a correction took out of the Card. @param {CommentRecord[]} old */

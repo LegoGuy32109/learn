@@ -693,7 +693,7 @@
   justify-content: space-between;
 }
 /* Buttons that are no rows of a list, so without what a sheet gives those. */
-.threadsheet .close {
+.threadsheet button.close {
   display: grid;
   flex: none;
   width: 44px;
@@ -735,7 +735,7 @@
   gap: 14px;
   margin-left: auto;
 }
-.threadsheet .acts .textbtn {
+.threadsheet .acts button.textbtn {
   position: relative;
   flex: none;
   width: auto;

@@ -498,6 +498,7 @@ test("an agent answers under the highlight, and the learner writes back, settles
 test("a thread whose words are gone stands under its Card, and one whose Card is gone on the overview", async () => {
   await world(async ({ browser, dependencies, origin, reply, signIn }) => {
     const { comments } = dependencies;
+    let written = 0;
     const write = async (body: string, quote: string, cardId: string) => {
       const id = crypto.randomUUID();
       await comments.save(FIXTURE_ACCOUNT.id, {
@@ -508,7 +509,7 @@ test("a thread whose words are gone stands under its Card, and one whose Card is
         place: "A card",
         quote,
         context: { lessonId: DEMO_LESSON.lessonId, cardId },
-        writtenAt: 1,
+        writtenAt: (written += 1),
       });
       return id;
     };
