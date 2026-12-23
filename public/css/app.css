@@ -168,6 +168,9 @@
 }
 /* A quiet action that still has a full touch target. */
 .textbtn {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.25;
   min-height: 44px;
   padding: 0 10px;
   margin-inline: -10px;
@@ -372,9 +375,6 @@
   margin-top: auto;
 }
 .invite a.go {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   text-decoration: none;
 }
 .summary.drill .line {

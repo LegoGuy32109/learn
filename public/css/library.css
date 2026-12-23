@@ -85,10 +85,10 @@
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   margin-inline: calc(var(--a-pad) * -1.35);
   padding: calc(20px + env(safe-area-inset-top, 0px)) calc(var(--a-pad) * 1.35)
-    8px;
+    2px;
   margin-top: calc(-10px - env(safe-area-inset-top, 0px));
   background: var(--a-bg);
 }
@@ -144,29 +144,38 @@
 }
 .filters {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
   margin-inline: calc(var(--a-pad) * -1.35);
-  padding: 3px calc(var(--a-pad) * 1.35);
+  padding: 6px calc(var(--a-pad) * 1.35);
 }
 .filters::-webkit-scrollbar {
   display: none;
 }
+/* Small to look at and still easy to hit: ::after reaches 44px. */
 .filter {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 14px;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--a-line);
   border-radius: 999px;
   background: var(--a-surface);
-  font-size: calc(var(--a-fs) * 0.9);
+  font-size: calc(var(--a-fs) * 0.82);
   font-weight: 500;
   color: var(--a-ink-2);
   white-space: nowrap;
+}
+.filter::after,
+.selectbar .go::after,
+.tagsheet .go::after {
+  content: "";
+  position: absolute;
+  inset: -7px -3px;
 }
 .filter .cnt {
   font-variant-numeric: tabular-nums;
@@ -431,8 +440,8 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 10px calc(var(--a-pad) * 1.35)
-    calc(10px + env(safe-area-inset-bottom, 0px));
+  padding: 6px calc(var(--a-pad) * 1.35)
+    calc(6px + env(safe-area-inset-bottom, 0px));
   background: var(--a-bar);
   border-top: 1px solid var(--a-line);
 }
@@ -440,10 +449,17 @@
   flex: none;
 }
 
+.selectbar .go,
+.tagsheet .go {
+  position: relative;
+  min-height: 38px;
+  padding-block: 0;
+  font-size: calc(var(--a-fs) * 0.92);
+}
 .selectbar .go.quiet {
   flex: 0 1 auto;
   width: auto;
-  padding-inline: 18px;
+  padding-inline: 16px;
 }
 
 /* --- the tag sheet --- */
@@ -489,8 +505,8 @@
 .tagsheet input {
   flex: 1;
   min-width: 0;
-  min-height: 48px;
-  padding: 0 14px;
+  min-height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--a-track-edge);
   border-radius: var(--a-r);
   background: var(--a-bg);
@@ -504,8 +520,7 @@
 .tagsheet .go {
   flex: none;
   width: auto;
-  min-height: 48px;
-  padding-inline: 20px;
+  padding-inline: 16px;
 }
 .tagsheet .notice {
   margin: 0 18px 12px;
@@ -656,7 +671,7 @@
   }
   .tags .period {
     display: block;
-    margin-left: 14px;
+    margin-left: 10px;
   }
   .tags .filter > :first-child {
     overflow: hidden;
@@ -674,6 +689,7 @@
   }
   .filter {
     justify-content: space-between;
+    min-height: 34px;
     border-color: transparent;
     background: none;
     border-radius: var(--a-r);
@@ -698,6 +714,6 @@
   .selectbar {
     border: 1px solid var(--a-line);
     border-radius: calc(var(--a-r) + 4px);
-    padding: 10px 10px 10px 22px;
+    padding: 6px 10px 6px 22px;
   }
 }

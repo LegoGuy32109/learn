@@ -454,7 +454,12 @@ code {
   width: 19px;
   height: 19px;
 }
+/* Flex, because a plain button sets its words a little above the middle. */
 .go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   flex: 1;
   padding: 8px 14px;
   line-height: 1.25;

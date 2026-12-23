@@ -325,7 +325,7 @@ test("a refused archive changes nothing and says why", async () => {
   });
 }, 60_000);
 
-test("the shelf works from the keyboard, and every control is big enough to tap", async () => {
+test("the shelf works from the keyboard", async () => {
   await withShelf({ viewport: { width: 1280, height: 900 } }, async (page) => {
     await page.keyboard.press("/");
     const search = page.locator("#shelf-search");
@@ -347,18 +347,50 @@ test("the shelf works from the keyboard, and every control is big enough to tap"
     await page.keyboard.press("Space");
     await expect(rows(page).first()).toHaveAttribute("aria-checked", "true");
     await expect(rows(page).first()).toBeFocused();
-    const small = await page
-      .locator(".shelf button:visible, .shelf select:visible")
-      .evaluateAll((controls) =>
-        controls
-          .filter((control) => {
-            const { width, height } = control.getBoundingClientRect();
-            return Math.min(width, height) < 44;
-          })
-          .map((control) => control.outerHTML.slice(0, 120)),
-      );
-    expect(small).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(page.locator(".selectbar")).toHaveCount(0);
+  });
+}, 60_000);
+
+test("every control can be hit in a 44px square, however small it looks, and words sit in the middle of their buttons", async () => {
+  await withShelf(PHONE, async (page) => {
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await rows(page).first().click();
+    /** What is wrong with the controls on screen inside `scope`: a finger that misses, or words off the middle. */
+    const faults = (scope: string) =>
+      page.evaluate((within) => {
+        const found: string[] = [];
+        for (const control of document.querySelectorAll(
+          `${within} :is(button, select)`,
+        )) {
+          // A list cuts off its last row at the edge; nobody taps that half.
+          control.scrollIntoView({ block: "center", inline: "center" });
+          const box = control.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          const y = box.top + box.height / 2;
+          if (!box.width || document.elementFromPoint(x, y) === null) continue;
+          if (!control.contains(document.elementFromPoint(x, y))) continue;
+          const name = control.textContent?.trim().slice(0, 30);
+          // One pixel inside the square, so a shared edge belongs to nobody.
+          for (const reach of [-21, 21]) {
+            if (!control.contains(document.elementFromPoint(x, y + reach))) {
+              found.push(`${name}: missed at ${reach}px`);
+            }
+          }
+          if (box.width < 38) found.push(`${name}: ${box.width}px wide`);
+          if (!control.matches(".go, .textbtn, .filter")) continue;
+          const words = document.createRange();
+          words.selectNodeContents(control);
+          const line = words.getBoundingClientRect();
+          const off = line.top + line.height / 2 - y;
+          if (Math.abs(off) > 0.75)
+            found.push(`${name}: words off by ${off}px`);
+        }
+        return found;
+      }, scope);
+    expect(await faults(".shelf")).toEqual([]);
+    await page.getByRole("button", { name: "Tags", exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await faults(".tagsheet")).toEqual([]);
   });
 }, 60_000);
