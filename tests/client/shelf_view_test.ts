@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import {
   arrange,
+  deletedLessons,
   marked,
   match,
   terms,
@@ -109,7 +110,6 @@ test("filters count what the search finds, Seen counts as underway, and an archi
     not_started: 1,
     learned: 1,
     archived: 1,
-    deleted: 0,
   });
   expect(shown).not.toContain("E");
   expect(arrange(entries, { ...ALL, filter: "archived" }, NOW).shown).toEqual([
@@ -203,7 +203,6 @@ test("a tag narrows the list and its counts, every tag stays offered, and a sear
     not_started: 1,
     learned: 1,
     archived: 1,
-    deleted: 0,
   });
   expect(tokio.tags).toEqual([
     { tag: "async", lessons: 1 },
@@ -233,7 +232,7 @@ test("a tag narrows the list and its counts, every tag stays offered, and a sear
   });
 });
 
-test("a deleted lesson is only in Deleted, by when it went, and takes its tags out of the row", () => {
+test("a deleted lesson is in no filter, takes its tags with it, and is on its own page by when it went", () => {
   const entries = [
     entry("Here", "in_progress", { tags: ["tokio"] }),
     entry("Gone first", "in_progress", {
@@ -256,11 +255,13 @@ test("a deleted lesson is only in Deleted, by when it went, and takes its tags o
     not_started: 0,
     learned: 0,
     archived: 0,
-    deleted: 2,
   });
   expect(all.tags).toEqual([{ tag: "tokio", lessons: 1 }]);
-  const deleted = arrange(entries, { ...ALL, filter: "deleted" }, NOW);
-  expect(deleted.shown).toEqual(["Gone last", "Gone first"]);
-  expect(deleted.groups.map(({ id }) => id)).toEqual(["week"]);
-  expect(deleted.tags.map(({ tag }) => tag)).toEqual(["lost", "tokio"]);
+  expect(arrange(entries, { ...ALL, filter: "archived" }, NOW).shown).toEqual(
+    [],
+  );
+  expect(deletedLessons(entries).map(({ title }) => title)).toEqual([
+    "Gone last",
+    "Gone first",
+  ]);
 });

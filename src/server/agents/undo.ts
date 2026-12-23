@@ -22,7 +22,7 @@ async function putBack(
   const first = (action: LoggedChange["action"]) =>
     changes.find((change) => change.action === action)?.before;
   if (changes.some(({ action }) => action === "add")) {
-    // It did not exist before. Deleting keeps it in the Deleted tab, so this can be taken back too.
+    // It did not exist before. Deleting keeps it among the deleted lessons, so this can be taken back too.
     await lessons.deleteLesson(accountId, lessonId, "Undo in Settings");
     return true;
   }

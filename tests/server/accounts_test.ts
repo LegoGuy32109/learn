@@ -48,6 +48,9 @@ async function fill(app: AgentApp, account: string) {
     label,
   );
   expect(removed.status).toBe(200);
+  const forGood = await app.lesson(account, `Deleted for good by ${account}`);
+  await d.lessons.setArchived(account, [forGood.lessonId], true);
+  expect(await d.erasures.erase(account, [forGood.lessonId])).toHaveLength(1);
   const scope = {
     lessonId: kept.lessonId,
     lessonRevisionId: kept.revisionId,

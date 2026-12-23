@@ -93,7 +93,7 @@ describe.each(STORAGES)("over %s storage", (storage) => {
     expect(await readJson<LessonDeletedReply>(reply)).toMatchObject({
       lessonId,
       deleted: true,
-      detail: expect.stringContaining("Deleted tab"),
+      detail: expect.stringContaining("page of deleted lessons"),
     });
 
     const after = await shelf(app, headers);

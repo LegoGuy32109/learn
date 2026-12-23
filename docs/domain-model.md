@@ -88,8 +88,11 @@ one more entry there.
   token or a tag. Anyone who has it can use it.
 - **Deleted**: A date on a lesson that takes it off the shelf and closes its
   learning URL. Its revisions and progress stay, and the learner can restore it
-  from the Deleted tab. Archived is different: an archived lesson can still be
+  on the page `/deleted`. Archived is different: an archived lesson can still be
   opened and studied.
+- **Deleted for good**: What the learner does to an archived or a deleted lesson
+  to remove it with its revisions, progress and comments. Nobody can restore it,
+  and no agent can do it. The code says erased.
 - **Comment**: Up to 1,000 characters the learner leaves for an agent, with a
   description of where it was made. It belongs to the account and not to a Card,
   a lesson or any other record, so any part of the application can take one. The

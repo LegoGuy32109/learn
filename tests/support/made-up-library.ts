@@ -5,6 +5,7 @@ import {
   fixtureDependencies,
   type Dependencies,
 } from "../../src/app.ts";
+import { MemoryErasureRepository } from "../../src/server/repositories/erasures.ts";
 import { FixtureLessonRepository } from "../../src/server/repositories/lessons.ts";
 import type { SyncEvent } from "../../src/server/progress/validation.ts";
 import { authoredLesson, DEMO_LESSON } from "./demo-lesson.ts";
@@ -217,7 +218,11 @@ export async function madeUpLibrary(
       );
     }
   }
-  return { ...dependencies, lessons };
+  return {
+    ...dependencies,
+    lessons,
+    erasures: new MemoryErasureRepository(lessons, []),
+  };
 }
 
 /** The session cookie that signs a browser in as the fixture account. */

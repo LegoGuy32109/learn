@@ -26,6 +26,7 @@ const REMOVALS = [
   `DELETE FROM lesson_sources WHERE lesson_revision_id IN (${REVISIONS})`,
   `DELETE FROM lesson_revisions WHERE lesson_id IN (${LESSONS})`,
   "DELETE FROM lessons WHERE owner_account_id = ?1",
+  "DELETE FROM erased_lessons WHERE account_id = ?1",
   "DELETE FROM recovery_codes WHERE account_id = ?1",
   "DELETE FROM sign_in_invites WHERE account_id = ?1",
   "DELETE FROM webauthn_challenges WHERE account_id = ?1",

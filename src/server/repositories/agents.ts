@@ -2,6 +2,7 @@
 // change is written there before it is made: two calls at once cannot both take the last place.
 import type { Client, Row } from "../db.ts";
 import type { AccountMemory } from "./accounts.ts";
+import type { LessonMemory } from "./erasures.ts";
 import { MAX_CHANGES_PER_HOUR, MAX_LABELS } from "../../shared/agents/label.js";
 
 export const HOUR_MS = 3_600_000;
@@ -317,7 +318,9 @@ interface MemoryLabel extends Omit<Label, "lessonsChanged"> {
 }
 
 /** The in-memory twin, for the database-free application. A parity test holds it to the SQL. */
-export class MemoryAgentRepository implements AgentRepository, AccountMemory {
+export class MemoryAgentRepository
+  implements AgentRepository, AccountMemory, LessonMemory
+{
   private all: MemoryLabel[] = [];
   /** Tests read this. */
   readonly log: LoggedChange[] = [];
@@ -334,6 +337,14 @@ export class MemoryAgentRepository implements AgentRepository, AccountMemory {
     this.accounts = this.accounts.filter(({ id }) => id !== accountId);
     const kept = this.log.filter((change) => change.accountId !== accountId);
     this.log.splice(0, this.log.length, ...kept);
+  }
+
+  forgetLesson(_accountId: string, lessonId: string): void {
+    for (const row of this.log) {
+      if (row.lessonId === lessonId) {
+        Object.assign(row, { lessonId: null, before: {} });
+      }
+    }
   }
 
   private working(accountId: string): MemoryLabel[] {

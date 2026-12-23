@@ -122,6 +122,8 @@ export interface ShelfReply {
   lessons: ShelfLessonReply[];
   /** Apart from `lessons`, so a copy of the application that does not know them never shows one as live. */
   deleted: DeletedLessonReply[];
+  /** The IDs of lessons that the learner deleted for good. A device erases its copies of them. */
+  erased: string[];
 }
 
 /** `DELETE /api/v1/lessons/{lesson_id}`. */
@@ -136,6 +138,12 @@ export interface LessonDeletedReply {
 export interface RestoreReply {
   /** How many of the named lessons the account owns, and so are now on the shelf. */
   count: number;
+}
+
+/** `PUT /api/v1/shelf/erase`. */
+export interface EraseReply {
+  /** Those of the named lessons that are gone for good, now or since an earlier try. */
+  erased: string[];
 }
 
 /** `PUT /api/v1/shelf/archive`. */

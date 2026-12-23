@@ -8,6 +8,7 @@
 import { reduceProgress } from "../../shared/learning/progress.js";
 import type { Client } from "../db.ts";
 import type { AccountMemory } from "./accounts.ts";
+import type { LessonMemory } from "./erasures.ts";
 import {
   LEARNING_STREAM,
   type StreamName,
@@ -232,7 +233,8 @@ export class TursoProgressRepository implements ProgressRepository {
     }> = [];
     if (!existing) {
       statements.push({
-        sql: "INSERT INTO progress_streams(account_id, lesson_id, lesson_revision_id, epoch, updated_at) VALUES (?, ?, ?, ?, ?)",
+        // Not for a lesson that was deleted for good since the caller looked.
+        sql: "INSERT INTO progress_streams(account_id, lesson_id, lesson_revision_id, epoch, updated_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM lessons WHERE id = ?2)",
         args: [
           accountId,
           next.lessonId,
@@ -368,7 +370,7 @@ export class TursoProgressRepository implements ProgressRepository {
 
 /** In-memory adapter with the same semantics, for the database-free test application. */
 export class MemoryProgressRepository
-  implements ProgressRepository, AccountMemory
+  implements ProgressRepository, AccountMemory, LessonMemory
 {
   private streams = new Map<string, ProgressStream>();
   private tables: Record<
@@ -479,6 +481,18 @@ export class MemoryProgressRepository
           structuredClone(row),
         ),
     );
+  }
+
+  forgetLesson(
+    accountId: string,
+    lessonId: string,
+    revisionIds: string[],
+  ): void {
+    this.streams.delete(`${accountId}/${lessonId}`);
+    const others = (row: StoredSyncEvent) =>
+      !revisionIds.includes(row.event.lessonRevisionId);
+    this.tables.learning = this.tables.learning.filter(others);
+    this.tables.navigation = this.tables.navigation.filter(others);
   }
 
   forgetAccount(accountId: string): void {

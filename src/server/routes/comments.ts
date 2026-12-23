@@ -98,6 +98,19 @@ export function commentRoutes(dependencies: Dependencies): Route[] {
       if (typeof comment === "string") {
         return problem(422, "Invalid comment", comment);
       }
+      // A device that was offline can send one for a lesson that is gone for good. It drops the comment then.
+      const { lessonId } = comment.context;
+      if (
+        typeof lessonId === "string" &&
+        (await dependencies.erasures.erased(accountId)).includes(lessonId)
+      ) {
+        return problem(
+          404,
+          "Not found",
+          "The lesson this comment is about was deleted for good.",
+          { code: "lesson.erased" },
+        );
+      }
       const outcome = await comments.save(accountId, comment);
       if (outcome.ok) return json(outcome.comment, 201, privately);
       return outcome.reason === "taken"

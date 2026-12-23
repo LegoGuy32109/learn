@@ -21,6 +21,7 @@ import {
 import {
   fetchRevision,
   changeTags,
+  eraseLessons,
   fetchShelf,
   restoreLessons,
   setArchived,
@@ -43,12 +44,26 @@ import {
 import { renderOverview } from "./overview.js";
 import { renderLearning } from "./learn.js";
 import { renderDrill } from "./drill.js";
+import { renderDeleted } from "./deleted.js";
 import { renderSettings } from "./settings.js";
 import { comments } from "./comments.js";
 
 /** @typedef {import("../../src/client/library/shelf-model.js").ShelfEntry} ShelfEntry */
 /** @typedef {import("../../src/client/library/shelf-model.js").RemoteLesson} RemoteLesson */
-/** Every surface the shell can show. The settings surface, like the prompt, has no lesson. @typedef {"shelf"|"overview"|"learn"|"drill"|"prompt"|"settings"} Surface */
+/** Every surface the shell can show. @typedef {"shelf"|"overview"|"learn"|"drill"|"prompt"|"settings"|"deleted"} Surface */
+
+/** Surfaces that show no lesson, and their address. @type {ReadonlyMap<string, Surface>} */
+const PLACES = new Map([
+  ["/settings", "settings"],
+  ["/deleted", "deleted"],
+]);
+
+/** What a session or the update policy calls a surface: one without a lesson is like the shelf. @param {Surface} surface */
+function lessonSurface(surface) {
+  return surface === "prompt" || surface === "settings" || surface === "deleted"
+    ? "shelf"
+    : surface;
+}
 
 /** The values the server inlined into this page. */
 const page =
@@ -135,6 +150,9 @@ async function rebuildShelf() {
   }
 }
 
+/** How many lessons one request deletes for good, so a long list does not run into the server's time limit. */
+const ERASE_BATCH = 50;
+
 /** The key of the server's last list among this device's projections. */
 const SHELF_PROJECTION = "shelf";
 
@@ -159,8 +177,9 @@ async function loadShelf() {
     // Before the client's first report the word stays: the cycle after the next render settles it.
     if (synced.status !== "hidden") showSync(synced);
     if (fetched.ok) {
-      state.remote = fetched.value;
+      state.remote = fetched.value.lessons;
       state.remoteStatus = "ok";
+      await forgetErased(fetched.value.erased);
       await localRepository.projection(SHELF_PROJECTION, state.remote);
     } else if (fetched.status === 401) {
       nav.account = { signedIn: false, displayName: null };
@@ -171,6 +190,34 @@ async function loadShelf() {
     }
   }
   await rebuildShelf();
+}
+
+/**
+ * Erase this device's copies of lessons that the learner deleted for good, here or on another device.
+ * @param {string[]} erased
+ */
+async function forgetErased(erased) {
+  if (!erased.length) return;
+  const [revisions, streams] = await Promise.all([
+    localRepository.revisions(),
+    localRepository.streams(),
+  ]);
+  const held = new Set([
+    ...revisions.map(({ lesson }) => lesson.lessonId),
+    ...streams.map(({ id }) => id),
+  ]);
+  for (const lessonId of erased) {
+    if (!held.has(lessonId)) continue;
+    await localRepository.forget(lessonId);
+    if (state.entry?.lessonId !== lessonId) continue;
+    state.entry = null;
+    if (!state.session) continue;
+    // It was open from the kept list while the server answered.
+    state.session = null;
+    sync.attach(null);
+    state.promptReason = "This lesson was deleted for good.";
+    state.surface = "prompt";
+  }
 }
 
 /**
@@ -269,7 +316,7 @@ async function adoptRemoteEpoch() {
 /** Why a learning URL opens nothing. @param {ShelfEntry|undefined} entry */
 function whyClosed(entry) {
   if (entry) {
-    return "This lesson was deleted. You can restore it in the Deleted tab of your shelf.";
+    return "This lesson was deleted. You can restore it under Deleted lessons in Settings.";
   }
   return account.signedIn
     ? "This lesson is not on your shelf."
@@ -349,10 +396,9 @@ const nav = {
   async show(surface, path, { replace = false } = {}) {
     state.surface = surface;
     if (state.session) {
-      state.session.surface =
-        surface === "prompt" || surface === "settings" ? "shelf" : surface;
+      state.session.surface = lessonSurface(surface);
     }
-    if (surface === "shelf" || surface === "settings") {
+    if (lessonSurface(surface) === "shelf" && surface !== "prompt") {
       state.session = null;
       sync.attach(null);
     }
@@ -433,6 +479,38 @@ const nav = {
     });
     await localRepository.projection(SHELF_PROJECTION, state.remote);
     return true;
+  },
+  /**
+   * Delete archived or deleted lessons for good, on the server and here. The learner confirmed.
+   * @param {string[]} lessonIds
+   * @returns {Promise<string[]>}  Those that are gone
+   */
+  async eraseForGood(lessonIds) {
+    state.notice = null;
+    /** @type {string[]} */
+    const gone = [];
+    for (let at = 0; at < lessonIds.length; at += ERASE_BATCH) {
+      const batch = lessonIds.slice(at, at + ERASE_BATCH);
+      const outcome = await eraseLessons(batch);
+      if (!outcome.ok) {
+        state.notice = `${gone.length ? "Not everything was deleted" : "Nothing was deleted"}. ${outcome.message}`;
+        break;
+      }
+      gone.push(...outcome.value.erased);
+    }
+    if (state.notice === null && gone.length < lessonIds.length) {
+      state.notice =
+        "Some of these lessons are on the shelf again, so they were not deleted.";
+    }
+    if (!gone.length) return gone;
+    const erased = new Set(gone);
+    state.remote = (state.remote ?? []).filter(
+      ({ lessonId }) => !erased.has(lessonId),
+    );
+    await localRepository.projection(SHELF_PROJECTION, state.remote);
+    await forgetErased(gone);
+    comments.sync();
+    return gone;
   },
   /**
    * Erase lessons that only this device has. The learner confirmed; the server is asked once more,
@@ -542,10 +620,7 @@ const nav = {
 
 const pwa = installPwa({
   canInterrupt: () => {
-    const surface =
-      state.surface === "prompt" || state.surface === "settings"
-        ? "shelf"
-        : state.surface;
+    const surface = lessonSurface(state.surface);
     const flow =
       state.surface === "drill"
         ? state.session?.drillFlow
@@ -593,6 +668,9 @@ async function paint() {
     renderLessonPrompt(root, nav);
   } else if (state.surface === "settings") {
     renderSettings(root, nav);
+  } else if (state.surface === "deleted") {
+    await rebuildShelf();
+    renderDeleted(root, nav);
   } else if (state.session) {
     const progress = await state.session.rebuildProgress();
     if (state.surface === "overview") {
@@ -627,8 +705,9 @@ globalThis.addEventListener("popstate", async (event) => {
  * @param {string|undefined} recorded  The surface the history entry recorded, if any
  */
 async function restoreFromLocation(recorded) {
-  if (location.pathname === "/settings") {
-    state.surface = "settings";
+  const place = PLACES.get(location.pathname);
+  if (place) {
+    state.surface = place;
     state.session = null;
     state.confirmingDiscard = false;
     return;

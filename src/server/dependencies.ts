@@ -6,6 +6,7 @@ import type { SessionCookies } from "./identity/sessions.ts";
 import type { AccountRepository } from "./repositories/accounts.ts";
 import type { AgentRepository } from "./repositories/agents.ts";
 import type { CommentRepository } from "./repositories/comments.ts";
+import type { ErasureRepository } from "./repositories/erasures.ts";
 import type { LessonRepository } from "./repositories/lessons.ts";
 import type { ProgressRepository } from "./repositories/progress.ts";
 
@@ -13,6 +14,8 @@ import type { ProgressRepository } from "./repositories/progress.ts";
 export interface Dependencies {
   accounts: AccountRepository;
   lessons: LessonRepository;
+  /** Lessons the learner deleted for good. */
+  erasures: ErasureRepository;
   /** Synchronized learning and navigation events, one stream per account and Lesson. */
   progress: ProgressRepository;
   auth: Authenticator;

@@ -36,6 +36,8 @@ const REFRESH =
   "M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4 M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4";
 const GEAR =
   "M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0";
+const TRASH =
+  "M4 7l16 0 M10 11l0 6 M14 11l0 6 M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12 M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3";
 const BOOK =
   "M19 4v16h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12z M19 16h-12a2 2 0 0 0 -2 2 M9 8h6";
 
@@ -51,14 +53,12 @@ const view = readView();
 let picked = null;
 /** The last archive or restore, which Undo reverses. @type {{ lessonIds: string[], archived: boolean }|null} */
 let undoable = null;
-/** How many lessons the last action took back from Deleted. */
-let restored = 0;
-/** How many lessons the last action erased from this device. */
+/** How many lessons the last action erased. */
 let erased = 0;
+/** Whether they went from the whole account, or only from this device. */
+let everywhere = false;
 /** An archive request is on its way; a second tap waits for it. */
 let busy = false;
-/** Restoring needs the server, so a row offers it only while the server answers. */
-let canRestore = false;
 let scrolled = 0;
 
 /** Where the shelf was scrolled to when the learner left it. */
@@ -193,12 +193,11 @@ function paint(id, html) {
 
 /** Draw every region from the shelf, the view and the selection. @param {Nav} nav */
 function update(nav) {
-  const entries = nav.shelf;
+  const entries = nav.shelf.filter(({ deletedAt }) => deletedAt === null);
   const loading = nav.remoteStatus === "loading" && !nav.shelfKnown;
   const tools =
     !loading &&
-    (entries.length > PLAIN_LIMIT ||
-      entries.some((entry) => entry.archived || entry.deletedAt !== null));
+    (entries.length > PLAIN_LIMIT || entries.some((entry) => entry.archived));
   if (!tools) Object.assign(view, { query: "", filter: "all" });
   if (!tools || !entries.some(({ tags }) => tags.includes(view.tag ?? ""))) {
     view.tag = null;
@@ -222,11 +221,13 @@ function update(nav) {
   paint("shelf-tags", tagFilters(arranged));
   paint("shelf-count", countText(arranged.shown.length));
   paint("shelf-select", selectToggle(nav, arranged));
-  canRestore = canArchive(nav);
   let list = arranged.groups.map(groupView).join("");
   if (loading) list = skeleton();
   else if (!entries.length) list = emptyShelf(nav);
   else if (!arranged.shown.length) list = nothingFound(arranged);
+  else if (!picked && view.filter === "archived" && canArchive(nav)) {
+    list += eraseAll(arranged.shown.length);
+  }
   paint("shelf-list", list);
   const first = region("first-agent");
   if (first && !first.dataset.mounted) {
@@ -289,16 +290,15 @@ function notes(nav) {
       )} ${undoable.archived ? "archived" : "restored"}.</span><button class="textbtn" data-action="undo">Undo</button></p>`
     : "";
   const gone = erased
-    ? `<p class="notice" id="shelf-erased">${plural(erased)} deleted from this device.</p>`
+    ? `<p class="notice" id="shelf-erased">${plural(erased)} deleted ${
+        everywhere ? "for good" : "from this device"
+      }.</p>`
     : "";
-  const back = restored
-    ? `<p class="notice" id="shelf-restored">${plural(restored)} restored.</p>`
-    : "";
-  return `${guest}${connection}${notice}${undo}${back}${gone}`;
+  return `${guest}${connection}${notice}${undo}${gone}`;
 }
 
 /** @param {number} count */
-function plural(count) {
+export function plural(count) {
   return count === 1 ? "1 lesson" : `${count} lessons`;
 }
 
@@ -390,23 +390,12 @@ function rowView({ entry, concept }, current) {
     .filter((tag) => tag !== view.tag)
     .map((tag) => `<span class="ltag">${highlight(`#${tag}`, words)}</span>`)
     .join("");
-  const about =
-    entry.deletedAt === null
-      ? `${status}<span class="lmeta">${facts}</span>`
-      : `<span class="lmeta">${escape(deletion(entry))}</span>`;
   const main = `<span class="lmain"><span class="lname">${highlight(
     entry.title,
     words,
-  )}</span>${found}<span class="lsub">${about}${tags}</span>${
+  )}</span>${found}<span class="lsub">${status}<span class="lmeta">${facts}</span>${tags}</span>${
     current ? rail(entry) : ""
   }</span>`;
-  if (entry.deletedAt !== null && !picked) {
-    return `<div class="lesson gone" data-lesson="${escape(entry.lessonId)}">${main}${
-      canRestore
-        ? `<button class="go quiet" data-action="restore:${escape(entry.lessonId)}" aria-label="Restore ${escape(entry.title)}">Restore</button>`
-        : ""
-    }</div>`;
-  }
   const attributes = `class="lesson" data-lesson="${escape(entry.lessonId)}"`;
   if (picked) {
     const ticked = picked.has(entry.lessonId);
@@ -419,15 +408,6 @@ function rowView({ entry, concept }, current) {
   return `<button ${attributes} data-action="open:${escape(
     entry.lessonId,
   )}">${dial(entry)}${main}</button>`;
-}
-
-/** When a lesson was deleted and by whom, in the agent's own word for itself. @param {ShelfEntry} entry */
-function deletion(entry) {
-  const day = new Date(entry.deletedAt ?? 0).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-  return `Deleted ${day} by ${entry.deletedBy ?? "a personal token"}`;
 }
 
 /** The share of Concepts read or learned, from this device or, before it is opened here, the server. @param {ShelfEntry} entry */
@@ -477,20 +457,31 @@ function highlight(text, words) {
 function selectionBar(arranged) {
   if (!picked) return "";
   const everything = picked.size === arranged.shown.length;
-  const deleted = view.filter === "deleted";
-  const verb = deleted || view.filter === "archived" ? "Restore" : "Archive";
-  const tags = deleted
-    ? ""
-    : `<button class="go quiet" data-action="tags"${
-        picked.size ? "" : " disabled"
-      }>Tags</button>`;
+  const archived = view.filter === "archived";
+  const verb = archived ? "Restore" : "Archive";
+  const idle = picked.size && !busy ? "" : " disabled";
+  const tags = `<button class="go quiet" data-action="tags"${
+    picked.size ? "" : " disabled"
+  }>Tags</button>`;
   return `<div class="selectbar"><button class="textbtn" data-action="${
     everything ? "pick-none" : "pick-all"
   }">${
     everything ? "Clear" : `Select all ${arranged.shown.length}`
-  }</button>${tags}<button class="go" data-action="${deleted ? "restore" : "archive"}"${
-    picked.size && !busy ? "" : " disabled"
-  }${picked.size ? ` aria-label="${verb} ${plural(picked.size)}"` : ""}>${verb}${picked.size ? ` ${picked.size}` : ""}</button></div>`;
+  }</button>${tags}${archived ? eraseButton(picked.size, idle) : ""}<button class="go" data-action="archive"${idle}${picked.size ? ` aria-label="${verb} ${plural(picked.size)}"` : ""}>${verb}${picked.size ? ` ${picked.size}` : ""}</button></div>`;
+}
+
+/** Deletes the ticked lessons for good, after a question. @param {number} count @param {string} idle */
+export function eraseButton(count, idle) {
+  return `<button class="iconbtn bad" data-action="erase"${idle} aria-label="Delete ${plural(count)} for good">${icon(
+    TRASH,
+  )}</button>`;
+}
+
+/** Under the list, away from what a thumb rests on. @param {number} count */
+export function eraseAll(count) {
+  return `<div class="listend"><button class="go quiet away" data-action="erase-all">${
+    count === 1 ? "Delete it" : `Delete all ${count}`
+  } for good</button></div>`;
 }
 
 /** Placeholder rows while the first list loads. */
@@ -535,9 +526,7 @@ function nothingFound(arranged) {
       ? `<button class="go quiet" data-action="filter:all">Show ${counts.all} in All</button>`
       : view.filter !== "archived" && counts.archived
         ? `<button class="go quiet" data-action="filter:archived">Show ${counts.archived} in Archived</button>`
-        : view.filter !== "deleted" && counts.deleted
-          ? `<button class="go quiet" data-action="filter:deleted">Show ${counts.deleted} in Deleted</button>`
-          : "";
+        : "";
   const clear = query
     ? '<button class="go quiet" data-action="clear">Clear search</button>'
     : "";
@@ -559,12 +548,12 @@ async function handle(action, nav) {
   const value = rest.join(":");
   if (verb === "open") {
     undoable = null;
-    erased = restored = 0;
+    erased = 0;
     return nav.open(value);
   }
   if (verb === "refresh") {
     undoable = null;
-    erased = restored = 0;
+    erased = 0;
     const button = document.querySelector('[data-action="refresh"]');
     button?.classList.add("turning");
     // Without a connection this page was served to nobody in particular; only a new load signs it in.
@@ -575,6 +564,7 @@ async function handle(action, nav) {
       ?.classList.remove("turning");
   }
   if (verb === "settings") return nav.show("settings", "/settings");
+  if (verb === "deleted") return nav.show("deleted", "/deleted");
   if (verb === "filter") {
     view.filter = FILTERS.find(({ id }) => id === value)?.id ?? "all";
     if (picked) picked = new Set();
@@ -601,9 +591,10 @@ async function handle(action, nav) {
     if (!picked.delete(value)) picked.add(value);
   } else if (verb === "archive" && picked?.size) {
     return move([...picked], view.filter !== "archived", nav);
-  } else if (verb === "restore") {
-    const lessonIds = value ? [value] : [...(picked ?? [])];
-    if (lessonIds.length) return takeBack(lessonIds, nav);
+  } else if (verb === "erase" && picked?.size) {
+    return eraseForGood([...picked], nav);
+  } else if (verb === "erase-all" && view.filter === "archived") {
+    return eraseForGood(arrange(nav.shelf, view).shown, nav);
   } else if (verb === "undo" && undoable) {
     return move(undoable.lessonIds, !undoable.archived, nav, false);
   } else if (await handleAccount(action, nav)) return;
@@ -622,7 +613,7 @@ export async function move(lessonIds, archived, nav, offerUndo = true) {
   if (busy) return;
   busy = true;
   undoable = null;
-  erased = restored = 0;
+  erased = 0;
   /** @type {string[]} */
   let left = [];
   try {
@@ -643,17 +634,23 @@ export async function move(lessonIds, archived, nav, offerUndo = true) {
   if (left.length) await erase(left, nav);
 }
 
-/** Take lessons back from Deleted. @param {string[]} lessonIds @param {Nav} nav */
-async function takeBack(lessonIds, nav) {
-  if (busy) return;
+/**
+ * Ask, then delete archived lessons for good, wherever they are.
+ * @param {string[]} lessonIds
+ * @param {Nav} nav
+ */
+async function eraseForGood(lessonIds, nav) {
+  if (busy || !lessonIds.length) return;
+  const titles = nav.shelf
+    .filter(({ lessonId }) => lessonIds.includes(lessonId))
+    .map(({ title }) => title);
+  if (!(await confirmErase(titles, "account"))) return;
   busy = true;
   undoable = null;
-  erased = restored = 0;
   try {
-    if (await nav.restore(lessonIds)) {
-      restored = lessonIds.length;
-      picked = null;
-    }
+    erased = (await nav.eraseForGood(lessonIds)).length;
+    everywhere = true;
+    if (erased) picked = null;
   } finally {
     busy = false;
   }
@@ -680,6 +677,7 @@ async function erase(lessonIds, nav) {
     return;
   }
   erased = await nav.erase(lessonIds);
+  everywhere = false;
   if (erased) picked = null;
   await nav.refresh();
 }

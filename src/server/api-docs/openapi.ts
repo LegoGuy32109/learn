@@ -334,7 +334,7 @@ const deletedOnRead = problemResponse(
     ...problem(
       410,
       "Deleted lesson",
-      "This lesson was deleted. It can be restored in the Deleted tab of the shelf.",
+      "This lesson was deleted. It can be restored on the page of deleted lessons, which Settings links to.",
     ),
     code: "lesson.deleted",
   },
@@ -649,6 +649,7 @@ export const BROWSER_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/",
   "/learn/*",
   "/settings",
+  "/deleted",
   "/css/*",
   "/js/*",
   "/icons/*",
@@ -1396,6 +1397,46 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           },
         },
       },
+      "/api/v1/shelf/erase": {
+        put: {
+          tags: ["drafts"],
+          operationId: "eraseLessons",
+          summary: "Delete lessons for good",
+          description:
+            "For the learner's own browser only, and only for lessons that are archived or deleted. It removes the lessons with their revisions, tags, progress and comments, and nobody can restore them. Any other lesson is skipped.",
+          security: [{ session: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/RestoreRequest" },
+                examples: {
+                  default: { $ref: "#/components/examples/eraseRequest" },
+                },
+              },
+            },
+          },
+          responses: {
+            200: jsonResponse(
+              "The lessons that are gone for good.",
+              "#/components/schemas/EraseResult",
+              "eraseResult",
+            ),
+            400: problems[400],
+            ...learnerOnly("delete a lesson for good"),
+            404: problems[404],
+            413: problems[413],
+            422: problemResponse(
+              "The body does not name lessons.",
+              problem(
+                422,
+                "Invalid request to delete for good",
+                "Send lessonIds, 1 to 500 lesson IDs.",
+              ),
+            ),
+          },
+        },
+      },
       "/api/v1/shelf/tags": {
         put: {
           tags: ["drafts"],
@@ -1491,7 +1532,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           operationId: "deleteLesson",
           summary: "Take a lesson off the shelf",
           description:
-            "The lesson leaves the shelf, the tags and its learning URL at once, and moves to the Deleted tab. Its revisions, tags and progress stay, and only the learner can restore it. Deleting it again succeeds and changes nothing.",
+            "The lesson leaves the shelf, the tags and its learning URL at once, and moves to the deleted ones. Its revisions, tags and progress stay, and only the learner can restore it. Deleting it again succeeds and changes nothing.",
           security: [{ bearer: ["lessons:write"] }, { label: [], agent: [] }],
           responses: {
             200: jsonResponse(
@@ -2268,7 +2309,16 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               },
             ],
             deleted: [],
+            erased: [],
           },
+        },
+        eraseRequest: {
+          summary: "Delete one archived or deleted lesson for good",
+          value: { lessonIds: [exampleLessonId] },
+        },
+        eraseResult: {
+          summary: "One lesson is gone for good",
+          value: { erased: [exampleLessonId] },
         },
         restoreRequest: {
           summary: "Put one deleted lesson back",
@@ -2284,7 +2334,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             lessonId: exampleLessonId,
             deleted: true,
             detail:
-              "The lesson is off the shelf. Your user can restore it, with its tags and progress, in the Deleted tab.",
+              "The lesson is off the shelf. Your user can restore it, with its tags and progress, on the page of deleted lessons, which Settings links to.",
           },
         },
         archiveRequest: {
@@ -2743,6 +2793,18 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             },
           },
         },
+        EraseResult: {
+          type: "object",
+          required: ["erased"],
+          properties: {
+            erased: {
+              type: "array",
+              description:
+                "Those of the named lessons that are gone for good, now or since an earlier try.",
+              items: { type: "string", format: "uuid" },
+            },
+          },
+        },
         RestoreResult: {
           type: "object",
           required: ["count"],
@@ -2874,13 +2936,19 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
         },
         Shelf: {
           type: "object",
-          required: ["lessons", "deleted"],
+          required: ["lessons", "deleted", "erased"],
           properties: {
             lessons: {
               type: "array",
               description:
                 "Newest first. One entry per Lesson on the account's shelf.",
               items: { $ref: "#/components/schemas/ShelfLesson" },
+            },
+            erased: {
+              type: "array",
+              description:
+                "The IDs of lessons that the learner deleted for good. A device erases its copies of them.",
+              items: { type: "string", format: "uuid" },
             },
             deleted: {
               type: "array",

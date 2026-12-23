@@ -2,6 +2,7 @@
 import type { Client, Row } from "../db.ts";
 import type { CommentReply, CommentRequest } from "../../shared/api/v1.d.ts";
 import type { AccountMemory } from "./accounts.ts";
+import type { LessonMemory } from "./erasures.ts";
 import { MAX_COMMENTS } from "../../shared/comments/comment.js";
 
 /** Which comments to list. The times compare with when the server last got a new text. */
@@ -146,7 +147,7 @@ export class TursoCommentRepository implements CommentRepository {
 
 /** The in-memory twin, for the database-free application. A parity test holds it to the SQL. */
 export class MemoryCommentRepository
-  implements CommentRepository, AccountMemory
+  implements CommentRepository, AccountMemory, LessonMemory
 {
   private all = new Map<string, CommentReply & { accountId: string }>();
 
@@ -155,6 +156,16 @@ export class MemoryCommentRepository
   forgetAccount(accountId: string): void {
     for (const [id, comment] of this.all) {
       if (comment.accountId === accountId) this.all.delete(id);
+    }
+  }
+
+  forgetLesson(accountId: string, lessonId: string): void {
+    for (const [id, comment] of this.all) {
+      if (
+        comment.accountId === accountId &&
+        comment.context.lessonId === lessonId
+      )
+        this.all.delete(id);
     }
   }
 

@@ -12,6 +12,7 @@ import { TursoIdentityRepository } from "./src/server/repositories/identity.ts";
 import { TursoAccountRepository } from "./src/server/repositories/accounts.ts";
 import { TursoAgentRepository } from "./src/server/repositories/agents.ts";
 import { TursoCommentRepository } from "./src/server/repositories/comments.ts";
+import { TursoErasureRepository } from "./src/server/repositories/erasures.ts";
 import { TursoLessonRepository } from "./src/server/repositories/lessons.ts";
 import { TursoProgressRepository } from "./src/server/repositories/progress.ts";
 
@@ -27,6 +28,7 @@ const identity = new TursoIdentityRepository(db);
 const app = createApp({
   accounts: new TursoAccountRepository(db),
   lessons: new TursoLessonRepository(db),
+  erasures: new TursoErasureRepository(db),
   progress: new TursoProgressRepository(db),
   auth: new TokenAuthenticator(db),
   agents: new TursoAgentRepository(db),

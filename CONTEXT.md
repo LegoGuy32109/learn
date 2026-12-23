@@ -53,6 +53,6 @@ IndexedDB. Library Listings, publication, verification, FSRS scheduling,
 and activity tracking remain later work.
 
 An agent that has no key works with one account's lessons through a label that the learner
-makes in Settings, and the learner restores what it deletes: see "Labels for agents" in
+makes in Settings, and the learner restores what it deletes, or deletes it for good: see "Labels for agents" in
 `docs/api-v1.md`. The learner leaves comments on Cards for these agents: "Comments" there. Anyone
 can make an account with a passkey: "Making an account" there.
