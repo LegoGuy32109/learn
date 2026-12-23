@@ -582,6 +582,84 @@
   color: var(--a-acc-ink);
 }
 
+/* --- a comment: at the top of a phone, where the keyboard leaves it --- */
+.commentsheet {
+  width: min(440px, calc(100% - 24px));
+  margin: 12px auto auto;
+  border-radius: calc(var(--a-r) + 6px);
+}
+.commentsheet form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+}
+.commentsheet h2:focus {
+  outline: none;
+}
+.commentsheet blockquote {
+  flex: none;
+  max-height: 5.6em;
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px dotted var(--a-acc);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  color: var(--a-ink-2);
+  font-size: calc(var(--a-fs) * 0.92);
+  line-height: 1.4;
+}
+.commentsheet textarea {
+  flex: none;
+  width: 100%;
+  min-height: 104px;
+  padding: 9px 12px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-bg);
+  color: var(--a-ink);
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
+}
+.commentsheet textarea::placeholder {
+  color: var(--a-ink-3);
+  opacity: 1;
+}
+.commentsheet p {
+  margin: 0;
+}
+.commentsheet .how {
+  color: var(--a-ink-3);
+  font-size: calc(var(--a-fs) * 0.85);
+}
+.commentsheet .how:empty {
+  display: none;
+}
+.commentsheet .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.commentsheet .go {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: auto;
+  padding: 0 14px;
+}
+/* The last button of a sheet of rows has no line under it; these are not rows. */
+.commentsheet .choices .go.quiet {
+  border: 1px solid var(--a-line);
+}
+.commentsheet .go.away {
+  margin-left: auto;
+  color: var(--a-bad);
+}
+
 /* --- the question before a lesson is deleted for good --- */
 .erasesheet .ask {
   display: flex;

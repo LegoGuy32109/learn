@@ -20,10 +20,13 @@ import {
 
 /**
  * Card paragraphs. An agent wrote them, so only the markup in `markup.js` reaches the page as HTML.
+ * `data-part` marks the text of a Card that a comment can be about: the heading, then each paragraph.
  * @param {string[]} body
  */
 function paragraphs(body) {
-  return body.map((paragraph) => `<p>${renderMarkup(paragraph)}</p>`).join("");
+  return body
+    .map((paragraph) => `<p data-part>${renderMarkup(paragraph)}</p>`)
+    .join("");
 }
 
 /**
@@ -39,7 +42,7 @@ export function cardView(concept, card, flow) {
   const position = `${escape(concept.title)} · Card ${
     flow.cardIndex + 1
   } of ${concept.cards.length}`;
-  return `${notice}<div class="cardbody"><p class="eyebrow">${position}</p><h2>${renderMarkup(card.heading)}</h2>${paragraphs(
+  return `${notice}<div class="cardbody" data-card="${escape(card.id)}"><p class="eyebrow">${position}</p><h2 data-part>${renderMarkup(card.heading)}</h2>${paragraphs(
     card.body,
   )}</div>`;
 }
@@ -56,7 +59,7 @@ export function clampedCardView(card) {
         rest,
       )}</details>`
     : "";
-  return `<aside class="corrects" aria-label="Correcting card"><p class="eyebrow">Corrected by</p><h3>${renderMarkup(card.heading)}</h3><p>${renderMarkup(first)}</p>${more}</aside>`;
+  return `<aside class="corrects" data-card="${escape(card.id)}" aria-label="Correcting card"><p class="eyebrow">Corrected by</p><h3 data-part>${renderMarkup(card.heading)}</h3>${paragraphs([first])}${more}</aside>`;
 }
 
 /**

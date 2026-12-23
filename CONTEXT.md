@@ -54,5 +54,5 @@ activity tracking, and passkey account creation remain later work.
 
 An agent that has no key works with one account's lessons through a label that the learner
 makes in Settings, and the learner restores what it deletes: see "Labels for agents" in
-`docs/api-v1.md`. Comments
-and open sign-up with a passkey are designed in `docs/agent-api.md` and not built.
+`docs/api-v1.md`. The learner leaves comments on Cards for these agents: "Comments" there. Open
+sign-up with a passkey is designed in `docs/agent-api.md` and not built.

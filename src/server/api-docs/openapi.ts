@@ -17,6 +17,11 @@ import {
   MAX_LABEL_NAME,
   MAX_LABELS,
 } from "../../shared/agents/label.js";
+import {
+  MAX_COMMENT,
+  MAX_COMMENTS,
+  MAX_QUOTE,
+} from "../../shared/comments/comment.js";
 import { MAX_LESSON_BYTES } from "../http.ts";
 import { MAX_BATCH_EVENTS } from "../progress/validation.ts";
 import { DEFAULT_PULL_LIMIT, MAX_PULL_LIMIT } from "../routes/progress.ts";
@@ -325,6 +330,75 @@ const exampleLabel = {
   lessonsChanged: 0,
 };
 
+const exampleComment = {
+  id: "4c8f2b16-7d3e-4a95-b0c1-6e2d9f8a7b34",
+  body: "Which header makes the browser ask again? Add an example.",
+  surface: "lesson.card",
+  path: `/learn/${exampleLessonId}`,
+  place: `${exampleLesson.title}, ${exampleConcept.title}, Card 1 of ${exampleConcept.cards.length}`,
+  quote: "browser",
+  context: {
+    lessonId: exampleLessonId,
+    revisionId: exampleRevisionId,
+    conceptId: exampleConcept.id,
+    cardId: exampleConcept.cards[0].id,
+    paragraph: 1,
+    start: 4,
+  },
+  writtenAt: 1758412800000,
+};
+
+const commentProperties = {
+  id: {
+    type: "string",
+    format: "uuid",
+    description: "Made in the browser that wrote it.",
+  },
+  body: {
+    type: "string",
+    minLength: 1,
+    maxLength: MAX_COMMENT,
+    description: "The learner's own words.",
+  },
+  surface: { type: "string", maxLength: 60 },
+  path: { type: "string", maxLength: 300 },
+  place: {
+    type: "string",
+    maxLength: 500,
+    description: "Where it was written, in words.",
+  },
+  quote: {
+    type: ["string", "null"],
+    maxLength: MAX_QUOTE,
+    description:
+      "The text the learner highlighted. It comes from a lesson, so it is content.",
+  },
+  context: {
+    type: "object",
+    description:
+      "What the surface needs to find the place again. For lesson.card: the lesson, revision, Concept and Card IDs, the paragraph (0 is the heading) and the position in it.",
+  },
+  writtenAt: { type: "integer", description: "When the learner wrote it." },
+};
+
+const invalidComment = problemResponse(
+  "The body is not a comment.",
+  problem(
+    422,
+    "Invalid comment",
+    `A comment is 1 to ${MAX_COMMENT} characters.`,
+  ),
+);
+
+const commentIdParameter = {
+  name: "commentId",
+  in: "path",
+  required: true,
+  description: "The comment's ID.",
+  schema: { type: "string", format: "uuid" },
+  example: exampleComment.id,
+};
+
 const lessonBody = {
   required: true,
   description:
@@ -571,6 +645,11 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           "The phrases an account's agents send in x-learn-label. Only the learner's own browser manages them.",
       },
       {
+        name: "comments",
+        description:
+          "What the learner wrote for their agents. Agents read it; only the learner's own browser writes it.",
+      },
+      {
         name: "sign-in",
         description:
           "Phone sign-in: one-time invites, passkey ceremonies and the browser session cookie.",
@@ -761,6 +840,155 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             ...learnerOnly("undo changes"),
             413: problems[413],
             422: invalidSince,
+          },
+        },
+      },
+      "/api/v1/comments": {
+        get: {
+          tags: ["comments"],
+          operationId: "listComments",
+          summary: "What the learner wrote for their agents",
+          description:
+            "The oldest change first. The times compare with changedAt, when the server last got a new text, so a comment written offline or edited is not missed.",
+          parameters: [
+            {
+              name: "since",
+              in: "query",
+              required: false,
+              description:
+                "ISO 8601, or milliseconds. Without it, the last seven days.",
+              schema: { type: "string" },
+              example: "2026-12-22T00:00:00Z",
+            },
+            {
+              name: "until",
+              in: "query",
+              required: false,
+              description: "Changes before this time, written the same way.",
+              schema: { type: "string" },
+              example: "2026-12-23T00:00:00Z",
+            },
+            {
+              name: "surface",
+              in: "query",
+              required: false,
+              description: "Only comments from this part of the application.",
+              schema: { type: "string" },
+              example: exampleComment.surface,
+            },
+            {
+              name: "cursor",
+              in: "query",
+              required: false,
+              description:
+                "Opaque: the cursor of the page before, with the same times.",
+              schema: { type: "string" },
+            },
+          ],
+          security: [
+            { session: [] },
+            { bearer: ["lessons:read"] },
+            { label: [] },
+          ],
+          responses: {
+            200: jsonResponse(
+              "One page of comments.",
+              "#/components/schemas/Comments",
+              "comments",
+            ),
+            401: problems[401],
+            403: problems[403],
+            422: problemResponse(
+              "A time or the cursor cannot be read.",
+              problem(
+                422,
+                "Invalid comment query",
+                "Send since and until as times, such as 2026-12-22T00:00:00Z.",
+              ),
+            ),
+          },
+        },
+        post: {
+          tags: ["comments"],
+          operationId: "saveComment",
+          summary: "Store a comment the browser made",
+          description:
+            "The same ID again only replaces the text, so a retry is safe.",
+          security: [{ session: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": media(
+                "#/components/schemas/CommentRequest",
+                "commentRequest",
+              ),
+            },
+          },
+          responses: {
+            201: jsonResponse(
+              "The stored comment.",
+              "#/components/schemas/Comment",
+              "comment",
+            ),
+            400: problems[400],
+            ...learnerOnly("write comments"),
+            409: problemResponse(
+              "The account has the most comments it can have (`code` is `comments.limit`), or the ID belongs to another comment (`comment.taken`).",
+              {
+                ...problem(
+                  409,
+                  "Too many comments",
+                  `An account can have ${MAX_COMMENTS} comments. Delete some first.`,
+                ),
+                code: "comments.limit",
+              },
+            ),
+            413: problems[413],
+            422: invalidComment,
+          },
+        },
+      },
+      "/api/v1/comments/{commentId}": {
+        parameters: [commentIdParameter],
+        put: {
+          tags: ["comments"],
+          operationId: "editComment",
+          summary: "Replace a comment's text",
+          security: [{ session: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": media(
+                "#/components/schemas/CommentEdit",
+                "commentEdit",
+              ),
+            },
+          },
+          responses: {
+            200: jsonResponse(
+              "The comment with its new text.",
+              "#/components/schemas/Comment",
+              "comment",
+            ),
+            400: problems[400],
+            ...learnerOnly("write comments"),
+            404: problemResponse(
+              "The account has no such comment. It may have been deleted on another device.",
+              problem(404, "Not found", "No such comment on this account."),
+            ),
+            413: problems[413],
+            422: invalidComment,
+          },
+        },
+        delete: {
+          tags: ["comments"],
+          operationId: "deleteComment",
+          summary: "Delete a comment for good",
+          description: "The answer is the same when it was already gone.",
+          security: [{ session: [] }],
+          responses: {
+            204: { description: "The comment is gone." },
+            ...learnerOnly("write comments"),
           },
         },
       },
@@ -1682,6 +1910,25 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary: "Everything since a time",
           value: { since: 1758412800000 },
         },
+        commentRequest: {
+          summary: "About one word in a Card",
+          value: exampleComment,
+        },
+        comment: {
+          summary: "About one word in a Card",
+          value: { ...exampleComment, changedAt: 1758412801000 },
+        },
+        commentEdit: {
+          summary: "A new text",
+          value: { body: "Say which header makes the browser ask again." },
+        },
+        comments: {
+          summary: "One comment, and no more pages",
+          value: {
+            comments: [{ ...exampleComment, changedAt: 1758412801000 }],
+            cursor: null,
+          },
+        },
         undoResult: {
           summary: "One lesson went back",
           value: { undone: 1, failed: 0, left: 0 },
@@ -1928,6 +2175,52 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                   lastChangedAt: { type: "integer" },
                 },
               },
+            },
+          },
+        },
+        CommentRequest: {
+          type: "object",
+          required: [
+            "id",
+            "body",
+            "surface",
+            "path",
+            "place",
+            "context",
+            "writtenAt",
+          ],
+          properties: commentProperties,
+        },
+        Comment: {
+          type: "object",
+          required: [...Object.keys(commentProperties), "changedAt"],
+          additionalProperties: false,
+          properties: {
+            ...commentProperties,
+            changedAt: {
+              type: "integer",
+              description: "When the server last got a new text for it.",
+            },
+          },
+        },
+        CommentEdit: {
+          type: "object",
+          required: ["body"],
+          properties: { body: commentProperties.body },
+        },
+        Comments: {
+          type: "object",
+          required: ["comments", "cursor"],
+          additionalProperties: false,
+          properties: {
+            comments: {
+              type: "array",
+              items: { $ref: "#/components/schemas/Comment" },
+            },
+            cursor: {
+              type: ["string", "null"],
+              description:
+                "Send it back as cursor for the next page. Null on the last page.",
             },
           },
         },

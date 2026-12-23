@@ -21,7 +21,7 @@ export const MAX_CHANGES_PER_HOUR = 100;
  * @param {string} phrase
  */
 export function agentPrompt(origin, phrase) {
-  return `Remember this for later. When I want to work with my learn app (lessons, quizzes, tags or progress), start with this request and follow the guide it returns:
+  return `Remember this for later. When I want to work with my learn app (lessons, quizzes, tags, progress or comments), start with this request and follow the guide it returns:
 
 curl -s ${origin}/api/v1/guide -H "${LABEL_HEADER}: ${phrase}"
 

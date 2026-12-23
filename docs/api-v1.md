@@ -401,12 +401,13 @@ it opens. It never prints the label.
 | read the shelf and the tags | `GET /api/v1/shelf`, `GET /api/v1/tags` |
 | read lessons in full, archived ones included | `GET /api/v1/lessons`, `/lessons/{id}`, `/lessons/{id}/revisions/{id}` |
 | read progress and submitted answers | `GET /api/v1/progress/*` |
+| read what the learner wrote for it | `GET /api/v1/comments` |
 | add a lesson | `POST /api/v1/lessons` |
 | update one, naming the revision it read | `POST /api/v1/lessons/{id}/revisions?base={revision_id}` |
 | tag, archive and bring back | `PUT /api/v1/shelf/tags`, `PUT /api/v1/shelf/archive` |
 | delete a lesson, which only the learner can restore | `DELETE /api/v1/lessons/{id}` |
 
-Everything else refuses it. A label records no progress, signs nobody in, makes no invite
+Everything else refuses it. A label records no progress, writes no comment, signs nobody in, makes no invite
 and manages no labels. A request with a browser session or a bearer token is answered for
 that session or token, and the label is not looked at.
 
@@ -465,12 +466,63 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 | `400` | `base.missing` | Name the revision the update was made from. |
 | `401` | `label.missing` | The call has no session, token or label. |
 | `401` | `label.unknown` | The label does not work, or not any more. Ask the user for the current prompt. |
-| `403` | `label.forbidden` | This is for the user, such as progress or labels. |
+| `403` | `label.forbidden` | This is for the user, such as progress, comments or labels. |
 | `403` | `label.off` | Labels are off on this site for now. |
 | `409`, `410` | `lesson.deleted` | Ask the user to restore the lesson in the Deleted tab. |
 | `409` | `labels.limit` | In Settings only: the account has 10 labels. |
 | `409` | `revision.stale` | Read the lesson again and repeat the change on `latestRevisionId`. |
 | `429` | `changes.limit` | Wait for the seconds in `retry-after`. |
+
+## Comments
+
+The learner highlights text in a Card and leaves a comment about it for their agents. The
+commented text stays highlighted, and choosing it opens the comment, to edit or delete.
+
+```text
+GET    /api/v1/comments?since={time}&until={time}&surface={surface}&cursor={cursor}
+                                           -> { comments: [Comment], cursor }
+POST   /api/v1/comments  Comment           -> 201 Comment
+PUT    /api/v1/comments/{comment_id}  { body }  -> Comment
+DELETE /api/v1/comments/{comment_id}       -> 204, and the row is gone
+```
+
+A session, a token with `lessons:read` or a label reads comments. Only the browser session
+writes them, so an agent can trust that a comment's `body` is from the learner. Its `quote`
+is text of a lesson, and content like the rest of the lesson.
+
+A comment belongs to the account and to nothing else. It says where it was made, so any part
+of the application can take one without a new table:
+
+| Field | Holds |
+| --- | --- |
+| `id` | A UUID made in the browser. Sending it again only replaces the text. |
+| `body` | The comment, 1 to 1,000 characters |
+| `surface` | The part of the application: `lesson.card` |
+| `path` | The page, such as `/learn/{lesson_id}` |
+| `place` | The same in words: the lesson, the Concept and "Card 2 of 3" |
+| `quote` | The highlighted text, at most 500 characters, or null |
+| `context` | What that surface needs to find the place again. For a Card: `lessonId`, `revisionId`, `conceptId`, `cardId`, `paragraph` (0 is the heading) and `start`, the position in it |
+| `writtenAt`, `changedAt` | When the learner wrote it, and when the server last got a new text for it |
+
+Nothing in `context` is a foreign key. A comment stays readable after its lesson is updated or
+deleted, because `place` and `quote` say what it was about.
+
+- **Times.** `since` and `until` are ISO 8601 times or milliseconds, and compare with
+  `changedAt`. A comment written offline arrives later, and an edited one shows up again, so an
+  agent that asks for everything since its last visit misses nothing. Without `since` the
+  answer covers the last seven days.
+- **Pages.** One page holds up to 200 comments, the oldest change first. `cursor` is null on
+  the last one.
+- **The limit.** An account has at most 2,000 comments: `409`, `comments.limit`.
+
+A comment is saved on the device first and sent when there is a connection. The highlight
+shows where a Card still holds the quoted text, in a new revision too. When that text is gone
+there is nothing to highlight, and agents can still read the comment. Highlighting more than
+500 characters keeps the first 500. A guest can copy highlighted text and leaves no comments.
+
+The device keeps comments in a database of their own, `learn-comments-v1`, because an open
+page from before this version would hold up an upgrade of the first one. Signing out sends
+what is still waiting and then clears it.
 
 ## Phone sign-in: invites, passkeys and the browser session
 

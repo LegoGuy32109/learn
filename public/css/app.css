@@ -492,6 +492,54 @@ span[data-color] {
 .corrects mark code {
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
+/* What the learner commented on. A dotted line in the accent tells it from an author's highlight. */
+.commented {
+  padding-bottom: 1px;
+  border-bottom: 2px dotted var(--a-acc);
+  background: color-mix(in srgb, var(--a-acc) 13%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  cursor: pointer;
+}
+/* The two buttons under highlighted text: public/js/comments.js. */
+.quotebar {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.quotebar[hidden] {
+  display: none;
+}
+.quotebar button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 38px;
+  padding: 0;
+  color: var(--a-ink-2);
+}
+.quotebar button::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.quotebar button + button {
+  border-left: 1px solid var(--a-line);
+}
+.quotebar button:active {
+  background: var(--a-hover);
+}
+.quotebar svg {
+  width: 19px;
+  height: 19px;
+}
 .belief {
   padding: 12px 14px;
   border-radius: var(--a-r);
