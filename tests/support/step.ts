@@ -6,6 +6,7 @@ export async function step(
   try {
     await body();
   } catch (error) {
-    throw new Error(`step "${name}" failed`, { cause: error });
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`step "${name}" failed: ${reason}`, { cause: error });
   }
 }

@@ -871,7 +871,7 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
           // summary checkpoint (kick() waits KICK_DELAY_MS after the render before a cycle runs), so
           // poll the server's own account until it agrees, rather than trusting one status read.
           const seen: { before: ServedCheckpoint | null } = { before: null };
-          await expect
+          await expectPage
             .poll(
               async () => {
                 const served = await readJson<ServedCheckpoint>(
@@ -955,7 +955,7 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
             await expectPage(status(device.page)).toHaveText("Synced", {
               timeout: 25000,
             });
-            await expect
+            await expectPage
               .poll(
                 async () =>
                   (await readStore(device.page, "navigation_events")).some(
@@ -1041,7 +1041,7 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
             page.getByText("Correct", { exact: true }),
           ).toBeVisible();
 
-          await expect
+          await expectPage
             .poll(() => learningStored, { timeout: 20000 })
             .toBe(true);
           expect(learningIds.length).toBeGreaterThan(0);
