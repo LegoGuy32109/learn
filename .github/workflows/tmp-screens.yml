@@ -1,0 +1,48 @@
+# Temporary, on its own throwaway branch: runs the browser tests and takes pictures of made-up
+# lessons, and leaves the results on a second throwaway branch.
+name: Screens (temporary)
+on:
+  push:
+    branches: [tmp-lesson-library-screens]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [device, library, rest, audit, pictures]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.4.x }
+      - run: bun install --frozen-lockfile && bunx playwright install --with-deps chromium
+      - name: Work
+        run: |
+          mkdir -p results/${{ matrix.part }}; r=$PWD/results/${{ matrix.part }}
+          case ${{ matrix.part }} in
+            device) bun test --no-env-file --timeout 180000 ./tests/e2e/device_only_test.ts > $r/log.txt 2>&1 || true ;;
+            library) bun test --no-env-file --timeout 180000 ./tests/e2e/library_test.ts ./tests/e2e/shelf_test.ts ./tests/e2e/pwa_offline_test.ts > $r/log.txt 2>&1 || true ;;
+            rest) bun test --no-env-file --timeout 180000 $(ls ./tests/e2e/*_test.ts | grep -vE 'device_only|library_test|/shelf_test|pwa_offline') > $r/log.txt 2>&1 || true ;;
+            audit) bun run audit:phone > $r/log.txt 2>&1 || true ;;
+            pictures) bun tests/tmp-screens/screens.ts $r > $r/log.txt 2>&1 || true ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.part }}", path: results, retention-days: 3 }
+  collect:
+    needs: run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/results, merge-multiple: true }
+      - run: |
+          git switch -q --orphan tmp-lesson-library-results
+          cp -r /tmp/results/* .
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Results for ${GITHUB_SHA}"
+          git push -q -f origin tmp-lesson-library-results
