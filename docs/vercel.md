@@ -90,6 +90,10 @@ ignored `.env.prod` file.
 Do not put `LEARN_OWNER_TOKEN` or `TURSO_API_KEY` on Vercel. Only the scripts on
 this machine use them.
 
+Every push deploys, a branch to a preview address. The Hobby plan allows 100 deployments a
+day, previews included, and after that production has to wait too. So push seldom, and give a
+branch that only runs a workflow a name that starts with `tmp-`: `vercel.json` skips those.
+
 A preview deployment needs its own values. Give the Preview environment the
 `learn-local` connection from `.env`, never `learn-prod`. Without them a preview
 builds but cannot start. Passkeys do not work on a preview address, because

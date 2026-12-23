@@ -4,6 +4,7 @@
   "installCommand": "",
   "buildCommand": "bun run vercel:output",
   "bunVersion": "1.4.x",
+  "git": { "deploymentEnabled": { "tmp-*": false } },
   "headers": [
     {
       "source": "/(css|js|icons|tools|docs|plugin)/(.*)",
