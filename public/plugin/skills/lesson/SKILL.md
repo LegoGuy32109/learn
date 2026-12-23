@@ -14,7 +14,7 @@ owns cannot be forgotten, because there is no code path in which to forget them.
 
 Paths below are relative to this skill's directory, the folder holding this
 `SKILL.md`. Inside the installed plugin that is
-`${CLAUDE_PLUGIN_ROOT}/skills/lesson`. The scripts run under Node 20+ or Deno.
+`${CLAUDE_PLUGIN_ROOT}/skills/lesson`. The scripts run under Node 20+ or Bun.
 
 ## Steps
 
@@ -100,7 +100,7 @@ pass that found nothing is a pass you did not really run.
 node scripts/validate.mjs lesson.json
 ```
 
-Or, without Node: `deno run --allow-read scripts/validate.mjs lesson.json`.
+Or, without Node: `bun scripts/validate.mjs lesson.json`.
 
 The script runs the site's own resolver, bundled here as
 `scripts/lesson-validator.js` and also served at https://learn.joshhale.me/tools/lesson-validator.js.
@@ -127,7 +127,7 @@ the lesson, a log or a file, and never pass it on a command line.
 node scripts/submit.mjs lesson.json
 ```
 
-Or: `deno run --allow-read --allow-net --allow-env=LEARN_TOKEN,LEARN_BASE_URL scripts/submit.mjs lesson.json`.
+Or: `bun scripts/submit.mjs lesson.json`.
 
 The script resolves the document again, then `POST`s it to
 https://learn.joshhale.me/api/v1/lessons and prints the created draft: its

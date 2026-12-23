@@ -1,5 +1,5 @@
 // @ts-check
-/** @typedef {import("../../shared/lessons/types.d.ts").Lesson} Lesson */
+/** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
 // IndexedDB adapter. UI modules never issue raw IndexedDB operations; they call this repository.
 //
 // Stores: `lessons` holds cached Lesson Revisions keyed by revision ID; `learning_events` and

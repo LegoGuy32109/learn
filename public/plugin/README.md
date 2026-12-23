@@ -35,7 +35,7 @@ Or download and unpack the archive: `https://learn.joshhale.me/plugin/learn-less
 **Copy the one skill.** Everything the skill needs is inside
 `skills/lesson/`. Copy that directory into `~/.claude/skills/lesson` (or a
 project's `.claude/skills/lesson`) and the skill is available without the
-plugin. The scripts run under Node 20+ or Deno.
+plugin. The scripts run under Node 20+ or Bun.
 
 ## The token
 
@@ -82,7 +82,7 @@ before it submits. Every code is explained in
 ## Generated, not written
 
 Every text in this plugin is generated from the site's own sources by
-`deno task plugin:generate`: the resolver's constants, the JSON Schema and the
+`bun run plugin:generate`: the resolver's constants, the JSON Schema and the
 diagnostics catalog. Do not edit the files here; change the sources and
 regenerate. Version 0.3.0.
 

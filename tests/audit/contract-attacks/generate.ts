@@ -1,5 +1,5 @@
 // Ticket 13 audit: derive every contract attack from the audit lesson and write it as a fixture.
-// Run: deno run --allow-read --allow-write tests/audit/contract-attacks/generate.ts
+// Run: bun tests/audit/contract-attacks/generate.ts
 // The fixtures and manifest.json are committed; the test reads them and never regenerates.
 // The oversized documents are built at test time because a 1,000,001-byte file has no place in Git.
 
@@ -23,7 +23,7 @@ type AuditDocument = Omit<NormalizedLesson, "schemaVersion"> & {
 const here = new URL("./", import.meta.url);
 // A committed fixture this generator reads and mutates; the audit resolves it as valid.
 const base = JSON.parse(
-  await Deno.readTextFile(new URL("audit-lesson.json", here)),
+  await Bun.file(new URL("audit-lesson.json", here)).text(),
 ) as AuditDocument;
 
 export interface Attack {
@@ -66,10 +66,7 @@ async function fixture(
 ) {
   const lesson = clone();
   mutate(lesson);
-  await Deno.writeTextFile(
-    new URL(`fixtures/${file}.json`, here),
-    JSON.stringify(lesson, null, 2) + "\n",
-  );
+  await Bun.write(new URL(`fixtures/${file}.json`, here), JSON.stringify(lesson, null, 2) + "\n");
   attacks.push({
     file: `${file}.json`,
     group,
@@ -612,8 +609,5 @@ await fixture(
 );
 
 attacks.sort((a, b) => a.file.localeCompare(b.file));
-await Deno.writeTextFile(
-  new URL("manifest.json", here),
-  JSON.stringify(attacks, null, 2) + "\n",
-);
+await Bun.write(new URL("manifest.json", here), JSON.stringify(attacks, null, 2) + "\n");
 console.log(`${attacks.length} fixtures written`);

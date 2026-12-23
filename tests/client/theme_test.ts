@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
 import { readTheme, saveTheme } from "../../src/client/ui/theme.js";
 import { parseTheme, THEME_KEY } from "../../src/shared/theme.js";
 
@@ -11,31 +11,31 @@ function memoryStorage(initial: Record<string, string> = {}) {
   };
 }
 
-Deno.test("a stored theme keeps known names and falls back per field on anything else", () => {
-  assertEquals(parseTheme({ accent: "olive", mode: "light" }), {
+test("a stored theme keeps known names and falls back per field on anything else", () => {
+  expect(parseTheme({ accent: "olive", mode: "light" })).toStrictEqual({
     accent: "olive",
     mode: "light",
   });
-  assertEquals(parseTheme({ accent: "sand", mode: "dark" }), {
+  expect(parseTheme({ accent: "sand", mode: "dark" })).toStrictEqual({
     accent: "bronze",
     mode: "dark",
   });
-  assertEquals(parseTheme({ accent: "ink", mode: "sepia" }), {
+  expect(parseTheme({ accent: "ink", mode: "sepia" })).toStrictEqual({
     accent: "ink",
     mode: "device",
   });
   for (const junk of [null, 3, "olive", [], { accent: ["olive"] }]) {
-    assertEquals(parseTheme(junk), { accent: "bronze", mode: "device" });
+    expect(parseTheme(junk)).toStrictEqual({ accent: "bronze", mode: "device" });
   }
 });
 
-Deno.test("the theme round-trips through storage, and unreadable or blocked storage reads as the default", () => {
+test("the theme round-trips through storage, and unreadable or blocked storage reads as the default", () => {
   const storage = memoryStorage();
-  assertEquals(readTheme(storage), { accent: "bronze", mode: "device" });
+  expect(readTheme(storage)).toStrictEqual({ accent: "bronze", mode: "device" });
   saveTheme({ accent: "olive", mode: "light" }, storage);
-  assertEquals(readTheme(storage), { accent: "olive", mode: "light" });
+  expect(readTheme(storage)).toStrictEqual({ accent: "olive", mode: "light" });
 
-  assertEquals(readTheme(memoryStorage({ [THEME_KEY]: "{not json" })), {
+  expect(readTheme(memoryStorage({ [THEME_KEY]: "{not json" }))).toStrictEqual({
     accent: "bronze",
     mode: "device",
   });
@@ -47,6 +47,6 @@ Deno.test("the theme round-trips through storage, and unreadable or blocked stor
       throw new DOMException("denied", "SecurityError");
     },
   };
-  assertEquals(readTheme(blocked), { accent: "bronze", mode: "device" });
+  expect(readTheme(blocked)).toStrictEqual({ accent: "bronze", mode: "device" });
   saveTheme({ accent: "ink", mode: "dark" }, blocked);
 });

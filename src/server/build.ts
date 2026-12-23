@@ -2,6 +2,7 @@
 // a network, plus the hash that names the service worker's cache for that exact set of bytes.
 // A changed byte anywhere in the shell changes the hash, which changes the served /sw.js, which
 // makes the browser install a new worker that opens a new cache and deletes the old one.
+import { readdir } from "node:fs/promises";
 
 export interface ShellFile {
   /** URL path the browser requests, such as `/css/app.css`. */
@@ -47,14 +48,14 @@ async function* walk(
   directory: URL,
   prefix: string,
 ): AsyncGenerator<{ path: string; file: URL }> {
-  for await (const entry of Deno.readDir(directory)) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
     const file = new URL(entry.name, directory);
-    if (entry.isDirectory) {
+    if (entry.isDirectory()) {
       yield* walk(
         new URL(`${entry.name}/`, directory),
         `${prefix}${entry.name}/`,
       );
-    } else if (entry.isFile) {
+    } else if (entry.isFile()) {
       yield { path: `${prefix}${entry.name}`, file };
     }
   }
@@ -66,7 +67,7 @@ export async function readShellFiles(): Promise<ShellFile[]> {
   for (const root of roots) {
     for await (const found of walk(root.directory, root.prefix)) {
       if (!servedToBrowser(found.path)) continue;
-      files.push({ path: found.path, bytes: await Deno.readFile(found.file) });
+      files.push({ path: found.path, bytes: await Bun.file(found.file).bytes() });
     }
   }
   const manifest = new URL(
@@ -75,7 +76,7 @@ export async function readShellFiles(): Promise<ShellFile[]> {
   );
   files.push({
     path: "/manifest.webmanifest",
-    bytes: await Deno.readFile(manifest),
+    bytes: await Bun.file(manifest).bytes(),
   });
   return files;
 }

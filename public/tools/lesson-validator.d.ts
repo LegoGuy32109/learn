@@ -1,4 +1,4 @@
-// Generated from src/shared/authoring/diagnostics.js by deno task tools:generate.
+// Generated from src/shared/authoring/diagnostics.js by bun run tools:generate.
 /** Every diagnostic code the resolver can emit. Documented at /api/v1/diagnostics and /docs/diagnostics.md. */
 export type DiagnosticCode =
   | "document.object"

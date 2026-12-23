@@ -1,6 +1,6 @@
 // Identity storage for phone sign-in: passkey credentials, one-time invites and
 // WebAuthn challenges. Values are domain-shaped; row shapes stay inside this file.
-// The Turso adapter is used by main.ts; the memory adapter backs browser and server tests.
+// The Turso adapter is used by server.ts; the memory adapter backs browser and server tests.
 
 import type { Client } from "../db.ts";
 

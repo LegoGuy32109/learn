@@ -1,6 +1,7 @@
 // A copy of the application the server refuses as outdated resets the device: it signs out,
 // deletes the local database and the shell, and reloads the shelf from the network. The learner's
 // evidence on this device is gone, by design; they sign in again.
+import { test } from "bun:test";
 import { chromium, expect } from "@playwright/test";
 import { app } from "../../src/app.ts";
 import type { OutdatedClientReply } from "../../src/shared/api/v1.d.ts";
@@ -8,12 +9,8 @@ import { openFirstCard, readCards } from "./support/demo.ts";
 
 const origin = "http://127.0.0.1:8005";
 
-Deno.test({
-  name: "a copy refused as outdated wipes the device and reloads the shelf",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const server = Deno.serve({ port: 8005, onListen() {} }, app);
+test("a copy refused as outdated wipes the device and reloads the shelf", async () => {
+    const server = Bun.serve({ port: 8005, fetch: app });
     const browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -85,7 +82,6 @@ Deno.test({
       expect(new URL(page.url()).pathname).toBe("/");
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

@@ -2,7 +2,7 @@
 // human-in-the-loop half of the flow (installing the plugin into another coding project and
 // letting its skill author a lesson from real work) is not something this rerunnable suite can
 // do for itself on every run — a nested agent session is slow, non-deterministic in its content,
-// and outside what `deno test` should spawn. That half was walked for real once, by hand, exactly
+// and outside what `bun test` should spawn. That half was walked for real once, by hand, exactly
 // as the ticket asks (see issues/27-verify-the-golden-flow.md's report for the transcript, the
 // diagnostics it hit, and the production lesson it created). This suite covers everything the
 // ticket asks that IS mechanical and worth rerunning: sign-in with a passkey, the shelf showing a
@@ -14,7 +14,8 @@
 // second signed-in context showing the same progress. It creates only lessons whose title starts
 // with `audit-`, deletes nothing, and lists what it created in tests/audit-golden/last-run.md.
 //
-// Run: deno task audit:golden          (LEARN_BASE_URL optional; the owner token is read from .env.prod)
+// Run: bun run audit:golden          (LEARN_BASE_URL optional; the owner token is read from .env.prod)
+import { test } from "bun:test";
 import type { RevisionReply } from "../../src/shared/api/v1.d.ts";
 import { readJson } from "../support/json.ts";
 import {
@@ -88,11 +89,7 @@ const PHONE = {
 const errors: string[] = [];
 const consoleMessages: string[] = [];
 
-Deno.test({
-  name: "audit: the golden flow, from a working agent session to Learned",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
+test("audit: the golden flow, from a working agent session to Learned", async () => {
     if (!BASE.startsWith("https://")) {
       throw new Error(`LEARN_BASE_URL must use https, got ${BASE}`);
     }
@@ -138,7 +135,7 @@ Deno.test({
           : ["- nothing"]),
         "",
       ].join("\n");
-      await Deno.writeTextFile(REPORT_PATH, redact(text) + "\n");
+      await Bun.write(REPORT_PATH, redact(text) + "\n");
       console.log("\n" + redact(text) + "\n");
     }
     const failed = results.filter((result) => !result.ok);
@@ -147,8 +144,7 @@ Deno.test({
         `${failed.length} audit checks failed; see ${REPORT_PATH}`,
       );
     }
-  },
-});
+  });
 
 // ---------------------------------------------------------------------------------------------
 // Setup: invite, passkey, home-screen-equivalent session.

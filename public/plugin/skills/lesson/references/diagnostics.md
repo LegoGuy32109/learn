@@ -1,6 +1,6 @@
 # lesson/v1 diagnostics reference
 
-Generated from `src/shared/authoring/diagnostics.js` by `deno task tools:generate`.
+Generated from `src/shared/authoring/diagnostics.js` by `bun run tools:generate`.
 Do not edit by hand. The same catalog is served as JSON at `/api/v1/diagnostics`.
 
 Every diagnostic the resolver emits has a stable `code`, a JSON Pointer `path` into

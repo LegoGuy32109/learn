@@ -3,6 +3,7 @@
 // ceremony run by the software authenticator, and the rows they leave behind.
 // The database is deleted in `finally`. Nothing here prints a token.
 
+import { step } from "../support/step.ts";
 import type {
   AuthenticationOptionsReply,
   InviteReply,
@@ -11,7 +12,8 @@ import type {
   SessionReply,
 } from "../../src/shared/api/v1.d.ts";
 import { readJson } from "../support/json.ts";
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { createApp } from "../../src/app.ts";
 import { TokenAdmin } from "../../src/server/identity/token-admin.ts";
 import {
@@ -27,7 +29,7 @@ import { createAccount, createEphemeralDatabase } from "./support/ephemeral.ts";
 const ORIGIN = "http://localhost";
 const RP = { origin: ORIGIN, rpId: "localhost" };
 
-Deno.test("passkey sign-in in an ephemeral database", async (t) => {
+test("passkey sign-in in an ephemeral database", async () => {
   const ephemeral = await createEphemeralDatabase();
   const { db } = ephemeral;
   try {
@@ -75,48 +77,42 @@ Deno.test("passkey sign-in in an ephemeral database", async (t) => {
     let inviteToken = "";
     let cookie = "";
 
-    await t.step("migration 002 applied and 001 is untouched", async () => {
+    await step("migration 002 applied and 001 is untouched", async () => {
       const versions = await db.execute(
         "SELECT version FROM schema_migrations ORDER BY version",
       );
-      assertEquals(
-        versions.rows.map((row) => String(row.version)).slice(0, 2),
-        ["001_initial.sql", "002_passkeys_and_invites.sql"],
-      );
+      expect(versions.rows.map((row) => String(row.version)).slice(0, 2)).toStrictEqual(["001_initial.sql", "002_passkeys_and_invites.sql"]);
       const tables = await db.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('passkey_credentials', 'sign_in_invites', 'webauthn_challenges') ORDER BY name",
       );
-      assertEquals(tables.rows.map((row) => String(row.name)), [
+      expect(tables.rows.map((row) => String(row.name))).toStrictEqual([
         "passkey_credentials",
         "sign_in_invites",
         "webauthn_challenges",
       ]);
     });
 
-    await t.step(
+    await step(
       "only an owner-scoped token mints an invite; 403 without the scope, 401 for an invalid token",
       async () => {
         const forbidden = await mint(reader.token);
-        assertEquals(forbidden.status, 403);
+        expect(forbidden.status).toStrictEqual(403);
         assert(!(await forbidden.text()).includes(reader.token));
         const invalid = await mint("learn_pat_0000000000_" + "A".repeat(43));
-        assertEquals(invalid.status, 401);
+        expect(invalid.status).toStrictEqual(401);
         await invalid.body?.cancel();
         const minted = await mint(owner.token);
-        assertEquals(minted.status, 201);
+        expect(minted.status).toStrictEqual(201);
         const body = await readJson<InviteReply>(minted);
         inviteToken = String(body.path).slice("/sign-in/".length);
-        assertEquals(body.expiresAt, now + INVITE_TTL_MS);
+        expect(body.expiresAt).toStrictEqual(now + INVITE_TTL_MS);
         const row = await db.execute(
           "SELECT account_id, minted_by_token_prefix, consumed_at, token_hash FROM sign_in_invites",
         );
-        assertEquals(row.rows.length, 1);
-        assertEquals(String(row.rows[0].account_id), accountId);
-        assertEquals(
-          String(row.rows[0].minted_by_token_prefix),
-          owner.metadata.prefix,
-        );
-        assertEquals(row.rows[0].consumed_at, null);
+        expect(row.rows.length).toStrictEqual(1);
+        expect(String(row.rows[0].account_id)).toStrictEqual(accountId);
+        expect(String(row.rows[0].minted_by_token_prefix)).toStrictEqual(owner.metadata.prefix);
+        expect(row.rows[0].consumed_at).toStrictEqual(null);
         assert(
           !String(row.rows[0].token_hash).includes(inviteToken),
           "the invite token is stored in the clear",
@@ -124,13 +120,13 @@ Deno.test("passkey sign-in in an ephemeral database", async (t) => {
       },
     );
 
-    await t.step(
+    await step(
       "a replayed registration challenge and a wrong origin are rejected",
       async () => {
         const options = await post("/api/v1/passkeys/registration-options", {
           invite: inviteToken,
         });
-        assertEquals(options.status, 200);
+        expect(options.status).toStrictEqual(200);
         const { options: creation } = await readJson<RegistrationOptionsReply>(
           options,
         );
@@ -142,26 +138,20 @@ Deno.test("passkey sign-in in an ephemeral database", async (t) => {
           invite: inviteToken,
           credential: wrongOrigin,
         });
-        assertEquals(rejected.status, 400);
+        expect(rejected.status).toStrictEqual(400);
         await rejected.body?.cancel();
         const replayed = await post("/api/v1/passkeys/registrations", {
           invite: inviteToken,
           credential: await authenticator.register(creation, RP),
         });
-        assertEquals(replayed.status, 401);
-        assertStringIncludes(
-          (await readJson<Problem>(replayed)).detail,
-          "challenge",
-        );
-        assertEquals(
-          (await db.execute("SELECT COUNT(*) AS n FROM passkey_credentials"))
-            .rows[0].n,
-          0,
-        );
+        expect(replayed.status).toStrictEqual(401);
+        expect((await readJson<Problem>(replayed)).detail).toContain("challenge");
+        expect((await db.execute("SELECT COUNT(*) AS n FROM passkey_credentials"))
+            .rows[0].n).toStrictEqual(0);
       },
     );
 
-    await t.step(
+    await step(
       "registration stores id, public key, sign count and creation time, consumes the invite and signs in",
       async () => {
         const options = await post("/api/v1/passkeys/registration-options", {
@@ -174,56 +164,50 @@ Deno.test("passkey sign-in in an ephemeral database", async (t) => {
           invite: inviteToken,
           credential: await authenticator.register(creation, RP),
         });
-        assertEquals(registered.status, 200);
-        assertEquals(
-          (await readJson<SessionReply>(registered)).displayName,
-          "Josh Hale",
-        );
+        expect(registered.status).toStrictEqual(200);
+        expect((await readJson<SessionReply>(registered)).displayName).toStrictEqual("Josh Hale");
         const setCookie = registered.headers.get("set-cookie") ?? "";
-        assertStringIncludes(setCookie, "HttpOnly");
-        assertStringIncludes(setCookie, "SameSite=Lax");
+        expect(setCookie).toContain("HttpOnly");
+        expect(setCookie).toContain("SameSite=Lax");
         cookie = setCookie.split(";")[0];
 
         const row = (await db.execute("SELECT * FROM passkey_credentials"))
           .rows[0] as Record<string, unknown>;
-        assertEquals(String(row.id), authenticator.id);
-        assertEquals(String(row.account_id), accountId);
-        assertEquals(Number(row.sign_count), 0);
-        assertEquals(Number(row.created_at), now);
-        assertEquals(row.last_used_at, null);
+        expect(String(row.id)).toStrictEqual(authenticator.id);
+        expect(String(row.account_id)).toStrictEqual(accountId);
+        expect(Number(row.sign_count)).toStrictEqual(0);
+        expect(Number(row.created_at)).toStrictEqual(now);
+        expect(row.last_used_at).toStrictEqual(null);
         const stored = await repository.credential(authenticator.id);
         assert(stored && stored.publicKey.byteLength > 0);
-        assertEquals(
-          Number(
+        expect(Number(
             (await db.execute("SELECT consumed_at FROM sign_in_invites"))
               .rows[0].consumed_at,
-          ),
-          now,
-        );
+          )).toStrictEqual(now);
 
         const session = await call("/api/v1/session", { headers: { cookie } });
-        assertEquals(await readJson<SessionReply>(session), {
+        expect(await readJson<SessionReply>(session)).toStrictEqual({
           signedIn: true,
           displayName: "Josh Hale",
         });
       },
     );
 
-    await t.step(
+    await step(
       "a second use and a late invite get a clear page",
       async () => {
         const used = await call(`/sign-in/${inviteToken}`);
-        assertEquals(used.status, 410);
-        assertStringIncludes(await used.text(), "already used");
+        expect(used.status).toStrictEqual(410);
+        expect(await used.text()).toContain("already used");
         const late = await readJson<InviteReply>(await mint(owner.token));
         now += INVITE_TTL_MS;
         const expired = await call(late.path);
-        assertEquals(expired.status, 410);
-        assertStringIncludes(await expired.text(), "expired");
+        expect(expired.status).toStrictEqual(410);
+        expect(await expired.text()).toContain("expired");
       },
     );
 
-    await t.step(
+    await step(
       "sign-in with the passkey advances the sign count and a replayed assertion fails",
       async () => {
         const options = await post(
@@ -237,7 +221,7 @@ Deno.test("passkey sign-in in an ephemeral database", async (t) => {
         const signedIn = await post("/api/v1/passkeys/authentications", {
           credential,
         });
-        assertEquals(signedIn.status, 200);
+        expect(signedIn.status).toStrictEqual(200);
         assert(
           (signedIn.headers.get("set-cookie") ?? "").includes(
             "learn_session=v1.",
@@ -247,41 +231,35 @@ Deno.test("passkey sign-in in an ephemeral database", async (t) => {
         const row = (await db.execute(
           "SELECT sign_count, last_used_at FROM passkey_credentials",
         )).rows[0];
-        assertEquals(Number(row.sign_count), authenticator.signCount);
-        assertEquals(Number(row.last_used_at), now);
+        expect(Number(row.sign_count)).toStrictEqual(authenticator.signCount);
+        expect(Number(row.last_used_at)).toStrictEqual(now);
         const replayed = await post("/api/v1/passkeys/authentications", {
           credential,
         });
-        assertEquals(replayed.status, 401);
+        expect(replayed.status).toStrictEqual(401);
         await replayed.body?.cancel();
-        assertEquals(
-          (await db.execute("SELECT COUNT(*) AS n FROM webauthn_challenges"))
-            .rows[0].n,
-          0,
-        );
+        expect((await db.execute("SELECT COUNT(*) AS n FROM webauthn_challenges"))
+            .rows[0].n).toStrictEqual(0);
       },
     );
 
-    await t.step(
+    await step(
       "a tampered cookie is a guest; sign-out clears the cookie",
       async () => {
         const tampered = await call("/api/v1/session", {
           headers: { cookie: cookie.slice(0, -3) + "xyz" },
         });
-        assertEquals(await readJson<SessionReply>(tampered), {
+        expect(await readJson<SessionReply>(tampered)).toStrictEqual({
           signedIn: false,
           displayName: null,
         });
         const intact = await call("/api/v1/session", { headers: { cookie } });
-        assertEquals((await readJson<SessionReply>(intact)).signedIn, true);
+        expect((await readJson<SessionReply>(intact)).signedIn).toStrictEqual(true);
         const signedOut = await call("/api/v1/session", {
           method: "DELETE",
           headers: { cookie, origin: ORIGIN },
         });
-        assertStringIncludes(
-          signedOut.headers.get("set-cookie") ?? "",
-          "Max-Age=0",
-        );
+        expect(signedOut.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
         await signedOut.body?.cancel();
       },
     );

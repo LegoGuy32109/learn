@@ -1,14 +1,11 @@
+import { test } from "bun:test";
 import { chromium, expect } from "@playwright/test";
 import { app } from "../../src/app.ts";
 import { answerWrong, openFirstCard, readCards } from "./support/demo.ts";
 
-Deno.test({
-  name: "resume, corrective routing, and I don't know obey the flow contract",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const server = Deno.serve({ port: 0, onListen() {} }, app);
-    const ORIGIN = `http://127.0.0.1:${server.addr.port}`;
+test("resume, corrective routing, and I don't know obey the flow contract", async () => {
+    const server = Bun.serve({ port: 0, fetch: app });
+    const ORIGIN = `http://127.0.0.1:${server.port}`;
     const browser = await chromium.launch({ headless: true });
     try {
       {
@@ -85,7 +82,6 @@ Deno.test({
       }
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

@@ -1,6 +1,7 @@
+import { chmod } from "node:fs/promises";
 import { field, isRecord } from "../src/shared/json.js";
-const apiKey = Deno.env.get("TURSO_API_KEY");
-const org = Deno.env.get("TURSO_ORG_SLUG");
+const apiKey = process.env.TURSO_API_KEY;
+const org = process.env.TURSO_ORG_SLUG;
 if (!apiKey || !org) {
   throw new Error("TURSO_API_KEY and TURSO_ORG_SLUG must be set");
 }
@@ -80,7 +81,7 @@ async function updateEnv(
   path: string,
   values: Record<string, string>,
 ): Promise<void> {
-  const current = await Deno.readTextFile(path).catch(() => "");
+  const current = await Bun.file(path).text().catch(() => "");
   const retained = current.split(/\r?\n/).filter((line) => {
     const key = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=/)?.[1];
     return !key || !(key in values);
@@ -88,8 +89,8 @@ async function updateEnv(
   for (const [key, value] of Object.entries(values)) {
     retained.push(`${key}=${value}`);
   }
-  await Deno.writeTextFile(path, `${retained.join("\n")}\n`, { mode: 0o600 });
-  await Deno.chmod(path, 0o600);
+  await Bun.write(path, `${retained.join("\n")}\n`, { mode: 0o600 });
+  await chmod(path, 0o600);
 }
 
 // Two environments exist: learn-local here, and learn-prod through scripts/provision-production.ts.

@@ -1,12 +1,13 @@
 // Ticket 14 audit: the deployed site, driven the way Josh's phone will drive it. Mobile-emulated
-// Chromium against LEARN_BASE_URL (default: the production Deno Deploy URL), the owner token from
+// Chromium against LEARN_BASE_URL (default: the production URL), the owner token from
 // .env.prod, a virtual platform authenticator for the passkey, and the ticket 12 learning-loop walk
 // run against production. Every check records a pass or fail line with the response or screenshot
 // that proves it; failures are collected, not thrown, so one defect never hides the next. The
 // audit creates only lessons whose title starts with `audit-`, deletes nothing, and lists what it
 // created in tests/audit-prod/last-run.md.
 //
-// Run: deno task audit:prod            (LEARN_BASE_URL optional; token from .env.prod)
+// Run: bun run audit:prod            (LEARN_BASE_URL optional; token from .env.prod)
+import { test } from "bun:test";
 import type {
   AuthenticationOptionsReply,
   Problem,
@@ -63,11 +64,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const errors: string[] = [];
 const consoleMessages: string[] = [];
 
-Deno.test({
-  name: "audit: the deployed phone experience",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
+test("audit: the deployed phone experience", async () => {
     if (!BASE.startsWith("https://")) {
       throw new Error(`LEARN_BASE_URL must use https, got ${BASE}`);
     }
@@ -145,7 +142,7 @@ Deno.test({
           : ["- nothing"]),
         "",
       ].join("\n");
-      await Deno.writeTextFile(REPORT_PATH, redact(text) + "\n");
+      await Bun.write(REPORT_PATH, redact(text) + "\n");
       console.log("\n" + redact(text) + "\n");
     }
     const failed = results.filter((result) => !result.ok);
@@ -154,8 +151,7 @@ Deno.test({
         `${failed.length} audit checks failed; see ${REPORT_PATH}`,
       );
     }
-  },
-});
+  });
 
 // ---------------------------------------------------------------------------------------------
 // Security and transport, without a browser.
@@ -400,8 +396,8 @@ async function transportAndSecurity() {
     const path of [
       "/.env",
       "/.env.prod",
-      "/deno.json",
-      "/main.ts",
+      "/package.json",
+      "/server.ts",
       "/src/server/auth.ts",
       "/src/server/db.ts",
       "/migrations/001_initial.sql",
@@ -730,7 +726,7 @@ async function signIn(browser: Browser): Promise<SignedIn> {
   };
   let invite: { url: string; path: string; expiresAt: number } | null = null;
   await check(
-    "invite · deno task invite:mint pointed at production returns a ten-minute link",
+    "invite · bun run invite:mint pointed at production returns a ten-minute link",
     async () => {
       invite = await mintInviteWithTask();
       expect(invite.path.startsWith("/sign-in/")).toBe(true);

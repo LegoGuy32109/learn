@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import type { Client } from "./db.ts";
 
 const directory = new URL("../../migrations/", import.meta.url);
@@ -32,14 +33,14 @@ async function sha256(text: string): Promise<string> {
 /** Every migration file this checkout carries, in order, with its checksum. The repository's own history. */
 export async function migrationHistory(): Promise<Migration[]> {
   const names: string[] = [];
-  for await (const entry of Deno.readDir(directory)) {
-    if (entry.isFile && /^\d{3}_[a-z0-9_]+\.sql$/.test(entry.name)) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isFile() && /^\d{3}_[a-z0-9_]+\.sql$/.test(entry.name)) {
       names.push(entry.name);
     }
   }
   return await Promise.all(
     names.sort().map(async (version) => {
-      const sql = await Deno.readTextFile(new URL(version, directory));
+      const sql = await Bun.file(new URL(version, directory)).text();
       return { version, sql, checksum: await sha256(sql) };
     }),
   );

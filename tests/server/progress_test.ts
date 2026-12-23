@@ -16,7 +16,8 @@ import type {
   Question,
   ShortQuestion,
 } from "../../src/shared/lessons/types.d.ts";
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { DEMO_LESSON as fixture } from "../support/demo-lesson.ts";
 import { reduceProgress } from "../../src/shared/learning/progress.js";
 import { selectCheckpoint } from "../../src/shared/learning/sync.js";
@@ -178,7 +179,7 @@ async function harness() {
         `&limit=${limit}&cursor=${cursor}`,
         headers,
       );
-      assertEquals(page.status, 200, JSON.stringify(page.body));
+      expect(page.status, JSON.stringify(page.body)).toStrictEqual(200);
       events.push(...page.body.events);
       cursor = page.body.cursor;
       if (!page.body.hasMore) break;
@@ -194,38 +195,26 @@ async function harness() {
   return { app, call, bearer, cookie, push, pull, pullAll, checkpoint };
 }
 
-Deno.test("progress routes need an account: 401 for nobody, 403 without the scope, cookie and bearer both work", async () => {
+test("progress routes need an account: 401 for nobody, 403 without the scope, cookie and bearer both work", async () => {
   const h = await harness();
   const anonymous = await h.push("learning-events", []);
   await anonymous.body?.cancel();
-  assertEquals((await h.push("learning-events", [], {})).status, 401);
-  assertEquals(
-    (await h.push("learning-events", [], h.bearer(READER_ONLY))).status,
-    403,
-  );
-  assertEquals(
-    (await h.push("learning-events", [], h.bearer(WRITER_ONLY))).status,
-    200,
-  );
-  assertEquals((await h.pull("learning-events", "", {})).status, 401);
-  assertEquals(
-    (await h.pull("learning-events", "", h.bearer(WRITER_ONLY))).status,
-    403,
-  );
-  assertEquals(
-    (await h.pull("learning-events", "", h.bearer(READER_ONLY))).status,
-    200,
-  );
-  assertEquals((await h.pull("learning-events")).status, 200);
+  expect((await h.push("learning-events", [], {})).status).toStrictEqual(401);
+  expect((await h.push("learning-events", [], h.bearer(READER_ONLY))).status).toStrictEqual(403);
+  expect((await h.push("learning-events", [], h.bearer(WRITER_ONLY))).status).toStrictEqual(200);
+  expect((await h.pull("learning-events", "", {})).status).toStrictEqual(401);
+  expect((await h.pull("learning-events", "", h.bearer(WRITER_ONLY))).status).toStrictEqual(403);
+  expect((await h.pull("learning-events", "", h.bearer(READER_ONLY))).status).toStrictEqual(200);
+  expect((await h.pull("learning-events")).status).toStrictEqual(200);
   const foreign = await h.push("learning-events", [], {
     ...h.cookie,
     origin: "https://evil.example",
   });
-  assertEquals(foreign.status, 403);
+  expect(foreign.status).toStrictEqual(403);
   await foreign.body?.cancel();
 });
 
-Deno.test("repeated upload of the same events is accepted once and returns success each time", async () => {
+test("repeated upload of the same events is accepted once and returns success each time", async () => {
   const h = await harness();
   const card = lesson.concepts[0].cards[0];
   const events = [
@@ -233,8 +222,8 @@ Deno.test("repeated upload of the same events is accepted once and returns succe
     event("card_seen", { cardId: card.id, conceptId: lesson.concepts[0].id }),
   ];
   const first = await h.push("learning-events", events);
-  assertEquals(first.status, 200);
-  assertEquals(await readJson<PushReply>(first), {
+  expect(first.status).toStrictEqual(200);
+  expect(await readJson<PushReply>(first)).toStrictEqual({
     accepted: 2,
     duplicates: 0,
     stream: {
@@ -244,8 +233,8 @@ Deno.test("repeated upload of the same events is accepted once and returns succe
     },
   });
   const again = await h.push("learning-events", events);
-  assertEquals(again.status, 200);
-  assertEquals((await readJson<PushReply>(again)).duplicates, 2);
+  expect(again.status).toStrictEqual(200);
+  expect((await readJson<PushReply>(again)).duplicates).toStrictEqual(2);
   const partial = await h.push("learning-events", [
     events[1],
     event("card_seen", {
@@ -253,19 +242,16 @@ Deno.test("repeated upload of the same events is accepted once and returns succe
       conceptId: lesson.concepts[0].id,
     }),
   ]);
-  assertEquals(
-    await readJson<PushReply>(partial).then((body) => [
+  expect(await readJson<PushReply>(partial).then((body) => [
       body.accepted,
       body.duplicates,
-    ]),
-    [1, 1],
-  );
+    ])).toStrictEqual([1, 1]);
   const stored = await h.pullAll("learning-events");
-  assertEquals(stored.length, 3);
-  assertEquals(new Set(stored.map((stored) => stored.id)).size, 3);
+  expect(stored.length).toStrictEqual(3);
+  expect(new Set(stored.map((stored) => stored.id)).size).toStrictEqual(3);
 });
 
-Deno.test("events arriving out of order produce the same progress and checkpoint as in order", async () => {
+test("events arriving out of order produce the same progress and checkpoint as in order", async () => {
   const h = await harness();
   const concept = lesson.concepts[0];
   const cards = concept.cards.map((card) =>
@@ -288,90 +274,66 @@ Deno.test("events arriving out of order produce the same progress and checkpoint
   );
   const late = checkpointed(learningEvents.map((made) => made.id), "late");
   // The owner account receives everything in order; another account receives it reversed, in pieces.
-  assertEquals((await h.push("learning-events", learningEvents)).status, 200);
-  assertEquals((await h.push("navigation-events", [early, late])).status, 200);
-  assertEquals(
-    (await h.push("navigation-events", [late], h.bearer(OTHER))).status,
-    200,
-  );
-  assertEquals(
-    (await h.push(
+  expect((await h.push("learning-events", learningEvents)).status).toStrictEqual(200);
+  expect((await h.push("navigation-events", [early, late])).status).toStrictEqual(200);
+  expect((await h.push("navigation-events", [late], h.bearer(OTHER))).status).toStrictEqual(200);
+  expect((await h.push(
       "learning-events",
       [...learningEvents].reverse().slice(0, 3),
       h.bearer(OTHER),
-    )).status,
-    200,
-  );
-  assertEquals(
-    (await h.push(
+    )).status).toStrictEqual(200);
+  expect((await h.push(
       "learning-events",
       [...learningEvents].reverse().slice(3),
       h.bearer(OTHER),
-    )).status,
-    200,
-  );
-  assertEquals(
-    (await h.push("navigation-events", [early], h.bearer(OTHER))).status,
-    200,
-  );
+    )).status).toStrictEqual(200);
+  expect((await h.push("navigation-events", [early], h.bearer(OTHER))).status).toStrictEqual(200);
   const ordered = await h.pullAll("learning-events");
   const reversed = await h.pullAll("learning-events", h.bearer(OTHER));
-  assertEquals(
-    new Set(ordered.map((made) => made.id)),
-    new Set(reversed.map((made) => made.id)),
-  );
+  expect(new Set(ordered.map((made) => made.id))).toStrictEqual(new Set(reversed.map((made) => made.id)));
   const a = reduceProgress(lesson, ordered);
   const b = reduceProgress(lesson, reversed);
-  assertEquals([a.state, [...a.cardsSeen].sort(), [...a.learnedConcepts]], [
+  expect([a.state, [...a.cardsSeen].sort(), [...a.learnedConcepts]]).toStrictEqual([
     b.state,
     [...b.cardsSeen].sort(),
     [...b.learnedConcepts],
   ]);
-  assertEquals(a.conceptStates[0], {
+  expect(a.conceptStates[0]).toStrictEqual({
     id: concept.id,
     seen: true,
     learned: true,
   });
-  assertEquals((await h.checkpoint()).checkpoint?.marker, "late");
-  assertEquals(
-    (await h.checkpoint(h.bearer(OTHER))).checkpoint?.marker,
-    "late",
-  );
+  expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("late");
+  expect((await h.checkpoint(h.bearer(OTHER))).checkpoint?.marker).toStrictEqual("late");
 });
 
-Deno.test("events from an epoch older than the stream's current epoch are rejected with a structured error, on push and on pull", async () => {
+test("events from an epoch older than the stream's current epoch are rejected with a structured error, on push and on pull", async () => {
   const h = await harness();
-  assertEquals(
-    (await h.push("learning-events", [event("lesson_started")])).status,
-    200,
-  );
+  expect((await h.push("learning-events", [event("lesson_started")])).status).toStrictEqual(200);
   const advanced = await h.push(
     "learning-events",
     [event("lesson_started", {}, 2)],
     h.cookie,
     2,
   );
-  assertEquals((await readJson<PushReply>(advanced)).stream?.epoch, 2);
+  expect((await readJson<PushReply>(advanced)).stream?.epoch).toStrictEqual(2);
   const stale = await h.push("learning-events", [event("lesson_started")]);
-  assertEquals(stale.status, 409);
-  assertEquals(
-    stale.headers.get("content-type"),
-    "application/problem+json; charset=utf-8",
-  );
+  expect(stale.status).toStrictEqual(409);
+  expect(stale.headers.get("content-type")).toStrictEqual("application/problem+json; charset=utf-8");
   const body = await readJson<StaleEpochReply>(stale);
-  assertEquals(body.code, "epoch.stale");
-  assertEquals(body.stream, {
+  expect(body.code).toStrictEqual("epoch.stale");
+  expect(body.stream).toStrictEqual({
     lessonId: fixture.lessonId,
     lessonRevisionId: REVISION,
     epoch: 2,
   });
   const stalePull = await h.pull<StaleEpochReply>("learning-events");
-  assertEquals(stalePull.status, 409);
-  assertEquals(stalePull.body.code, "epoch.stale");
+  expect(stalePull.status).toStrictEqual(409);
+  expect(stalePull.body.code).toStrictEqual("epoch.stale");
   const staleNavigation = await h.push("navigation-events", [
     checkpointed([], "old"),
   ]);
-  assertEquals(staleNavigation.status, 409);
+  expect(staleNavigation.status).toStrictEqual(409);
   await staleNavigation.body?.cancel();
   // The current epoch still reads, and the rejected event was never stored anywhere.
   const current = await readJson<PullReply>(
@@ -380,14 +342,14 @@ Deno.test("events from an epoch older than the stream's current epoch are reject
       { headers: h.cookie },
     ),
   );
-  assertEquals(current.events.length, 1);
-  assertEquals(current.stream?.epoch, 2);
+  expect(current.events.length).toStrictEqual(1);
+  expect(current.stream?.epoch).toStrictEqual(2);
   // An empty push at a higher epoch announces a discard without any evidence.
   const announced = await h.push("learning-events", [], h.cookie, 3);
-  assertEquals((await readJson<PushReply>(announced)).stream?.epoch, 3);
+  expect((await readJson<PushReply>(announced)).stream?.epoch).toStrictEqual(3);
 });
 
-Deno.test("short-answer text round-trips unchanged, and the shared evaluator decides correctness", async () => {
+test("short-answer text round-trips unchanged, and the shared evaluator decides correctness", async () => {
   const h = await harness();
   const short = lesson.questions.find((question): question is ShortQuestion =>
     question.type === "short"
@@ -401,24 +363,21 @@ Deno.test("short-answer text round-trips unchanged, and the shared evaluator dec
   assert(numeric, "the demo has a numeric Question");
   const idk = answered(numeric, null, false);
   const right = answered(short, ` ${short.answer.toUpperCase()} `, true);
-  assertEquals(
-    (await h.push("learning-events", [sent, idk, right])).status,
-    200,
-  );
+  expect((await h.push("learning-events", [sent, idk, right])).status).toStrictEqual(200);
   const stored = await h.pullAll("learning-events");
-  assertEquals(stored.find((made) => made.id === sent.id), sent);
-  assertEquals(stored.find((made) => made.id === idk.id), idk);
-  assertEquals(stored.find((made) => made.id === right.id), right);
+  expect(stored.find((made) => made.id === sent.id)).toStrictEqual(sent);
+  expect(stored.find((made) => made.id === idk.id)).toStrictEqual(idk);
+  expect(stored.find((made) => made.id === right.id)).toStrictEqual(right);
   const lying = await h.push("learning-events", [
     answered(short, "definitely wrong", true),
   ]);
-  assertEquals(lying.status, 422);
+  expect(lying.status).toStrictEqual(422);
   const rejection = (await readJson<RejectedReply>(lying)).rejections[0];
-  assertEquals(rejection.code, "answer.correctness");
-  assertEquals(rejection.path, "/events/0/correct");
+  expect(rejection.code).toStrictEqual("answer.correctness");
+  expect(rejection.path).toStrictEqual("/events/0/correct");
 });
 
-Deno.test("an unknown Lesson Revision, a Question outside its revision and a malformed event are rejected and nothing is stored", async () => {
+test("an unknown Lesson Revision, a Question outside its revision and a malformed event are rejected and nothing is stored", async () => {
   const h = await harness();
   const unknown = await h.push(
     "learning-events",
@@ -427,13 +386,13 @@ Deno.test("an unknown Lesson Revision, a Question outside its revision and a mal
     0,
     "6f1c1c2a-3b1e-4b6f-9a1c-2f6d8e4b7a10",
   );
-  assertEquals(unknown.status, 404);
-  assertEquals((await readJson<Problem>(unknown)).code, "revision.unknown");
+  expect(unknown.status).toStrictEqual(404);
+  expect((await readJson<Problem>(unknown)).code).toStrictEqual("revision.unknown");
   const unknownPull = await h.call(
     "/api/v1/progress/learning-events?revision=nope&epoch=0",
     { headers: h.cookie },
   );
-  assertEquals(unknownPull.status, 404);
+  expect(unknownPull.status).toStrictEqual(404);
   await unknownPull.body?.cancel();
   const question = lesson.questions[0];
   const foreignQuestion = answered(
@@ -452,22 +411,15 @@ Deno.test("an unknown Lesson Revision, a Question outside its revision and a mal
     foreignQuestion,
     wrongConcept,
   ]);
-  assertEquals(rejected.status, 422);
+  expect(rejected.status).toStrictEqual(422);
   const body = await readJson<RejectedReply>(rejected);
-  assertEquals(body.code, "events.rejected");
-  assertEquals(
-    body.rejections.map((entry) => [entry.index, entry.code, entry.path]),
-    [[1, "question.unknown", "/events/1/questionId"], [
+  expect(body.code).toStrictEqual("events.rejected");
+  expect(body.rejections.map((entry) => [entry.index, entry.code, entry.path])).toStrictEqual([[1, "question.unknown", "/events/1/questionId"], [
       2,
       "question.concept",
       "/events/2/conceptId",
-    ]],
-  );
-  assertEquals(
-    (await h.pullAll("learning-events")).length,
-    0,
-    "a batch with any rejection stores nothing",
-  );
+    ]]);
+  expect((await h.pullAll("learning-events")).length, "a batch with any rejection stores nothing").toStrictEqual(0);
   const malformed = await h.push("learning-events", [{
     id: "not-a-uuid",
     type: "card_seen",
@@ -478,7 +430,7 @@ Deno.test("an unknown Lesson Revision, a Question outside its revision and a mal
   const codes = (await readJson<RejectedReply>(malformed)).rejections.map((
     entry,
   ) => entry.code).sort();
-  assertEquals(codes, ["event.epoch", "event.id", "event.occurredAt"]);
+  expect(codes).toStrictEqual(["event.epoch", "event.id", "event.occurredAt"]);
   const foreignCheckpoint = await h.push("navigation-events", [{
     ...checkpointed([], "bad"),
     checkpoint: {
@@ -487,30 +439,24 @@ Deno.test("an unknown Lesson Revision, a Question outside its revision and a mal
       learningEventFrontier: ["x"],
     },
   }]);
-  assertEquals(
-    (await readJson<RejectedReply>(foreignCheckpoint)).rejections.map((entry) =>
+  expect((await readJson<RejectedReply>(foreignCheckpoint)).rejections.map((entry) =>
       entry.code
-    ),
-    ["checkpoint.frontier"],
-  );
+    )).toStrictEqual(["checkpoint.frontier"]);
   const tooMany = await h.push(
     "learning-events",
     Array.from({ length: MAX_BATCH_EVENTS + 1 }, () => event("lesson_started")),
   );
-  assertEquals(
-    (await readJson<RejectedReply>(tooMany)).rejections[0].code,
-    "events.count",
-  );
+  expect((await readJson<RejectedReply>(tooMany)).rejections[0].code).toStrictEqual("events.count");
   const notJson = await h.call("/api/v1/progress/learning-events", {
     method: "POST",
     headers: { ...h.cookie, "content-type": "application/json" },
     body: "{",
   });
-  assertEquals(notJson.status, 400);
+  expect(notJson.status).toStrictEqual(400);
   await notJson.body?.cancel();
 });
 
-Deno.test("incremental pull pages with an opaque cursor and never skips or repeats an event", async () => {
+test("incremental pull pages with an opaque cursor and never skips or repeats an event", async () => {
   const h = await harness();
   const concept = lesson.concepts[1];
   const events = [
@@ -525,18 +471,15 @@ Deno.test("incremental pull pages with an opaque cursor and never skips or repea
   for (const question of drawable) {
     events.push(answered(question, correctAnswer(question), true));
   }
-  assertEquals(
-    (await h.push("learning-events", events.slice(0, 4))).status,
-    200,
-  );
-  assertEquals((await h.push("learning-events", events.slice(4))).status, 200);
+  expect((await h.push("learning-events", events.slice(0, 4))).status).toStrictEqual(200);
+  expect((await h.push("learning-events", events.slice(4))).status).toStrictEqual(200);
   assert(events.length >= 6);
   const seen: string[] = [];
   let cursor = "";
   let pages = 0;
   while (true) {
     const page = await h.pull("learning-events", `&limit=2&cursor=${cursor}`);
-    assertEquals(page.status, 200);
+    expect(page.status).toStrictEqual(200);
     assert(page.body.events.length <= 2);
     assert(
       typeof page.body.cursor === "string" && !/^\d+$/.test(page.body.cursor),
@@ -548,15 +491,12 @@ Deno.test("incremental pull pages with an opaque cursor and never skips or repea
     cursor = page.body.cursor;
   }
   assert(pages >= 3);
-  assertEquals(seen.length, events.length);
-  assertEquals(new Set(seen).size, events.length);
-  assertEquals(new Set(seen), new Set(events.map((made) => made.id)));
+  expect(seen.length).toStrictEqual(events.length);
+  expect(new Set(seen).size).toStrictEqual(events.length);
+  expect(new Set(seen)).toStrictEqual(new Set(events.map((made) => made.id)));
   // A page after the last cursor is empty, and a later push appears after it.
   const tail = await h.pull("learning-events", `&cursor=${cursor}`);
-  assertEquals(
-    tail.body.events.map((made: Event) => made.id),
-    seen.slice(-1).length ? tail.body.events.map((made: Event) => made.id) : [],
-  );
+  expect(tail.body.events.map((made: Event) => made.id)).toStrictEqual(seen.slice(-1).length ? tail.body.events.map((made: Event) => made.id) : []);
   const latest =
     (await h.pull("learning-events", `&limit=500&cursor=${cursor}`)).body;
   const added = event("card_seen", {
@@ -565,14 +505,14 @@ Deno.test("incremental pull pages with an opaque cursor and never skips or repea
   });
   await (await h.push("learning-events", [added])).body?.cancel();
   const next = await h.pull("learning-events", `&cursor=${latest.cursor}`);
-  assertEquals(next.body.events.map((made: Event) => made.id), [added.id]);
-  assertEquals(next.body.hasMore, false);
+  expect(next.body.events.map((made: Event) => made.id)).toStrictEqual([added.id]);
+  expect(next.body.hasMore).toStrictEqual(false);
   const bad = await h.pull<Problem>("learning-events", "&cursor=not-a-cursor!");
-  assertEquals(bad.status, 400);
-  assertEquals(bad.body.code, "cursor.invalid");
+  expect(bad.status).toStrictEqual(400);
+  expect(bad.body.code).toStrictEqual("cursor.invalid");
 });
 
-Deno.test("the checkpoint is rebuilt from the streams, a smaller frontier never replaces a larger one, and the tie breaker holds", async () => {
+test("the checkpoint is rebuilt from the streams, a smaller frontier never replaces a larger one, and the tie breaker holds", async () => {
   const h = await harness();
   const concept = lesson.concepts[0];
   const evidence = [
@@ -581,21 +521,21 @@ Deno.test("the checkpoint is rebuilt from the streams, a smaller frontier never 
       event("card_seen", { cardId: card.id, conceptId: concept.id })
     ),
   ];
-  assertEquals((await h.push("learning-events", evidence)).status, 200);
+  expect((await h.push("learning-events", evidence)).status).toStrictEqual(200);
   const ids = evidence.map((made) => made.id);
   const ahead = checkpointed(ids, "ahead", "2026-09-22T10:00:00.000Z");
-  assertEquals((await h.push("navigation-events", [ahead])).status, 200);
-  assertEquals((await h.checkpoint()).checkpoint?.marker, "ahead");
+  expect((await h.push("navigation-events", [ahead])).status).toStrictEqual(200);
+  expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
   // A stale checkpoint arriving later, with a later clock, depends on less accepted evidence.
   const stale = checkpointed(
     ids.slice(0, 1),
     "stale",
     "2026-09-22T12:00:00.000Z",
   );
-  assertEquals((await h.push("navigation-events", [stale])).status, 200);
+  expect((await h.push("navigation-events", [stale])).status).toStrictEqual(200);
   const afterStale = await h.checkpoint();
-  assertEquals(afterStale.checkpoint?.marker, "ahead");
-  assertEquals(afterStale.frontier, ids.length);
+  expect(afterStale.checkpoint?.marker).toStrictEqual("ahead");
+  expect(afterStale.frontier).toStrictEqual(ids.length);
   // A frontier naming evidence the server has not accepted counts for nothing.
   const bluff = checkpointed(
     [...ids, crypto.randomUUID(), crypto.randomUUID()],
@@ -603,13 +543,9 @@ Deno.test("the checkpoint is rebuilt from the streams, a smaller frontier never 
     "2026-09-22T13:00:00.000Z",
   );
   const bluffFrontier = ids.length; // only accepted ids count, so this ties with "ahead" on evidence
-  assertEquals((await h.push("navigation-events", [bluff])).status, 200);
-  assertEquals(
-    (await h.checkpoint()).checkpoint?.marker,
-    "bluff",
-    "equal accepted frontier: the later client clock wins",
-  );
-  assertEquals((await h.checkpoint()).frontier, bluffFrontier);
+  expect((await h.push("navigation-events", [bluff])).status).toStrictEqual(200);
+  expect((await h.checkpoint()).checkpoint?.marker, "equal accepted frontier: the later client clock wins").toStrictEqual("bluff");
+  expect((await h.checkpoint()).frontier).toStrictEqual(bluffFrontier);
   // Equal frontier and equal clock: the greater id wins, whichever arrived first.
   const low = checkpointed(
     ids,
@@ -623,21 +559,15 @@ Deno.test("the checkpoint is rebuilt from the streams, a smaller frontier never 
     "2026-09-22T13:00:00.000Z",
     "ffffffff-ffff-4fff-bfff-ffffffffffff",
   );
-  assertEquals((await h.push("navigation-events", [high])).status, 200);
-  assertEquals((await h.checkpoint()).checkpoint?.marker, "high");
-  assertEquals((await h.push("navigation-events", [low])).status, 200);
-  assertEquals((await h.checkpoint()).checkpoint?.marker, "high");
+  expect((await h.push("navigation-events", [high])).status).toStrictEqual(200);
+  expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("high");
+  expect((await h.push("navigation-events", [low])).status).toStrictEqual(200);
+  expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("high");
   // Replaying the pulled streams through the shared rule reproduces the served checkpoint exactly.
   const navigation = await h.pullAll("navigation-events");
   const learning = await h.pullAll("learning-events");
-  assertEquals(
-    selectCheckpoint(navigation, learning),
-    (await h.checkpoint()).checkpoint,
-  );
-  assertEquals(
-    selectCheckpoint([...navigation].reverse(), [...learning].reverse()),
-    (await h.checkpoint()).checkpoint,
-  );
+  expect(selectCheckpoint(navigation, learning)).toStrictEqual((await h.checkpoint()).checkpoint);
+  expect(selectCheckpoint([...navigation].reverse(), [...learning].reverse())).toStrictEqual((await h.checkpoint()).checkpoint);
   // More evidence moves the checkpoint forward again.
   const more = event("card_seen", {
     cardId: lesson.concepts[1].cards[0].id,
@@ -651,16 +581,12 @@ Deno.test("the checkpoint is rebuilt from the streams, a smaller frontier never 
   );
   await (await h.push("navigation-events", [further])).body?.cancel();
   const final = await h.checkpoint();
-  assertEquals(
-    final.checkpoint?.marker,
-    "further",
-    "a larger frontier wins even with an earlier client clock",
-  );
-  assertEquals(final.frontier, ids.length + 1);
-  assertStringIncludes(JSON.stringify(final.stream), REVISION);
+  expect(final.checkpoint?.marker, "a larger frontier wins even with an earlier client clock").toStrictEqual("further");
+  expect(final.frontier).toStrictEqual(ids.length + 1);
+  expect(JSON.stringify(final.stream)).toContain(REVISION);
 });
 
-Deno.test("progress on a revision the account cannot learn is unknown to it", async () => {
+test("progress on a revision the account cannot learn is unknown to it", async () => {
   const h = await harness();
   const draft = await h.call("/api/v1/lessons", {
     method: "POST",
@@ -672,7 +598,7 @@ Deno.test("progress on a revision the account cannot learn is unknown to it", as
       title: "Someone else's draft",
     }),
   });
-  assertEquals(draft.status, 201);
+  expect(draft.status).toStrictEqual(201);
   const created = await readJson<RevisionReply>(draft);
   const mine = await h.push(
     "learning-events",
@@ -681,7 +607,7 @@ Deno.test("progress on a revision the account cannot learn is unknown to it", as
     0,
     created.revisionId,
   );
-  assertEquals(mine.status, 404);
+  expect(mine.status).toStrictEqual(404);
   await mine.body?.cancel();
   const theirs = await h.push(
     "learning-events",
@@ -690,6 +616,6 @@ Deno.test("progress on a revision the account cannot learn is unknown to it", as
     0,
     created.revisionId,
   );
-  assertEquals(theirs.status, 200);
+  expect(theirs.status).toStrictEqual(200);
   await theirs.body?.cancel();
 });

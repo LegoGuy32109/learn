@@ -1,4 +1,5 @@
 import type { Client, Row } from "../db.ts";
+import { NotFoundError } from "../errors.ts";
 import type {
   RevisionListing,
   RevisionStatus,
@@ -147,7 +148,7 @@ export class TursoLessonRepository implements LessonRepository {
       sql: "SELECT id FROM lessons WHERE id = ? AND owner_account_id = ?",
       args: [lessonId, accountId],
     });
-    if (!lesson.rows.length) throw new Deno.errors.NotFound("Lesson not found");
+    if (!lesson.rows.length) throw new NotFoundError("Lesson not found");
     const count = await this.db.execute({
       sql:
         "SELECT COALESCE(MAX(revision_number), 0) AS revision_number FROM lesson_revisions WHERE lesson_id = ?",
@@ -388,7 +389,7 @@ export class FixtureLessonRepository implements LessonRepository {
     const duplicate = this.byFingerprint(accountId, resolved.fingerprint);
     if (duplicate) return Promise.resolve(duplicate);
     if (this.owners.get(lessonId) !== accountId) {
-      return Promise.reject(new Deno.errors.NotFound("Lesson not found"));
+      return Promise.reject(new NotFoundError("Lesson not found"));
     }
     const numbers = this.revisions.filter((revision) =>
       revision.lessonId === lessonId

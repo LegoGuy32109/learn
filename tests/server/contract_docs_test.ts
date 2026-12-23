@@ -7,8 +7,9 @@ import {
   authoredLesson,
   DEMO_LESSON,
 } from "../support/demo-lesson.ts";
-import { assert, assertEquals } from "@std/assert";
-import { Ajv2020 } from "ajv/2020";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import manifest from "../../fixtures/authoring/manifest.json" with {
   type: "json",
@@ -42,10 +43,10 @@ import { RejectingAuthenticator } from "../../src/server/auth.ts";
 const repo = new URL("../../", import.meta.url);
 
 async function fixture(file: string): Promise<unknown> {
-  return JSON.parse(await Deno.readTextFile(new URL(`fixtures/${file}`, repo)));
+  return JSON.parse(await Bun.file(new URL(`fixtures/${file}`, repo)).text());
 }
 
-/** ajv-formats is CommonJS; Deno types its default import as the module namespace. */
+/** ajv-formats is CommonJS; TypeScript types its default import as the module namespace. */
 const addFormats =
   ((addFormatsModule as unknown as { default?: unknown }).default ??
     addFormatsModule) as (ajv: Ajv2020) => void;
@@ -162,13 +163,13 @@ function mutatedDocuments(): unknown[] {
   ];
 }
 
-Deno.test("the JSON Schema accepts every valid fixture and rejects each fixture the manifest marks schemaRejects", async () => {
+test("the JSON Schema accepts every valid fixture and rejects each fixture the manifest marks schemaRejects", async () => {
   const validate = validator().compile(lessonSchema);
   for (const entry of manifest) {
     const document = await fixture(entry.file);
     const accepted = validate(document);
     const resolved = await resolveLesson(document);
-    assertEquals(resolved.valid, entry.valid, `${entry.file}: resolver`);
+    expect(resolved.valid, `${entry.file}: resolver`).toStrictEqual(entry.valid);
     if (entry.valid) {
       assert(
         accepted,
@@ -177,13 +178,9 @@ Deno.test("the JSON Schema accepts every valid fixture and rejects each fixture 
         }`,
       );
     } else {
-      assertEquals(
-        accepted,
-        !entry.schemaRejects,
-        `${entry.file}: schema ${
+      expect(accepted, `${entry.file}: schema ${
           accepted ? "accepted" : "rejected"
-        } but the manifest says schemaRejects ${entry.schemaRejects}`,
-      );
+        } but the manifest says schemaRejects ${entry.schemaRejects}`).toStrictEqual(!entry.schemaRejects);
       assert(
         !resolved.valid,
         `${entry.file}: the resolver must reject every invalid fixture`,
@@ -198,7 +195,7 @@ Deno.test("the JSON Schema accepts every valid fixture and rejects each fixture 
   );
 });
 
-Deno.test("codes the catalog marks schema: true are rejected by the JSON Schema in their isolated fixture", async () => {
+test("codes the catalog marks schema: true are rejected by the JSON Schema in their isolated fixture", async () => {
   const validate = validator().compile(lessonSchema);
   const isolated = manifest.filter((entry) =>
     entry.exact && entry.codes.length === 1
@@ -214,19 +211,19 @@ Deno.test("codes the catalog marks schema: true are rejected by the JSON Schema 
   }
 });
 
-Deno.test("the JSON Schema is served, is the draft 2020-12 dialect and matches the resolver's constants", async () => {
+test("the JSON Schema is served, is the draft 2020-12 dialect and matches the resolver's constants", async () => {
   const response = await app(
     new Request("http://local/api/v1/schemas/lesson/v1"),
   );
-  assertEquals(response.status, 200);
+  expect(response.status).toStrictEqual(200);
   const served = await readJson<typeof lessonSchema>(response);
-  assertEquals(served, JSON.parse(JSON.stringify(lessonSchema)));
-  assertEquals(served.$schema, "https://json-schema.org/draft/2020-12/schema");
-  assertEquals(served.$defs.concept.properties.options.minItems, 3);
-  assertEquals(served.$defs.concept.properties.options.maxItems, 3);
-  assertEquals(served.$defs.mcq.properties.map.maxProperties, 2);
-  assertEquals(served.$defs.mcq.properties.feedback.minProperties, 3);
-  assertEquals(served.$defs.numeric.properties.tolerance.exclusiveMinimum, 0);
+  expect<unknown>(served).toStrictEqual(JSON.parse(JSON.stringify(lessonSchema)));
+  expect(served.$schema).toStrictEqual("https://json-schema.org/draft/2020-12/schema");
+  expect(served.$defs.concept.properties.options.minItems).toStrictEqual(3);
+  expect(served.$defs.concept.properties.options.maxItems).toStrictEqual(3);
+  expect(served.$defs.mcq.properties.map.maxProperties).toStrictEqual(2);
+  expect(served.$defs.mcq.properties.feedback.minProperties).toStrictEqual(3);
+  expect(served.$defs.numeric.properties.tolerance.exclusiveMinimum).toStrictEqual(0);
   for (
     const name of [
       "concept",
@@ -258,7 +255,7 @@ function bindDynamicAnchors(value: unknown): unknown {
   );
 }
 
-Deno.test("the OpenAPI document validates against the OpenAPI 3.1 meta-schema", () => {
+test("the OpenAPI document validates against the OpenAPI 3.1 meta-schema", () => {
   const ajv = validator(false);
   const validate = ajv.compile(
     bindDynamicAnchors(openapiMetaSchema) as Record<string, unknown>,
@@ -269,11 +266,11 @@ Deno.test("the OpenAPI document validates against the OpenAPI 3.1 meta-schema", 
   const conforms = validate(document);
   assert(conforms, JSON.stringify(validate.errors, null, 2));
   const built = openapiDocument("https://learn.joshhale.me");
-  assertEquals(built.openapi, "3.1.0");
-  assertEquals(built.components.securitySchemes.bearer.scheme, "bearer");
+  expect(built.openapi).toStrictEqual("3.1.0");
+  expect(built.components.securitySchemes.bearer.scheme).toStrictEqual("bearer");
 });
 
-Deno.test("the OpenAPI examples validate against the component schemas they claim", async () => {
+test("the OpenAPI examples validate against the component schemas they claim", async () => {
   const document = parseJson<OpenApiWalk>(
     JSON.stringify(openapiDocument("https://learn.joshhale.me")),
   );
@@ -347,10 +344,7 @@ Deno.test("the OpenAPI examples validate against the component schemas they clai
       ),
     }),
   )).json();
-  assertEquals(
-    live,
-    exampleOf(json(resolutions.responses?.["200"], "200 response")),
-  );
+  expect(live).toStrictEqual(exampleOf(json(resolutions.responses?.["200"], "200 response")));
   check(
     "DiagnosticsReference",
     await (await app(new Request("http://local/api/v1/diagnostics"))).json(),
@@ -361,7 +355,7 @@ Deno.test("the OpenAPI examples validate against the component schemas they clai
   );
 });
 
-Deno.test("the OpenAPI document covers every route the server serves and nothing it does not", async () => {
+test("the OpenAPI document covers every route the server serves and nothing it does not", async () => {
   const routes = composeRoutes({
     ...await fixtureDependencies(),
     lessons: new FixtureLessonRepository(demo),
@@ -387,11 +381,7 @@ Deno.test("the OpenAPI document covers every route the server serves and nothing
       );
       documented.add(`${match.method} ${match.pattern.pathname}`);
       if (!match.pattern.pathname.endsWith("*")) {
-        assertEquals(
-          match.pattern.pathname.replaceAll(/:([A-Za-z]+)/g, "{$1}"),
-          path,
-          "path parameters share the route's names",
-        );
+        expect(match.pattern.pathname.replaceAll(/:([A-Za-z]+)/g, "{$1}"), "path parameters share the route's names").toStrictEqual(path);
       }
     }
   }
@@ -405,32 +395,24 @@ Deno.test("the OpenAPI document covers every route the server serves and nothing
   const withParameters =
     paths["/api/v1/lessons/{lessonId}/revisions/{revisionId}"]
       .parameters as Array<{ name: string; in: string; required: boolean }>;
-  assertEquals(
-    withParameters.map((
+  expect(withParameters.map((
       parameter,
-    ) => [parameter.name, parameter.in, parameter.required]),
-    [["lessonId", "path", true], ["revisionId", "path", true]],
-  );
+    ) => [parameter.name, parameter.in, parameter.required])).toStrictEqual([["lessonId", "path", true], ["revisionId", "path", true]]);
 });
 
-Deno.test("the served OpenAPI document uses the request origin as its server", async () => {
+test("the served OpenAPI document uses the request origin as its server", async () => {
   const response = await app(new Request("http://local:8123/openapi.json"));
-  assertEquals(response.status, 200);
+  expect(response.status).toStrictEqual(200);
   const document = await readJson<ReturnType<typeof openapiDocument>>(
     response,
   );
-  assertEquals(document.servers, [{ url: "http://local:8123" }]);
-  assertEquals(
-    document.components.examples.capabilities.value.links.schema,
-    "http://local:8123/api/v1/schemas/lesson/v1",
-  );
+  expect(document.servers).toStrictEqual([{ url: "http://local:8123" }]);
+  expect(document.components.examples.capabilities.value.links.schema).toStrictEqual("http://local:8123/api/v1/schemas/lesson/v1");
 });
 
 /** Every code literal the resolver source can pass to report.error or report.warning. */
 async function codesInResolverSource(): Promise<Set<string>> {
-  const source = await Deno.readTextFile(
-    new URL("src/shared/authoring/resolver.js", repo),
-  );
+  const source = await Bun.file(new URL("src/shared/authoring/resolver.js", repo)).text();
   const lists: Record<string, string[]> = {};
   for (const match of source.matchAll(/const ([A-Z_]+) = \[([^\]]+)\];/g)) {
     lists[match[1]] = [...match[2].matchAll(/"([^"]+)"/g)].map((item) =>
@@ -462,7 +444,7 @@ async function codesInResolverSource(): Promise<Set<string>> {
   return codes;
 }
 
-Deno.test("the diagnostics reference lists every code the resolver source can emit, and no other", async () => {
+test("the diagnostics reference lists every code the resolver source can emit, and no other", async () => {
   const inSource = await codesInResolverSource();
   const listed = new Set(DIAGNOSTIC_CODES);
   for (const code of inSource) {
@@ -477,11 +459,7 @@ Deno.test("the diagnostics reference lists every code the resolver source can em
       `the diagnostics reference lists ${code} but the resolver never emits it`,
     );
   }
-  assertEquals(
-    DIAGNOSTIC_CODES.length,
-    new Set(DIAGNOSTIC_CODES).size,
-    "codes are unique",
-  );
+  expect(DIAGNOSTIC_CODES.length, "codes are unique").toStrictEqual(new Set(DIAGNOSTIC_CODES).size);
   for (const entry of DIAGNOSTICS) {
     assert(
       entry.meaning.length > 10 && entry.fix.length > 10,
@@ -494,7 +472,7 @@ Deno.test("the diagnostics reference lists every code the resolver source can em
   }
 });
 
-Deno.test("every diagnostic emitted at runtime is listed with its severity, and every listed code is seen", async () => {
+test("every diagnostic emitted at runtime is listed with its severity, and every listed code is seen", async () => {
   const seen = new Map<string, string>();
   const documents: unknown[] = [];
   for (const entry of manifest) documents.push(await fixture(entry.file));
@@ -509,11 +487,7 @@ Deno.test("every diagnostic emitted at runtime is listed with its severity, and 
         bySeverity.has(diagnostic.code),
         `resolver emitted unlisted code ${diagnostic.code} at ${diagnostic.path}`,
       );
-      assertEquals(
-        diagnostic.severity,
-        bySeverity.get(diagnostic.code),
-        `${diagnostic.code} severity differs from the reference`,
-      );
+      expect(bySeverity.get(diagnostic.code), `${diagnostic.code} severity differs from the reference`).toStrictEqual(diagnostic.severity);
       seen.set(diagnostic.code, diagnostic.path);
     }
   }
@@ -535,16 +509,11 @@ Deno.test("every diagnostic emitted at runtime is listed with its severity, and 
   }
 });
 
-Deno.test("the diagnostics reference is served as JSON and rendered as the committed markdown", async () => {
+test("the diagnostics reference is served as JSON and rendered as the committed markdown", async () => {
   const response = await app(new Request("http://local/api/v1/diagnostics"));
-  assertEquals(response.status, 200);
-  assertEquals(
-    await response.json(),
-    JSON.parse(JSON.stringify(diagnosticsReference)),
-  );
-  const markdown = await Deno.readTextFile(
-    new URL("docs/diagnostics.md", repo),
-  );
+  expect(response.status).toStrictEqual(200);
+  expect(await response.json()).toStrictEqual(JSON.parse(JSON.stringify(diagnosticsReference)));
+  const markdown = await Bun.file(new URL("docs/diagnostics.md", repo)).text();
   for (const code of DIAGNOSTIC_CODES) {
     assert(
       markdown.includes(`| \`${code}\` |`),
@@ -552,29 +521,20 @@ Deno.test("the diagnostics reference is served as JSON and rendered as the commi
     );
   }
   const served = await app(new Request("http://local/docs/diagnostics.md"));
-  assertEquals(served.status, 200);
-  assertEquals(
-    served.headers.get("content-type"),
-    "text/markdown; charset=utf-8",
-  );
-  assertEquals(await served.text(), markdown);
+  expect(served.status).toStrictEqual(200);
+  expect(served.headers.get("content-type")).toStrictEqual("text/markdown; charset=utf-8");
+  expect(await served.text()).toStrictEqual(markdown);
 });
 
-Deno.test("the capability document links every discovery artifact by absolute URL and each link resolves", async () => {
+test("the capability document links every discovery artifact by absolute URL and each link resolves", async () => {
   for (
     const path of ["/api/v1/capabilities", "/.well-known/learn-joshhale.json"]
   ) {
     const response = await app(new Request(`https://learn.example${path}`));
-    assertEquals(response.status, 200);
+    expect(response.status).toStrictEqual(200);
     const body = await readJson<ReturnType<typeof capabilitiesFor>>(response);
-    assertEquals(
-      body,
-      JSON.parse(JSON.stringify(capabilitiesFor("https://learn.example"))),
-    );
-    assertEquals(
-      Object.keys(body.links).sort(),
-      Object.keys(discoveryLinks).sort(),
-    );
+    expect<unknown>(body).toStrictEqual(JSON.parse(JSON.stringify(capabilitiesFor("https://learn.example"))));
+    expect(Object.keys(body.links).sort()).toStrictEqual(Object.keys(discoveryLinks).sort());
     for (
       const [key, href] of Object.entries(body.links)
     ) {
@@ -608,22 +568,16 @@ Deno.test("the capability document links every discovery artifact by absolute UR
         "lessons",
       ] as const
     ) assert(body.links[required], `links.${required}`);
-    assertEquals(body.authentication.environmentVariable, "LEARN_TOKEN");
-    assertEquals(body.limits.maxDocumentBytes, MAX_DOCUMENT_BYTES);
+    expect(body.authentication.environmentVariable).toStrictEqual("LEARN_TOKEN");
+    expect(body.limits.maxDocumentBytes).toStrictEqual(MAX_DOCUMENT_BYTES);
   }
 });
 
-Deno.test("the generated files match the committed ones (run deno task tools:generate)", async () => {
+test("the generated files match the committed ones (run bun run tools:generate)", async () => {
   for (const [path, content] of Object.entries(await generatedFiles())) {
-    assertEquals(
-      await Deno.readTextFile(new URL(path, repo)),
-      content,
-      `${path} is stale`,
-    );
+    expect(await Bun.file(new URL(path, repo)).text(), `${path} is stale`).toStrictEqual(content);
   }
-  const declarations = await Deno.readTextFile(
-    new URL("public/tools/lesson-validator.d.ts", repo),
-  );
+  const declarations = await Bun.file(new URL("public/tools/lesson-validator.d.ts", repo)).text();
   for (const code of DIAGNOSTIC_CODES) {
     assert(declarations.includes(`"${code}"`), `DiagnosticCode lacks ${code}`);
   }

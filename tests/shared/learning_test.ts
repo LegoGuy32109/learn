@@ -1,4 +1,5 @@
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import type { McqQuestion } from "../../src/shared/lessons/types.d.ts";
 import { DEMO_LESSON as lesson } from "../support/demo-lesson.ts";
 import { validateLesson } from "../../src/shared/lessons/lesson.js";
@@ -14,9 +15,9 @@ import {
   advanceWrapUp,
 } from "../../src/shared/learning/transitions.js";
 
-Deno.test("demo fixture satisfies structural invariants", () =>
-  assertEquals(validateLesson(lesson), []));
-Deno.test("answer evaluation is exact and normalized", () => {
+test("demo fixture satisfies structural invariants", () =>
+  expect(validateLesson(lesson)).toStrictEqual([]));
+test("answer evaluation is exact and normalized", () => {
   const [mcq, numeric, short] = lesson.questions;
   assert(mcq.type === "mcq");
   assert(numeric.type === "numeric");
@@ -31,11 +32,11 @@ Deno.test("answer evaluation is exact and normalized", () => {
   assert(evaluateAnswer(lesson, numeric, "184"));
   assert(!evaluateAnswer(lesson, numeric, "186"));
   assert(!evaluateAnswer(lesson, numeric, "180 seconds"));
-  assertEquals(canonicalize(" A\u00a0 B "), "a b");
+  expect(canonicalize(" A\u00a0 B ")).toStrictEqual("a b");
 });
-Deno.test("MCQ keys point at the shared option set and the key moves across a Concept's MCQs", () => {
+test("MCQ keys point at the shared option set and the key moves across a Concept's MCQs", () => {
   for (const concept of lesson.concepts) {
-    assertEquals(concept.options.length, 3);
+    expect(concept.options.length).toStrictEqual(3);
     const mcqs = lesson.questions.filter((question): question is McqQuestion =>
       question.conceptId === concept.id && question.type === "mcq"
     );
@@ -48,17 +49,17 @@ Deno.test("MCQ keys point at the shared option set and the key moves across a Co
     );
   }
 });
-Deno.test("progress reducer is monotonic and derives learned", () => {
+test("progress reducer is monotonic and derives learned", () => {
   const events: Array<{ type: string } & Record<string, unknown>> = [{
     type: "lesson_started",
   }];
-  assertEquals(reduceProgress(lesson, events).state, "in_progress");
+  expect(reduceProgress(lesson, events).state).toStrictEqual("in_progress");
   for (const c of lesson.concepts) {
     for (const card of c.cards) {
       events.push({ type: "card_seen", cardId: card.id });
     }
   }
-  assertEquals(reduceProgress(lesson, events).state, "seen");
+  expect(reduceProgress(lesson, events).state).toStrictEqual("seen");
   for (const c of lesson.concepts) {
     events.push({
       type: "question_answered",
@@ -67,15 +68,15 @@ Deno.test("progress reducer is monotonic and derives learned", () => {
       conceptId: c.id,
     });
   }
-  assertEquals(reduceProgress(lesson, events).state, "learned");
+  expect(reduceProgress(lesson, events).state).toStrictEqual("learned");
 });
-Deno.test("shuffling is stable and seed-sensitive", () => {
-  assertEquals(shuffled([1, 2, 3, 4], 99), shuffled([1, 2, 3, 4], 99));
+test("shuffling is stable and seed-sensitive", () => {
+  expect(shuffled([1, 2, 3, 4], 99)).toStrictEqual(shuffled([1, 2, 3, 4], 99));
   assert(
-    shuffled([1, 2, 3, 4], 99).join() != shuffled([1, 2, 3, 4], 11).join(),
+    shuffled([1, 2, 3, 4], 99).join() !== shuffled([1, 2, 3, 4], 11).join(),
   );
 });
-Deno.test("checkpoint reconstruction chooses the last immutable checkpoint", () => {
+test("checkpoint reconstruction chooses the last immutable checkpoint", () => {
   const events: Array<{
     type: string;
     occurredAt: string;
@@ -89,39 +90,27 @@ Deno.test("checkpoint reconstruction chooses the last immutable checkpoint", () 
     occurredAt: "2026-01-01T00:01:00Z",
     checkpoint: { screen: "question", queue: ["q"] },
   }];
-  assertEquals(reduceCheckpoint(events), { screen: "question", queue: ["q"] });
+  expect(reduceCheckpoint(events)).toStrictEqual({ screen: "question", queue: ["q"] });
 });
-Deno.test("Check and Wrap-up transitions preserve their distinct retry rules", () => {
-  assertEquals(
-    advanceCheck({ queue: ["a", "b", "c"], correct: false, idk: false }).queue,
-    ["b", "c"],
-  );
+test("Check and Wrap-up transitions preserve their distinct retry rules", () => {
+  expect(advanceCheck({ queue: ["a", "b", "c"], correct: false, idk: false }).queue).toStrictEqual(["b", "c"]);
   assert(advanceCheck({ queue: ["a", "b"], correct: false, idk: true }).done);
-  assertEquals(
-    advanceWrapUp({ queue: ["a", "b"], correct: true, seed: 2 }).queue,
-    ["b"],
-  );
+  expect(advanceWrapUp({ queue: ["a", "b"], correct: true, seed: 2 }).queue).toStrictEqual(["b"]);
   const retry = advanceWrapUp({ queue: ["a", "b"], correct: false, seed: 2 });
-  assertEquals(new Set(retry.queue), new Set(["a", "b"]));
+  expect(new Set(retry.queue)).toStrictEqual(new Set(["a", "b"]));
   assert(!retry.done);
 });
-Deno.test("a missed Wrap-up Concept is asked last, behind every remaining Concept, for many seeds", () => {
+test("a missed Wrap-up Concept is asked last, behind every remaining Concept, for many seeds", () => {
   for (let seed = 0; seed < 50; seed++) {
     const next = advanceWrapUp({
       queue: ["missed", "b", "c", "d"],
       correct: false,
       seed,
     });
-    assertEquals(next.queue.at(-1), "missed");
-    assertEquals(new Set(next.queue.slice(0, 3)), new Set(["b", "c", "d"]));
+    expect(next.queue.at(-1)).toStrictEqual("missed");
+    expect(new Set(next.queue.slice(0, 3))).toStrictEqual(new Set(["b", "c", "d"]));
     assert(!next.done);
   }
-  assertEquals(
-    advanceWrapUp({ queue: ["missed", "b"], correct: false, seed: 5 }).queue,
-    ["b", "missed"],
-  );
-  assertEquals(
-    advanceWrapUp({ queue: ["missed"], correct: false, seed: 5 }).queue,
-    ["missed"],
-  );
+  expect(advanceWrapUp({ queue: ["missed", "b"], correct: false, seed: 5 }).queue).toStrictEqual(["b", "missed"]);
+  expect(advanceWrapUp({ queue: ["missed"], correct: false, seed: 5 }).queue).toStrictEqual(["missed"]);
 });

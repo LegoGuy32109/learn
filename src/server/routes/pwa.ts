@@ -44,7 +44,7 @@ export function pwaRoutes(dependencies: Dependencies): Route[] {
     diskBuild(page(null, { signedIn: false, displayName: null }));
   return [
     route("GET", "/manifest.webmanifest", async () => {
-      const text = await Deno.readTextFile(manifestFile);
+      const text = await Bun.file(manifestFile).text();
       return new Response(text, {
         headers: { "content-type": "application/manifest+json; charset=utf-8" },
       });
@@ -58,7 +58,7 @@ export function pwaRoutes(dependencies: Dependencies): Route[] {
         ),
     ),
     route("GET", "/sw.js", async () => {
-      const source = await Deno.readTextFile(new URL("sw.js", workerDirectory));
+      const source = await Bun.file(new URL("sw.js", workerDirectory)).text();
       return script(renderWorker(source, await build()));
     }),
     route(
@@ -66,7 +66,7 @@ export function pwaRoutes(dependencies: Dependencies): Route[] {
       "/sw-routing.js",
       async () =>
         script(
-          await Deno.readTextFile(new URL("sw-routing.js", workerDirectory)),
+          await Bun.file(new URL("sw-routing.js", workerDirectory)).text(),
         ),
     ),
   ];

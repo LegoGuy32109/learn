@@ -117,7 +117,7 @@ export function capabilitiesFor(origin: string) {
       },
       tokenEnvironmentVariable: "LEARN_TOKEN",
       generatedFrom:
-        "The plugin's texts are generated from the resolver, the JSON Schema and the diagnostics catalog by deno task plugin:generate.",
+        "The plugin's texts are generated from the resolver, the JSON Schema and the diagnostics catalog by bun run plugin:generate.",
     },
     howToAuthor: [
       `Fetch ${links.schema} and ${links.docs}. Read the rules, then write one lesson/v1 JSON document.`,

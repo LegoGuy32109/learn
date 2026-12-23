@@ -4,6 +4,7 @@
 // Concepts learned with no event duplicated or lost. A stale checkpoint pushed late never moves a
 // device backward. A third device learns with every sync request failing: learning completes, every
 // event stays in the outbox, and the four sync states show as the network changes.
+import { test } from "bun:test";
 import type { CheckpointReply, PushReply } from "../../src/shared/api/v1.d.ts";
 import { readJson } from "../support/json.ts";
 import type {
@@ -89,22 +90,14 @@ async function reachWrapUp(page: Page) {
   await expect(page.locator(".prompt .from")).toContainText("Wrap-up");
 }
 
-Deno.test({
-  name:
-    "two phones signed in as one account merge offline progress without losing Learned, and a stale checkpoint never moves either back",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
+test("two phones signed in as one account merge offline progress without losing Learned, and a stale checkpoint never moves either back", async () => {
     const dependencies = await fixtureDependencies();
     dependencies.lessons = new FixtureLessonRepository(
       fixture,
       FIXTURE_ACCOUNT.id,
     );
-    const server = Deno.serve(
-      { port: 0, onListen() {} },
-      createApp(dependencies),
-    );
-    const origin = `http://127.0.0.1:${server.addr.port}`;
+    const server = Bun.serve({ port: 0, fetch: createApp(dependencies) });
+    const origin = `http://127.0.0.1:${server.port}`;
     const setCookie = await dependencies.sessions.issue(new Request(origin), {
       accountId: FIXTURE_ACCOUNT.id,
       displayName: "Josh",
@@ -321,27 +314,18 @@ Deno.test({
       expect(errors).toEqual([]);
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });
 
-Deno.test({
-  name:
-    "with every sync request failing, learning completes, every event stays in the outbox, and the state says so",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
+test("with every sync request failing, learning completes, every event stays in the outbox, and the state says so", async () => {
     const dependencies = await fixtureDependencies();
     dependencies.lessons = new FixtureLessonRepository(
       fixture,
       FIXTURE_ACCOUNT.id,
     );
-    const server = Deno.serve(
-      { port: 0, onListen() {} },
-      createApp(dependencies),
-    );
-    const origin = `http://127.0.0.1:${server.addr.port}`;
+    const server = Bun.serve({ port: 0, fetch: createApp(dependencies) });
+    const origin = `http://127.0.0.1:${server.port}`;
     const setCookie = await dependencies.sessions.issue(new Request(origin), {
       accountId: FIXTURE_ACCOUNT.id,
       displayName: "Josh",
@@ -434,7 +418,6 @@ Deno.test({
       expect(errors).toEqual([]);
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

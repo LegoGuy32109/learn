@@ -1,11 +1,14 @@
 // Token lifecycle against an ephemeral learn-test-<uuid> database, plus a
-// real-process smoke through main.ts and scripts/tokens.ts.
+// real-process smoke through server.ts and scripts/tokens.ts.
 // Every assertion message and log line goes through redaction.
 
+import { step } from "../support/step.ts";
 import type { TokenMetadata } from "../../src/server/identity/token-admin.ts";
+import { type Finished, run } from "../support/process.ts";
 import { parseJson } from "../support/json.ts";
 import type { Client, Row } from "../../src/server/db.ts";
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { DEMO_LESSON as lesson } from "../support/demo-lesson.ts";
 import { createApp } from "../../src/app.ts";
 import {
@@ -49,7 +52,7 @@ async function rows(
   return result.rows[0];
 }
 
-Deno.test("token lifecycle in an ephemeral database", async (t) => {
+test("token lifecycle in an ephemeral database", async () => {
   const ephemeral = await createEphemeralDatabase();
   const { db } = ephemeral;
   try {
@@ -77,63 +80,57 @@ Deno.test("token lifecycle in an ephemeral database", async (t) => {
       scopes: ["lessons:read"],
     });
 
-    await t.step(
+    await step(
       "only a prefix and a SHA-256 hash are stored; the secret is not recoverable",
       async () => {
         const row = await rows(db, reader.metadata.prefix);
-        assertEquals(String(row.token_prefix), reader.metadata.prefix);
-        assertEquals(String(row.token_hash).length, 64);
+        expect(String(row.token_prefix)).toStrictEqual(reader.metadata.prefix);
+        expect(String(row.token_hash).length).toStrictEqual(64);
         assert(
           !Object.values(row).some((value) =>
             String(value).includes(reader.token)
           ),
           "a stored column contains the raw token",
         );
-        assertEquals(reader.token.length, "learn_pat_".length + 10 + 1 + 43);
+        expect(reader.token.length).toStrictEqual("learn_pat_".length + 10 + 1 + 43);
       },
     );
 
-    await t.step(
+    await step(
       "a read-only token can list lessons and gets 403 on create",
       async () => {
-        assertEquals(await status(await listLessons(reader.token)), 200);
+        expect(await status(await listLessons(reader.token))).toStrictEqual(200);
         const forbidden = await createLesson(reader.token);
-        assertEquals(forbidden.status, 403);
+        expect(forbidden.status).toStrictEqual(403);
         const body = await forbidden.text();
-        assertStringIncludes(body, "lessons:write");
+        expect(body).toContain("lessons:write");
         assert(!body.includes(reader.token));
       },
     );
 
-    await t.step(
+    await step(
       "successful and forbidden authentication both update last_used_at",
       async () => {
         now += 1000;
         await status(await listLessons(reader.token));
-        assertEquals(
-          Number((await rows(db, reader.metadata.prefix)).last_used_at),
-          now,
-        );
+        expect(Number((await rows(db, reader.metadata.prefix)).last_used_at)).toStrictEqual(now);
         now += 1000;
         await status(await createLesson(reader.token));
-        assertEquals(
-          Number((await rows(db, reader.metadata.prefix)).last_used_at),
-          now,
-        );
+        expect(Number((await rows(db, reader.metadata.prefix)).last_used_at)).toStrictEqual(now);
       },
     );
 
-    await t.step(
+    await step(
       "listing shows exactly name, prefix, scopes, created, last used, expiry and revoked",
       async () => {
         const listed = await admin.list(accountId);
-        assertEquals(listed.length, 1);
-        assertEquals(Object.keys(listed[0]).sort(), METADATA_KEYS);
-        assertEquals(listed[0].name, "reader");
-        assertEquals(listed[0].scopes, ["lessons:read"]);
-        assertEquals(listed[0].lastUsedAt, now);
-        assertEquals(listed[0].expiresAt, null);
-        assertEquals(listed[0].revokedAt, null);
+        expect(listed.length).toStrictEqual(1);
+        expect(Object.keys(listed[0]).sort()).toStrictEqual(METADATA_KEYS);
+        expect(listed[0].name).toStrictEqual("reader");
+        expect(listed[0].scopes).toStrictEqual(["lessons:read"]);
+        expect(listed[0].lastUsedAt).toStrictEqual(now);
+        expect(listed[0].expiresAt).toStrictEqual(null);
+        expect(listed[0].revokedAt).toStrictEqual(null);
         const serialized = JSON.stringify(listed);
         assert(!serialized.includes(reader.token));
         assert(
@@ -144,7 +141,7 @@ Deno.test("token lifecycle in an ephemeral database", async (t) => {
       },
     );
 
-    await t.step(
+    await step(
       "an active name cannot be minted twice, and unknown scopes are rejected",
       async () => {
         await assertRejectsAdmin(() =>
@@ -168,7 +165,7 @@ Deno.test("token lifecycle in an ephemeral database", async (t) => {
       },
     );
 
-    await t.step(
+    await step(
       "an expired token gets 401 the moment its expiry passes",
       async () => {
         const shortLived = await admin.mint({
@@ -177,43 +174,40 @@ Deno.test("token lifecycle in an ephemeral database", async (t) => {
           scopes: ["lessons:read", "lessons:write"],
           expiresAt: now + 60_000,
         });
-        assertEquals(await status(await listLessons(shortLived.token)), 200);
+        expect(await status(await listLessons(shortLived.token))).toStrictEqual(200);
         now += 60_000;
-        assertEquals(await status(await listLessons(shortLived.token)), 401);
+        expect(await status(await listLessons(shortLived.token))).toStrictEqual(401);
         await assertRejectsAdmin(() =>
           admin.rotate(accountId, shortLived.metadata.prefix)
         );
       },
     );
 
-    await t.step("malformed, unknown and foreign tokens get 401", async () => {
-      assertEquals(
-        await status(await app(new Request("http://local/api/v1/lessons"))),
-        401,
-      );
-      assertEquals(await status(await listLessons("not-a-token")), 401);
+    await step("malformed, unknown and foreign tokens get 401", async () => {
+      expect(await status(await app(new Request("http://local/api/v1/lessons")))).toStrictEqual(401);
+      expect(await status(await listLessons("not-a-token"))).toStrictEqual(401);
       const forged = reader.token.slice(0, -1) +
         (reader.token.endsWith("A") ? "B" : "A");
-      assertEquals(await status(await listLessons(forged)), 401);
+      expect(await status(await listLessons(forged))).toStrictEqual(401);
     });
 
-    await t.step(
+    await step(
       "rotation confirms the new token before revoking the old one",
       async () => {
         now += 1000;
         const rotated = await admin.rotate(accountId, reader.metadata.prefix);
-        assertEquals(rotated.replacedPrefix, reader.metadata.prefix);
-        assertEquals(rotated.metadata.name, "reader");
-        assertEquals(rotated.metadata.scopes, ["lessons:read"]);
+        expect(rotated.replacedPrefix).toStrictEqual(reader.metadata.prefix);
+        expect(rotated.metadata.name).toStrictEqual("reader");
+        expect(rotated.metadata.scopes).toStrictEqual(["lessons:read"]);
         assert(rotated.token !== reader.token);
-        assertEquals(await status(await listLessons(reader.token)), 401);
-        assertEquals(await status(await listLessons(rotated.token)), 200);
+        expect(await status(await listLessons(reader.token))).toStrictEqual(401);
+        expect(await status(await listLessons(rotated.token))).toStrictEqual(200);
         const old = await admin.find(accountId, {
           prefix: reader.metadata.prefix,
         });
-        assertEquals(old?.revokedAt, now);
+        expect(old?.revokedAt).toStrictEqual(now);
         const byName = await admin.find(accountId, { name: "reader" });
-        assertEquals(byName?.prefix, rotated.metadata.prefix);
+        expect(byName?.prefix).toStrictEqual(rotated.metadata.prefix);
         await assertRejectsAdmin(() =>
           admin.rotate(accountId, reader.metadata.prefix)
         );
@@ -222,21 +216,21 @@ Deno.test("token lifecycle in an ephemeral database", async (t) => {
       },
     );
 
-    await t.step("revocation is immediate and cannot be repeated", async () => {
+    await step("revocation is immediate and cannot be repeated", async () => {
       now += 1000;
       const revoked = await admin.revoke(accountId, reader.metadata.prefix);
-      assertEquals(revoked.revokedAt, now);
-      assertEquals(await status(await listLessons(reader.token)), 401);
+      expect(revoked.revokedAt).toStrictEqual(now);
+      expect(await status(await listLessons(reader.token))).toStrictEqual(401);
       await assertRejectsAdmin(() =>
         admin.revoke(accountId, reader.metadata.prefix)
       );
       const active = (await admin.list(accountId)).filter((token) =>
         token.revokedAt == null
       );
-      assertEquals(active.map((token) => token.name), ["short-lived"]);
+      expect(active.map((token) => token.name)).toStrictEqual(["short-lived"]);
     });
 
-    await t.step(
+    await step(
       "real-process smoke: mint with the script, use it, revoke it, and the next request fails",
       async () => {
         await realProcessSmoke(ephemeral.url, ephemeral.authToken);
@@ -263,26 +257,8 @@ async function assertRejectsAdmin(work: () => Promise<unknown>): Promise<void> {
 async function runScript(
   env: Record<string, string>,
   args: string[],
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  const command = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "--allow-env=TURSO_DB_URL,TURSO_DB_TOKEN",
-      "--allow-net",
-      "--allow-read",
-      "scripts/tokens.ts",
-      ...args,
-    ],
-    env,
-    stdout: "piped",
-    stderr: "piped",
-  });
-  const output = await command.output();
-  return {
-    code: output.code,
-    stdout: new TextDecoder().decode(output.stdout),
-    stderr: new TextDecoder().decode(output.stderr),
-  };
+): Promise<Finished> {
+  return await run(process.execPath, ["scripts/tokens.ts", ...args], { env });
 }
 
 async function waitForServer(base: string): Promise<void> {
@@ -307,18 +283,11 @@ async function realProcessSmoke(url: string, authToken: string): Promise<void> {
     TURSO_DB_TOKEN: authToken,
     PORT: String(port),
   };
-  const server = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "--allow-env=TURSO_DB_URL,TURSO_DB_TOKEN,PORT,LEARN_SESSION_KEY,WEBAUTHN_RP_ID,WEBAUTHN_ORIGINS",
-      "--allow-net",
-      "--allow-read",
-      "main.ts",
-    ],
-    env,
-    stdout: "null",
-    stderr: "piped",
-  }).spawn();
+  const server = Bun.spawn([process.execPath, "server.ts"], {
+    env: { ...process.env, ...env },
+    stdout: "ignore",
+    stderr: "pipe",
+  });
   const stderr = server.stderr.getReader();
   const captured: string[] = [];
   const drain = (async () => {
@@ -342,7 +311,7 @@ async function realProcessSmoke(url: string, authToken: string): Promise<void> {
       "1h",
       "--json",
     ]);
-    assertEquals(minted.code, 0, redactBearerTokens(minted.stderr));
+    expect(minted.code, redactBearerTokens(minted.stderr)).toStrictEqual(0);
     const { token, metadata } = parseJson<
       { token: string; metadata: TokenMetadata }
     >(minted.stdout);
@@ -352,43 +321,43 @@ async function realProcessSmoke(url: string, authToken: string): Promise<void> {
     );
 
     const listed = await runScript(env, ["list"]);
-    assertEquals(listed.code, 0, listed.stderr);
-    assertStringIncludes(listed.stdout, metadata.prefix);
+    expect(listed.code, listed.stderr).toStrictEqual(0);
+    expect(listed.stdout).toContain(metadata.prefix);
     assert(!listed.stdout.includes(token), "list printed the full token");
 
     const read = await fetch(`${base}/api/v1/lessons`, {
       headers: bearer(token),
     });
-    assertEquals(await status(read), 200);
+    expect(await status(read)).toStrictEqual(200);
     const write = await fetch(`${base}/api/v1/lessons`, {
       method: "POST",
       headers: bearer(token),
       body: JSON.stringify(lesson),
     });
-    assertEquals(await status(write), 403);
+    expect(await status(write)).toStrictEqual(403);
 
     const revoked = await runScript(env, [
       "revoke",
       "--prefix",
       metadata.prefix,
     ]);
-    assertEquals(revoked.code, 0, revoked.stderr);
-    assertStringIncludes(revoked.stdout, metadata.prefix);
+    expect(revoked.code, revoked.stderr).toStrictEqual(0);
+    expect(revoked.stdout).toContain(metadata.prefix);
     assert(!revoked.stdout.includes(token));
 
     const afterRevoke = await fetch(`${base}/api/v1/lessons`, {
       headers: bearer(token),
     });
-    assertEquals(await status(afterRevoke), 401);
+    expect(await status(afterRevoke)).toStrictEqual(401);
 
     const again = await runScript(env, ["revoke", "--prefix", metadata.prefix]);
-    assertEquals(again.code, 1);
-    assertStringIncludes(again.stderr, "already revoked");
+    expect(again.code).toStrictEqual(1);
+    expect(again.stderr).toContain("already revoked");
 
     assert(!captured.join("").includes(token), "server log leaked the token");
   } finally {
     server.kill("SIGTERM");
-    await server.status;
+    await server.exited;
     await drain;
   }
 }

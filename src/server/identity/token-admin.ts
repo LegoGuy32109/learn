@@ -307,7 +307,7 @@ export class TokenAdmin {
     );
     if (!result.rows.length) {
       throw new TokenAdminError(
-        "No account exists. Run deno task db:owner first.",
+        "No account exists. Run bun run db:owner first.",
       );
     }
     if (result.rows.length > 1) {

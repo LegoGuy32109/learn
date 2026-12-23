@@ -8,12 +8,19 @@
 //
 // This is a verification suite: it never fixes anything it finds. A confirmed defect is filed by hand
 // as a new ticket file under issues/.
+import { step } from "../support/step.ts";
 import type { PushReply } from "../../src/shared/api/v1.d.ts";
 import { parseJson, readJson } from "../support/json.ts";
 import type { StoreName, Stores } from "../support/stores.ts";
-import { type Browser, chromium, expect, type Page } from "@playwright/test";
+import {
+  type Browser,
+  chromium,
+  expect as expectPage,
+  type Page,
+} from "@playwright/test";
 import type { Client } from "../../src/server/db.ts";
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import {
   authoredLesson,
   DEMO_LESSON as fixture,
@@ -128,16 +135,16 @@ async function continueOn(page: Page) {
 /** Read every Card and pass every Check, arriving at the first Wrap-up Question. */
 async function reachWrapUp(page: Page) {
   for (const concept of fixture.concepts) {
-    await expect(page.locator(".cardbody h2")).toHaveText(
+    await expectPage(page.locator(".cardbody h2")).toHaveText(
       concept.cards[0].heading,
     );
     await readCards(page, concept.cards.length);
-    await expect(page.locator(".qhead")).toBeVisible();
+    await expectPage(page.locator(".qhead")).toBeVisible();
     await answerCorrectly(page);
-    await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+    await expectPage(page.getByText("Correct", { exact: true })).toBeVisible();
     await continueOn(page);
   }
-  await expect(page.locator(".prompt .from")).toContainText("Wrap-up");
+  await expectPage(page.locator(".prompt .from")).toContainText("Wrap-up");
 }
 
 /** From the first Wrap-up Question, answer every Wrap-up Question correctly to the Learned summary. */
@@ -150,10 +157,10 @@ async function finishWrapUp(page: Page) {
     steps++
   ) {
     await answerCorrectly(page);
-    await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+    await expectPage(page.getByText("Correct", { exact: true })).toBeVisible();
     await continueOn(page);
   }
-  await expect(page.getByRole("heading", { name: "Learned", exact: true }))
+  await expectPage(page.getByRole("heading", { name: "Learned", exact: true }))
     .toBeVisible();
 }
 
@@ -172,7 +179,7 @@ function escapeRegExp(text: string): string {
  * so a device that opens after another device on the same account has already recorded a
  * `lesson_started` event sees "Resume", not "Start lesson", once its merge lands. */
 async function startOrResume(page: Page) {
-  await expect(
+  await expectPage(
     page.getByRole("button", { name: "Start lesson" }).or(
       page.getByRole("button", { name: "Resume" }),
     ),
@@ -199,23 +206,18 @@ async function click(
   }
 }
 
-Deno.test({
-  name:
-    "cross-device sync, verified adversarially against an ephemeral database",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async (t) => {
+test("cross-device sync, verified adversarially against an ephemeral database", async () => {
     const ephemeral = await createEphemeralDatabase();
     console.log(`ephemeral database created: ${ephemeral.name}`);
     const { db } = ephemeral;
     let browser: Browser | null = null;
-    let server: Deno.HttpServer | null = null;
+    let server: Bun.Server<undefined> | null = null;
     try {
       const clock = () => Date.now();
       const accountId = await createAccount(db, "Josh Hale");
       const dependencies = tursoDependencies(db, clock);
-      server = Deno.serve({ port: 0, onListen() {} }, createApp(dependencies));
-      const origin = `http://127.0.0.1:${(server.addr as Deno.NetAddr).port}`;
+      server = Bun.serve({ port: 0, fetch: createApp(dependencies) });
+      const origin = `http://127.0.0.1:${server.port}`;
       const setCookie = await dependencies.sessions.issue(new Request(origin), {
         accountId,
         displayName: "Josh Hale",
@@ -276,7 +278,7 @@ Deno.test({
       };
 
       // ---------------------------------------------------------------------------------------------
-      await t.step(
+      await step(
         "1. A learns online, B resumes at A's exact Card, then at A's exact submitted feedback screen",
         async () => {
           const lesson = await freshLesson(db, accountId, "scenario 1");
@@ -287,34 +289,34 @@ Deno.test({
             await openLesson(a.page, origin, title);
             await a.page.getByRole("button", { name: "Start lesson" }).click();
             // A reads the first Card only (not the second), a mid-Concept checkpoint.
-            await expect(a.page.locator(".cardbody h2")).toHaveText(
+            await expectPage(a.page.locator(".cardbody h2")).toHaveText(
               fixture.concepts[0].cards[0].heading,
             );
             await continueOn(a.page);
-            await expect(a.page.locator(".cardbody h2")).toHaveText(
+            await expectPage(a.page.locator(".cardbody h2")).toHaveText(
               fixture.concepts[0].cards[1].heading,
             );
-            await expect(status(a.page)).toHaveText("Synced", {
+            await expectPage(status(a.page)).toHaveText("Synced", {
               timeout: 25000,
             });
 
             // B opens fresh and resumes: it must land on A's exact second Card, not the first.
             await openLesson(b.page, origin, title);
-            await expect(status(b.page)).toHaveText("Synced", {
+            await expectPage(status(b.page)).toHaveText("Synced", {
               timeout: 25000,
             });
             await b.page.getByRole("button", { name: "Resume" }).click();
-            await expect(b.page.locator(".cardbody h2")).toHaveText(
+            await expectPage(b.page.locator(".cardbody h2")).toHaveText(
               fixture.concepts[0].cards[1].heading,
             );
 
             // A continues into the Question and submits an answer: this is a checkpoint with feedback attached.
             await continueOn(a.page);
-            await expect(a.page.locator(".qhead")).toBeVisible();
+            await expectPage(a.page.locator(".qhead")).toBeVisible();
             await answerCorrectly(a.page);
-            await expect(a.page.getByText("Correct", { exact: true }))
+            await expectPage(a.page.getByText("Correct", { exact: true }))
               .toBeVisible();
-            await expect(status(a.page)).toHaveText("Synced", {
+            await expectPage(status(a.page)).toHaveText("Synced", {
               timeout: 25000,
             });
 
@@ -322,11 +324,11 @@ Deno.test({
             // carries feedback, `views.js` renders the feedback view INSTEAD of the question head — `.qhead`
             // is gone from the DOM at that point — so the feedback text itself is the thing to check.
             await openLesson(b.page, origin, title);
-            await expect(status(b.page)).toHaveText("Synced", {
+            await expectPage(status(b.page)).toHaveText("Synced", {
               timeout: 25000,
             });
             await click(b.page, "Resume");
-            await expect(b.page.getByText("Correct", { exact: true }))
+            await expectPage(b.page.getByText("Correct", { exact: true }))
               .toBeVisible({ timeout: 15000 });
 
             const row = await inspect(lesson.revisionId);
@@ -335,16 +337,8 @@ Deno.test({
               a.page,
               "navigation_events",
             );
-            assertEquals(
-              row.learningCount,
-              localLearning.length,
-              "the server holds exactly the learning events A generated: lesson_started, two card_seen, one question_answered",
-            );
-            assertEquals(
-              row.navigationCount,
-              localNavigation.length,
-              "the server holds exactly A's checkpoints: on Start, after each Continue, and after the submitted answer",
-            );
+            expect(row.learningCount, "the server holds exactly the learning events A generated: lesson_started, two card_seen, one question_answered").toStrictEqual(localLearning.length);
+            expect(row.navigationCount, "the server holds exactly A's checkpoints: on Start, after each Continue, and after the submitted answer").toStrictEqual(localNavigation.length);
             expect(a.errors).toEqual([]);
             expect(b.errors).toEqual([]);
           } finally {
@@ -356,7 +350,7 @@ Deno.test({
 
       // ---------------------------------------------------------------------------------------------
       for (const order of ["A then B", "B then A"] as const) {
-        await t.step(
+        await step(
           `2. A and B both offline complete different Concepts, reconnect ${order}`,
           async () => {
             const lesson = await freshLesson(
@@ -372,15 +366,15 @@ Deno.test({
               await openLesson(a.page, origin, title);
               await a.page.getByRole("button", { name: "Start lesson" })
                 .click();
-              await expect(status(a.page)).toHaveText("Synced", {
+              await expectPage(status(a.page)).toHaveText("Synced", {
                 timeout: 25000,
               });
               await openLesson(b.page, origin, title);
-              await expect(status(b.page)).toHaveText("Synced", {
+              await expectPage(status(b.page)).toHaveText("Synced", {
                 timeout: 25000,
               });
               await startOrResume(b.page);
-              await expect(status(b.page)).toHaveText("Synced", {
+              await expectPage(status(b.page)).toHaveText("Synced", {
                 timeout: 25000,
               });
 
@@ -390,30 +384,30 @@ Deno.test({
               // A completes Concept 1 (index 0). B skips to Concept 2 (index 1) by reading its cards directly
               // — the flow lets a Card be visited without the earlier Concept's Check being passed, but here we
               // just drive A and B through DIFFERENT Concepts' Cards and Checks so their Learned sets differ.
-              await expect(a.page.locator(".cardbody h2")).toHaveText(
+              await expectPage(a.page.locator(".cardbody h2")).toHaveText(
                 fixture.concepts[0].cards[0].heading,
               );
               await readCards(a.page, fixture.concepts[0].cards.length);
               await answerCorrectly(a.page);
-              await expect(a.page.getByText("Correct", { exact: true }))
+              await expectPage(a.page.getByText("Correct", { exact: true }))
                 .toBeVisible();
               await continueOn(a.page);
-              await expect(status(a.page)).toHaveText("Saved on this device");
+              await expectPage(status(a.page)).toHaveText("Saved on this device");
 
-              await expect(b.page.locator(".cardbody h2")).toHaveText(
+              await expectPage(b.page.locator(".cardbody h2")).toHaveText(
                 fixture.concepts[0].cards[0].heading,
               );
               await readCards(b.page, fixture.concepts[0].cards.length);
               await answerCorrectly(b.page);
-              await expect(b.page.getByText("Correct", { exact: true }))
+              await expectPage(b.page.getByText("Correct", { exact: true }))
                 .toBeVisible();
               await continueOn(b.page);
               await readCards(b.page, fixture.concepts[1].cards.length);
               await answerCorrectly(b.page);
-              await expect(b.page.getByText("Correct", { exact: true }))
+              await expectPage(b.page.getByText("Correct", { exact: true }))
                 .toBeVisible();
               await continueOn(b.page);
-              await expect(status(b.page)).toHaveText("Saved on this device");
+              await expectPage(status(b.page)).toHaveText("Saved on this device");
 
               const outboxA = (await readStore(a.page, "outbox")).length;
               const outboxB = (await readStore(b.page, "outbox")).length;
@@ -423,34 +417,26 @@ Deno.test({
               const devices = order === "A then B" ? [a, b] : [b, a];
               for (const device of devices) {
                 await device.context.setOffline(false);
-                await expect(status(device.page)).toHaveText("Synced", {
+                await expectPage(status(device.page)).toHaveText("Synced", {
                   timeout: 25000,
                 });
               }
 
               const row = await inspect(lesson.revisionId);
-              assertEquals(
-                row.learningCount,
-                new Set([
+              expect(row.learningCount, "the server's union has every learning event exactly once").toStrictEqual(new Set([
                   ...(await readStore(a.page, "learning_events")).map((e) =>
                     e.id
                   ),
                   ...(await readStore(b.page, "learning_events")).map((e) =>
                     e.id
                   ),
-                ]).size,
-                "the server's union has every learning event exactly once",
-              );
-              assertEquals(
-                new Set(row.learningIds).size,
-                row.learningCount,
-                "no learning event is duplicated in progress_events",
-              );
+                ]).size);
+              expect(new Set(row.learningIds).size, "no learning event is duplicated in progress_events").toStrictEqual(row.learningCount);
 
               // Each device pulls the other's events on its next cycle.
               for (const device of [a, b]) {
                 await openLesson(device.page, origin, title);
-                await expect(status(device.page)).toHaveText("Synced", {
+                await expectPage(status(device.page)).toHaveText("Synced", {
                   timeout: 25000,
                 });
               }
@@ -470,7 +456,7 @@ Deno.test({
       }
 
       // ---------------------------------------------------------------------------------------------
-      await t.step(
+      await step(
         "3. A and B both offline answer the same Wrap-up Question differently; Learned is never lost and the checkpoint follows the larger frontier, with a deterministic tie breaker",
         async () => {
           const lesson = await freshLesson(db, accountId, "scenario 3");
@@ -482,22 +468,22 @@ Deno.test({
             await a.page.getByRole("button", { name: "Start lesson" }).click();
             await reachWrapUp(a.page);
             const askedStem = await stem(a.page);
-            await expect(status(a.page)).toHaveText("Synced", {
+            await expectPage(status(a.page)).toHaveText("Synced", {
               timeout: 25000,
             });
 
             await openLesson(b.page, origin, title);
-            await expect(status(b.page)).toHaveText("Synced", {
+            await expectPage(status(b.page)).toHaveText("Synced", {
               timeout: 25000,
             });
             await click(b.page, "Resume");
-            await expect(b.page.locator(".qhead")).toHaveText(askedStem);
+            await expectPage(b.page.locator(".qhead")).toHaveText(askedStem);
 
             await a.context.setOffline(true);
             await b.context.setOffline(true);
             // A answers correctly; B answers the same Wrap-up Question wrong.
             await answerCorrectly(a.page);
-            await expect(a.page.getByText("Correct", { exact: true }))
+            await expectPage(a.page.getByText("Correct", { exact: true }))
               .toBeVisible();
             await continueOn(a.page);
             await b.page.locator(".opt, #answer").first().isVisible().catch(
@@ -515,7 +501,7 @@ Deno.test({
               return true;
             })();
             assert(wrongAnswered);
-            await expect(b.page.locator(".feedback")).toBeVisible();
+            await expectPage(b.page.locator(".feedback")).toBeVisible();
             await continueOn(b.page);
 
             const learningBefore = await Promise.all([
@@ -526,23 +512,19 @@ Deno.test({
             expect(learningBefore[1].length).toBeGreaterThan(0);
 
             await a.context.setOffline(false);
-            await expect(status(a.page)).toHaveText("Synced", {
+            await expectPage(status(a.page)).toHaveText("Synced", {
               timeout: 25000,
             });
             await b.context.setOffline(false);
-            await expect(status(b.page)).toHaveText("Synced", {
+            await expectPage(status(b.page)).toHaveText("Synced", {
               timeout: 25000,
             });
 
             const merged = await inspect(lesson.revisionId);
-            assertEquals(
-              merged.learningCount,
-              new Set([
+            expect(merged.learningCount, "both answers to the same Question are kept, Learned never lost").toStrictEqual(new Set([
                 ...learningBefore[0].map((e) => e.id),
                 ...learningBefore[1].map((e) => e.id),
-              ]).size,
-              "both answers to the same Question are kept, Learned never lost",
-            );
+              ]).size);
 
             // Construct an equal-frontier tie: two checkpoints over the SAME accepted learning events, one
             // with an earlier occurredAt and a lower event id, one with a later occurredAt (or, when the
@@ -597,7 +579,7 @@ Deno.test({
                 }),
               },
             );
-            assertEquals(pushed.status, 200);
+            expect(pushed.status).toStrictEqual(200);
             await pushed.body?.cancel();
             const served = await readJson<ServedCheckpoint>(
               await fetch(
@@ -605,18 +587,10 @@ Deno.test({
                 { headers: cookieHeader },
               ),
             );
-            assertEquals(
-              served.checkpoint?.marker,
-              "tie-high",
-              "equal frontiers and equal clocks break the tie by the greater event id",
-            );
+            expect(served.checkpoint?.marker, "equal frontiers and equal clocks break the tie by the greater event id").toStrictEqual("tie-high");
 
             const raw = await inspect(lesson.revisionId);
-            assertEquals(
-              selectCheckpoint(raw.navigation, raw.learning),
-              served.checkpoint,
-              "replaying the raw rows through the shared rule reproduces the served checkpoint",
-            );
+            expect(selectCheckpoint(raw.navigation, raw.learning), "replaying the raw rows through the shared rule reproduces the served checkpoint").toStrictEqual(served.checkpoint);
             expect(a.errors).toEqual([]);
             expect(b.errors).toEqual([]);
           } finally {
@@ -627,7 +601,7 @@ Deno.test({
       );
 
       // ---------------------------------------------------------------------------------------------
-      await t.step(
+      await step(
         "4. A discards progress; B, offline with old-epoch events, reconnects and is rejected, not resurrected",
         async () => {
           const lesson = await freshLesson(db, accountId, "scenario 4");
@@ -637,32 +611,32 @@ Deno.test({
           try {
             await openLesson(a.page, origin, title);
             await a.page.getByRole("button", { name: "Start lesson" }).click();
-            await expect(a.page.locator(".cardbody h2")).toHaveText(
+            await expectPage(a.page.locator(".cardbody h2")).toHaveText(
               fixture.concepts[0].cards[0].heading,
             );
             await readCards(a.page, fixture.concepts[0].cards.length);
-            await expect(a.page.locator(".qhead")).toBeVisible();
+            await expectPage(a.page.locator(".qhead")).toBeVisible();
             await answerCorrectly(a.page);
-            await expect(a.page.getByText("Correct", { exact: true }))
+            await expectPage(a.page.getByText("Correct", { exact: true }))
               .toBeVisible();
             await continueOn(a.page);
-            await expect(status(a.page)).toHaveText("Synced", {
+            await expectPage(status(a.page)).toHaveText("Synced", {
               timeout: 25000,
             });
 
             await openLesson(b.page, origin, title);
-            await expect(status(b.page)).toHaveText("Synced", {
+            await expectPage(status(b.page)).toHaveText("Synced", {
               timeout: 25000,
             });
             await b.context.setOffline(true);
             await click(b.page, "Resume");
             await readCards(b.page, fixture.concepts[1].cards.length);
-            await expect(b.page.locator(".qhead")).toBeVisible();
+            await expectPage(b.page.locator(".qhead")).toBeVisible();
             await answerCorrectly(b.page);
-            await expect(b.page.getByText("Correct", { exact: true }))
+            await expectPage(b.page.getByText("Correct", { exact: true }))
               .toBeVisible();
             await continueOn(b.page);
-            await expect(status(b.page)).toHaveText("Saved on this device");
+            await expectPage(status(b.page)).toHaveText("Saved on this device");
             const bOutbox = (await readStore(b.page, "outbox")).length;
             expect(bOutbox).toBeGreaterThan(0);
 
@@ -675,10 +649,10 @@ Deno.test({
 
             // A refetches the shelf (a fresh navigation, not client routing) and sees Outdated.
             await openLesson(a.page, origin, title);
-            await expect(status(a.page)).toHaveText("Synced", {
+            await expectPage(status(a.page)).toHaveText("Synced", {
               timeout: 25000,
             });
-            await expect(a.page.locator(".status.outdated")).toHaveText(
+            await expectPage(a.page.locator(".status.outdated")).toHaveText(
               "Outdated",
             );
             await a.page.getByRole("button", {
@@ -688,10 +662,10 @@ Deno.test({
               name: "Discard and start the new revision",
               exact: true,
             }).click();
-            await expect(a.page.locator(".overview .state")).toHaveText(
+            await expectPage(a.page.locator(".overview .state")).toHaveText(
               "Not started",
             );
-            await expect(status(a.page)).toHaveText("Synced", {
+            await expectPage(status(a.page)).toHaveText("Synced", {
               timeout: 25000,
             });
 
@@ -700,10 +674,7 @@ Deno.test({
                 "SELECT epoch, lesson_revision_id FROM progress_streams WHERE account_id = ? AND lesson_id = ?",
               args: [accountId, lesson.lessonId],
             });
-            assertEquals(
-              String(streamRow.rows[0].lesson_revision_id),
-              revision2.revisionId,
-            );
+            expect(String(streamRow.rows[0].lesson_revision_id)).toStrictEqual(revision2.revisionId);
             const newEpoch = Number(streamRow.rows[0].epoch);
             expect(newEpoch).toBeGreaterThan(0);
 
@@ -715,31 +686,27 @@ Deno.test({
 
             // B reconnects: its old-epoch push is refused. The UI must offer the explicit discard flow.
             await b.context.setOffline(false);
-            await expect(status(b.page)).toHaveText("Sync failed", {
+            await expectPage(status(b.page)).toHaveText("Sync failed", {
               timeout: 25000,
             });
             const banner = b.page.locator("#sync-discard");
-            await expect(banner).toBeVisible({ timeout: 20000 });
-            await expect(banner).toContainText("discarded on another device");
+            await expectPage(banner).toBeVisible({ timeout: 20000 });
+            await expectPage(banner).toContainText("discarded on another device");
 
             const afterStaleCount = (await db.execute({
               sql:
                 "SELECT COUNT(*) AS n FROM progress_events WHERE account_id = ? AND lesson_revision_id = ? AND epoch = 0",
               args: [accountId, lesson.revisionId],
             })).rows[0].n;
-            assertEquals(
-              afterStaleCount,
-              beforeStaleCount,
-              "B's stale-epoch push never stores anything server-side",
-            );
+            expect(afterStaleCount, "B's stale-epoch push never stores anything server-side").toStrictEqual(beforeStaleCount);
 
             await banner.getByRole("button", { name: "Discard here" }).click();
-            await expect(b.page.locator(".overview .state")).toHaveText(
+            await expectPage(b.page.locator(".overview .state")).toHaveText(
               "Not started",
               { timeout: 20000 },
             );
             // No resurrection: B never shows Learned/Seen state from the discarded revision after adopting.
-            await expect(b.page.locator(".status.outdated")).toHaveCount(0);
+            await expectPage(b.page.locator(".status.outdated")).toHaveCount(0);
             expect(a.errors).toEqual([]);
             expect(b.errors).toEqual([]);
           } finally {
@@ -750,7 +717,7 @@ Deno.test({
       );
 
       // ---------------------------------------------------------------------------------------------
-      await t.step(
+      await step(
         "5. The server drops every request for a full lesson: the device finishes, shows Sync failed, the outbox holds every event, and the server returns to sync once with nothing duplicated",
         async () => {
           const lesson = await freshLesson(db, accountId, "scenario 5");
@@ -776,7 +743,7 @@ Deno.test({
               .click();
             await reachWrapUp(device.page);
             await finishWrapUp(device.page);
-            await expect(status(device.page)).toHaveText("Sync failed");
+            await expectPage(status(device.page)).toHaveText("Sync failed");
             expect(requests).toBeGreaterThan(0);
 
             const learning = await readStore(device.page, "learning_events");
@@ -792,34 +759,22 @@ Deno.test({
             for (const event of navigation) {
               expect(queuedIds.has(event.id)).toBe(true);
             }
-            assertEquals(
-              outbox.length,
-              learning.length + navigation.length,
-              "the outbox holds every event from the whole lesson, learning and navigation alike",
-            );
+            expect(outbox.length, "the outbox holds every event from the whole lesson, learning and navigation alike").toStrictEqual(learning.length + navigation.length);
 
             await device.page.unroute("**/api/v1/progress/**");
             await device.context.setOffline(true);
             await device.context.setOffline(false);
             await device.page.reload();
-            await expect(status(device.page)).toHaveText("Synced", {
+            await expectPage(status(device.page)).toHaveText("Synced", {
               timeout: 20000,
             });
             expect(await readStore(device.page, "outbox")).toEqual([]);
 
             const row = await inspect(lesson.revisionId);
-            assertEquals(
-              row.learningCount,
-              learning.length,
-              "no learning event was duplicated by the retried batches",
-            );
-            assertEquals(
-              row.navigationCount,
-              navigation.length,
-              "no navigation event was duplicated by the retried batches",
-            );
-            assertEquals(new Set(row.learningIds).size, row.learningCount);
-            assertEquals(new Set(row.navigationIds).size, row.navigationCount);
+            expect(row.learningCount, "no learning event was duplicated by the retried batches").toStrictEqual(learning.length);
+            expect(row.navigationCount, "no navigation event was duplicated by the retried batches").toStrictEqual(navigation.length);
+            expect(new Set(row.learningIds).size).toStrictEqual(row.learningCount);
+            expect(new Set(row.navigationIds).size).toStrictEqual(row.navigationCount);
             expect(device.errors).toEqual([]);
           } finally {
             await device.context.close();
@@ -828,7 +783,7 @@ Deno.test({
       );
 
       // ---------------------------------------------------------------------------------------------
-      await t.step(
+      await step(
         "6. A delayed stale checkpoint arrives after newer progress on both devices; neither moves backward",
         async () => {
           const lesson = await freshLesson(db, accountId, "scenario 6");
@@ -839,17 +794,17 @@ Deno.test({
             await openLesson(a.page, origin, title);
             await a.page.getByRole("button", { name: "Start lesson" }).click();
             await reachWrapUp(a.page);
-            await expect(status(a.page)).toHaveText("Synced", {
+            await expectPage(status(a.page)).toHaveText("Synced", {
               timeout: 25000,
             });
 
             await openLesson(b.page, origin, title);
-            await expect(status(b.page)).toHaveText("Synced", {
+            await expectPage(status(b.page)).toHaveText("Synced", {
               timeout: 25000,
             });
             await b.page.getByRole("button", { name: "Resume" }).click();
             await finishWrapUp(b.page);
-            await expect(status(b.page)).toHaveText("Synced", {
+            await expectPage(status(b.page)).toHaveText("Synced", {
               timeout: 25000,
             });
 
@@ -905,8 +860,8 @@ Deno.test({
                 }),
               },
             );
-            assertEquals(pushed.status, 200);
-            assertEquals((await readJson<PushReply>(pushed)).accepted, 1);
+            expect(pushed.status).toStrictEqual(200);
+            expect((await readJson<PushReply>(pushed)).accepted).toStrictEqual(1);
 
             const after = await readJson<ServedCheckpoint>(
               await fetch(
@@ -914,29 +869,19 @@ Deno.test({
                 { headers: cookieHeader },
               ),
             );
-            assertEquals(
-              after.checkpoint?.screen,
-              "summary",
-              "a checkpoint with a smaller frontier never replaces one with a larger frontier, however late it arrives or however new its clock",
-            );
-            assertEquals(
-              after.checkpoint?.marker,
-              seen.before?.checkpoint?.marker ?? undefined,
-            );
+            expect(after.checkpoint?.screen, "a checkpoint with a smaller frontier never replaces one with a larger frontier, however late it arrives or however new its clock").toStrictEqual("summary");
+            expect(after.checkpoint?.marker).toStrictEqual(seen.before?.checkpoint?.marker ?? undefined);
 
             const raw = await inspect(lesson.revisionId);
             assert(
               raw.navigationIds.includes(stale.id),
               "the stale event is stored",
             );
-            assertEquals(
-              screenOf(selectCheckpoint(raw.navigation, raw.learning)),
-              "summary",
-            );
+            expect(screenOf(selectCheckpoint(raw.navigation, raw.learning))).toStrictEqual("summary");
 
             for (const device of [a, b]) {
               await openLesson(device.page, origin, title);
-              await expect(status(device.page)).toHaveText("Synced", {
+              await expectPage(status(device.page)).toHaveText("Synced", {
                 timeout: 25000,
               });
               await expect.poll(
@@ -947,7 +892,7 @@ Deno.test({
                 { timeout: 20000 },
               ).toBe(true);
               await click(device.page, "Resume");
-              await expect(
+              await expectPage(
                 device.page.getByRole("heading", {
                   name: "Learned",
                   exact: true,
@@ -964,7 +909,7 @@ Deno.test({
       );
 
       // ---------------------------------------------------------------------------------------------
-      await t.step(
+      await step(
         "7. Kill the tab mid-upload after the server has accepted the batch: reopening shows no duplicate and an empty outbox",
         async () => {
           const lesson = await freshLesson(db, accountId, "scenario 7");
@@ -976,7 +921,7 @@ Deno.test({
           try {
             let learningStored = false;
             const learningIds: string[] = [];
-            // Replay the POST directly against the server with Deno's own fetch, independent of
+            // Replay the POST directly against the server with this process's own fetch, independent of
             // Playwright's route.fetch() (whose promise does not settle while the route itself is left
             // unfulfilled). This still proves the server received and stored the batch before the tab dies;
             // the intercepted route is never fulfilled, so the page's own fetch() never resolves. drainOutbox
@@ -1013,13 +958,13 @@ Deno.test({
 
             await openLesson(page, origin, title);
             await page.getByRole("button", { name: "Start lesson" }).click();
-            await expect(page.locator(".cardbody h2")).toHaveText(
+            await expectPage(page.locator(".cardbody h2")).toHaveText(
               fixture.concepts[0].cards[0].heading,
             );
             await readCards(page, fixture.concepts[0].cards.length);
-            await expect(page.locator(".qhead")).toBeVisible();
+            await expectPage(page.locator(".qhead")).toBeVisible();
             await answerCorrectly(page);
-            await expect(page.getByText("Correct", { exact: true }))
+            await expectPage(page.getByText("Correct", { exact: true }))
               .toBeVisible();
 
             await expect.poll(() => learningStored, { timeout: 20000 }).toBe(
@@ -1038,7 +983,7 @@ Deno.test({
             page = await context.newPage();
             page.setDefaultTimeout(20000);
             await page.goto(`${origin}/learn/${lesson.lessonId}`);
-            await expect(status(page)).toHaveText("Synced", { timeout: 20000 });
+            await expectPage(status(page)).toHaveText("Synced", { timeout: 20000 });
             expect(await readStore(page, "outbox")).toEqual([]);
 
             const learningRows = await db.execute({
@@ -1047,22 +992,14 @@ Deno.test({
                 learningIds.map(() => "?").join(",") + ")",
               args: [accountId, lesson.revisionId, ...learningIds],
             });
-            assertEquals(
-              learningRows.rows.length,
-              learningIds.length,
-              "each killed-mid-upload learning event has exactly one row, not zero and not more than one",
-            );
+            expect(learningRows.rows.length, "each killed-mid-upload learning event has exactly one row, not zero and not more than one").toStrictEqual(learningIds.length);
             const navigationRows = await db.execute({
               sql:
                 "SELECT id FROM navigation_events WHERE account_id = ? AND lesson_revision_id = ? AND id IN (" +
                 navigationIds.map(() => "?").join(",") + ")",
               args: [accountId, lesson.revisionId, ...navigationIds],
             });
-            assertEquals(
-              navigationRows.rows.length,
-              navigationIds.length,
-              "each killed-mid-upload navigation event has exactly one row, not zero and not more than one",
-            );
+            expect(navigationRows.rows.length, "each killed-mid-upload navigation event has exactly one row, not zero and not more than one").toStrictEqual(navigationIds.length);
           } finally {
             await context.close();
           }
@@ -1073,7 +1010,7 @@ Deno.test({
       // A raw sanity sweep over every scenario's data: no navigation_checkpointed event ever holds the
       // account's served checkpoint for its scope while a DIFFERENT accepted checkpoint in the same scope
       // depends on strictly more accepted learning evidence.
-      await t.step(
+      await step(
         "invariant sweep: the served checkpoint always has the largest accepted frontier in its scope",
         async () => {
           const streams = await db.execute({
@@ -1121,9 +1058,8 @@ Deno.test({
       );
     } finally {
       if (browser) await browser.close();
-      if (server) await server.shutdown();
+      if (server) await server.stop(true);
       await ephemeral.destroy();
       console.log(`ephemeral database deleted: ${ephemeral.name}`);
     }
-  },
-});
+  });

@@ -2,7 +2,7 @@
 // the manifests. They are the quiz plugin's texts (docs/reference/quiz-plugin-0.2.0) adapted
 // for lesson/v1 and rendered from the shared sources, so the plugin cannot disagree with the
 // server: every number comes from the resolver's constants, every field from the JSON Schema
-// and every diagnostic from the catalog. `deno task plugin:generate` writes them.
+// and every diagnostic from the catalog. `bun run plugin:generate` writes them.
 import {
   CARD_WORDS_MAX,
   CARD_WORDS_MIN,
@@ -100,7 +100,7 @@ owns cannot be forgotten, because there is no code path in which to forget them.
 
 Paths below are relative to this skill's directory, the folder holding this
 \`SKILL.md\`. Inside the installed plugin that is
-\`\${CLAUDE_PLUGIN_ROOT}/skills/${SKILL_NAME}\`. The scripts run under Node 20+ or Deno.
+\`\${CLAUDE_PLUGIN_ROOT}/skills/${SKILL_NAME}\`. The scripts run under Node 20+ or Bun.
 
 ## Steps
 
@@ -186,7 +186,7 @@ pass that found nothing is a pass you did not really run.
 node scripts/validate.mjs lesson.json
 \`\`\`
 
-Or, without Node: \`deno run --allow-read scripts/validate.mjs lesson.json\`.
+Or, without Node: \`bun scripts/validate.mjs lesson.json\`.
 
 The script runs the site's own resolver, bundled here as
 \`scripts/lesson-validator.js\` and also served at ${links.validator}.
@@ -213,7 +213,7 @@ the lesson, a log or a file, and never pass it on a command line.
 node scripts/submit.mjs lesson.json
 \`\`\`
 
-Or: \`deno run --allow-read --allow-net --allow-env=LEARN_TOKEN,LEARN_BASE_URL scripts/submit.mjs lesson.json\`.
+Or: \`bun scripts/submit.mjs lesson.json\`.
 
 The script resolves the document again, then \`POST\`s it to
 ${links.lessons} and prints the created draft: its
@@ -912,7 +912,7 @@ Or download and unpack the archive: \`${links.archive}\`.
 **Copy the one skill.** Everything the skill needs is inside
 \`skills/${SKILL_NAME}/\`. Copy that directory into \`~/.claude/skills/${SKILL_NAME}\` (or a
 project's \`.claude/skills/${SKILL_NAME}\`) and the skill is available without the
-plugin. The scripts run under Node 20+ or Deno.
+plugin. The scripts run under Node 20+ or Bun.
 
 ## The token
 
@@ -959,7 +959,7 @@ before it submits. Every code is explained in
 ## Generated, not written
 
 Every text in this plugin is generated from the site's own sources by
-\`deno task plugin:generate\`: the resolver's constants, the JSON Schema and the
+\`bun run plugin:generate\`: the resolver's constants, the JSON Schema and the
 diagnostics catalog. Do not edit the files here; change the sources and
 regenerate. Version ${PLUGIN_VERSION}.
 

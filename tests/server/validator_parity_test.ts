@@ -1,9 +1,14 @@
 // The downloadable validator is generated from the shared resolver. This test runs the generated
 // file in a real subprocess, from a temporary directory with no network access, and compares its
 // result JSON byte for byte with the in-process resolver for every fixture.
+import { OFFLINE_PRELUDE, run } from "../support/process.ts";
 import { parseJson } from "../support/json.ts";
 import type { Resolution } from "../../src/shared/authoring/resolver.js";
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import manifest from "../../fixtures/authoring/manifest.json" with {
   type: "json",
 };
@@ -15,11 +20,11 @@ import { app } from "../../src/app.ts";
 
 const repo = new URL("../../", import.meta.url);
 
-const runner = `
+const runner = `${OFFLINE_PRELUDE}
 import { resolveLesson } from "./lesson-validator.js";
 const results = [];
-for (const path of Deno.args) {
-  const result = await resolveLesson(JSON.parse(await Deno.readTextFile(path)));
+for (const path of process.argv.slice(2)) {
+  const result = await resolveLesson(JSON.parse(await Bun.file(path).text()));
   results.push(JSON.stringify(result));
 }
 console.log(results.join("\\n"));
@@ -27,9 +32,7 @@ console.log(results.join("\\n"));
 
 async function adversarialDocuments(): Promise<Record<string, string>> {
   const demo = parseJson<Record<string, unknown>>(
-    await Deno.readTextFile(
-      new URL("fixtures/lessons/browser-http-cache.json", repo),
-    ),
+    await Bun.file(new URL("fixtures/lessons/browser-http-cache.json", repo)).text(),
   );
   const oversized = {
     ...demo,
@@ -44,34 +47,29 @@ async function adversarialDocuments(): Promise<Record<string, string>> {
   };
 }
 
-Deno.test("the generated validator and the shared resolver return byte-equivalent result JSON", async () => {
+test("the generated validator and the shared resolver return byte-equivalent result JSON", async () => {
   const downloaded = await app(
     new Request("http://local/tools/lesson-validator.js"),
   );
-  assertEquals(downloaded.status, 200);
-  const directory = await Deno.makeTempDir({ prefix: "lesson-validator-" });
+  expect(downloaded.status).toStrictEqual(200);
+  const directory = await mkdtemp(join(tmpdir(), "lesson-validator-"));
   try {
-    await Deno.writeTextFile(
-      `${directory}/lesson-validator.js`,
-      await downloaded.text(),
-    );
-    await Deno.writeTextFile(`${directory}/run.js`, runner);
+    await Bun.write(`${directory}/lesson-validator.js`, await downloaded.text());
+    await Bun.write(`${directory}/run.js`, runner);
     const files: string[] = [];
     const copy = async (name: string, content: string) => {
       const path = `${directory}/${name}`;
-      await Deno.writeTextFile(path, content);
+      await Bun.write(path, content);
       files.push(path);
     };
     await copy(
       "browser-http-cache.json",
-      await Deno.readTextFile(
-        new URL("fixtures/lessons/browser-http-cache.json", repo),
-      ),
+      await Bun.file(new URL("fixtures/lessons/browser-http-cache.json", repo)).text(),
     );
     for (const entry of manifest) {
       await copy(
         entry.file.replaceAll("/", "__"),
-        await Deno.readTextFile(new URL(`fixtures/${entry.file}`, repo)),
+        await Bun.file(new URL(`fixtures/${entry.file}`, repo)).text(),
       );
     }
     for (
@@ -79,42 +77,24 @@ Deno.test("the generated validator and the shared resolver return byte-equivalen
     ) await copy(name, content);
     assert(files.length >= 30);
 
-    const command = new Deno.Command(Deno.execPath(), {
-      args: [
-        "run",
-        "--no-remote",
-        "--no-config",
-        "--no-lock",
-        "--deny-net",
-        `--allow-read=${directory}`,
-        `${directory}/run.js`,
-        ...files,
-      ],
-      cwd: directory,
-      stdout: "piped",
-      stderr: "piped",
-      env: { NO_COLOR: "1" },
-    });
     const started = performance.now();
-    const output = await command.output();
+    const output = await run(process.execPath, [
+      `${directory}/run.js`,
+      ...files,
+    ], { cwd: directory });
     assert(
       performance.now() - started < 60_000,
       "the validator subprocess hung",
     );
-    const stderr = new TextDecoder().decode(output.stderr);
-    assertEquals(output.code, 0, stderr);
-    const lines = new TextDecoder().decode(output.stdout).trimEnd().split("\n");
-    assertEquals(lines.length, files.length);
+    expect(output.code, output.stderr).toStrictEqual(0);
+    const lines = output.stdout.trimEnd().split("\n");
+    expect(lines.length).toStrictEqual(files.length);
 
     for (const [index, path] of files.entries()) {
       const expected = JSON.stringify(
-        await resolveLesson(JSON.parse(await Deno.readTextFile(path))),
+        await resolveLesson(JSON.parse(await Bun.file(path).text())),
       );
-      assertEquals(
-        lines[index],
-        expected,
-        `${path} differs between the generated validator and the shared resolver`,
-      );
+      expect(lines[index], `${path} differs between the generated validator and the shared resolver`).toStrictEqual(expected);
     }
     const byName: Record<string, Resolution> = Object.fromEntries(
       files.map((
@@ -125,27 +105,17 @@ Deno.test("the generated validator and the shared resolver return byte-equivalen
         parseJson<Resolution>(lines[index]),
       ]),
     );
-    assertEquals(
-      byName["generated-oversized.json"].diagnostics.map((d) => d.code),
-      ["document.size"],
-    );
-    assertEquals(
-      byName["generated-deep-nesting.json"].diagnostics.map((d) => d.code),
-      ["document.nesting"],
-    );
-    assertEquals(byName["generated-prototype-keys.json"].valid, false);
+    expect(byName["generated-oversized.json"].diagnostics.map((d) => d.code)).toStrictEqual(["document.size"]);
+    expect(byName["generated-deep-nesting.json"].diagnostics.map((d) => d.code)).toStrictEqual(["document.nesting"]);
+    expect(byName["generated-prototype-keys.json"].valid).toStrictEqual(false);
     assert(byName["browser-http-cache.json"].valid);
   } finally {
-    await Deno.remove(directory, { recursive: true });
+    await rm(directory, { recursive: true });
   }
 });
 
-Deno.test("the generated validator matches the committed source", async () => {
-  const generated = await Deno.readTextFile(
-    new URL("public/tools/lesson-validator.js", repo),
-  );
-  const source = await Deno.readTextFile(
-    new URL("src/shared/authoring/resolver.js", repo),
-  );
-  assert(generated.endsWith(source), "run deno task tools:generate");
+test("the generated validator matches the committed source", async () => {
+  const generated = await Bun.file(new URL("public/tools/lesson-validator.js", repo)).text();
+  const source = await Bun.file(new URL("src/shared/authoring/resolver.js", repo)).text();
+  assert(generated.endsWith(source), "run bun run tools:generate");
 });

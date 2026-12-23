@@ -24,12 +24,10 @@ export const CANONICAL_ORIGIN = PUBLIC_ORIGIN;
 /** A valid lesson/v1 document as an agent submits it, with no server-assigned IDs. A committed
  * fixture; the resolve below throws unless it is valid. */
 export const exampleLesson = JSON.parse(
-  await Deno.readTextFile(
-    new URL(
+  await Bun.file(new URL(
       "../../../fixtures/authoring/valid/demo-without-ids.json",
       import.meta.url,
-    ),
-  ),
+    )).text(),
 ) as NormalizedLesson;
 
 const resolved = await resolveLesson(exampleLesson);
@@ -534,7 +532,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           summary:
             "Dependency-free ES module exporting resolveLesson and lessonSchema",
           description:
-            "Generated from the shared resolver. Runs in Deno, Node 20+ and browsers with no network access. Its result JSON is byte-identical to the resolution route.",
+            "Generated from the shared resolver. Runs in Bun, Node 20+ and browsers with no network access. Its result JSON is byte-identical to the resolution route.",
           responses: {
             200: textResponse("The validator module.", "text/javascript"),
           },
@@ -606,7 +604,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           operationId: "pluginManifest",
           summary: "The plugin manifest",
           description:
-            "Every file under /plugin/ is the plugin directory: manifest, README, skills/lesson with its references and scripts. Generated from the resolver, the JSON Schema and the diagnostics catalog by deno task plugin:generate.",
+            "Every file under /plugin/ is the plugin directory: manifest, README, skills/lesson with its references and scripts. Generated from the resolver, the JSON Schema and the diagnostics catalog by bun run plugin:generate.",
           responses: {
             200: {
               description: "The plugin manifest.",

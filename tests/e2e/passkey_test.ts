@@ -1,6 +1,7 @@
 // Phone-sized passkey flow through a real Chromium with a virtual platform authenticator:
 // open a one-time invite, register a passkey, land on the shelf signed in, reload and stay
 // signed in, sign out to the guest shelf, and sign back in with the passkey.
+import { test } from "bun:test";
 import type { InviteReply } from "../../src/shared/api/v1.d.ts";
 import { readJson } from "../support/json.ts";
 import { chromium, expect } from "@playwright/test";
@@ -16,17 +17,12 @@ const PORT = 8003;
 const BASE = `http://localhost:${PORT}`;
 const OWNER = "e2e-owner-token";
 
-Deno.test({
-  name:
-    "phone registers a passkey from an invite, stays signed in across reloads, signs out and back in",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
+test("phone registers a passkey from an invite, stays signed in across reloads, signs out and back in", async () => {
     const dependencies = await fixtureDependencies();
     dependencies.auth = stubAuthenticator({
       [OWNER]: { accountId: FIXTURE_ACCOUNT.id, scopes: ["account:owner"] },
     });
-    const server = Deno.serve({ port: PORT }, createApp(dependencies));
+    const server = Bun.serve({ port: PORT, fetch: createApp(dependencies) });
     const browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -115,17 +111,11 @@ Deno.test({
       });
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });
 
-Deno.test({
-  name:
-    "a closed site shows a signed-out phone only the private page, which signs it back in with its passkey",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
+test("a closed site shows a signed-out phone only the private page, which signs it back in with its passkey", async () => {
     const port = 8006;
     const base = `http://localhost:${port}`;
     const dependencies = await fixtureDependencies();
@@ -133,10 +123,7 @@ Deno.test({
     dependencies.auth = stubAuthenticator({
       [OWNER]: { accountId: FIXTURE_ACCOUNT.id, scopes: ["account:owner"] },
     });
-    const server = Deno.serve(
-      { port, onListen() {} },
-      createApp(dependencies),
-    );
+    const server = Bun.serve({ port, fetch: createApp(dependencies) });
     const browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -185,7 +172,6 @@ Deno.test({
       );
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

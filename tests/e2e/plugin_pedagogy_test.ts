@@ -1,6 +1,7 @@
 // The plugin's pedagogy in the learning shell: a wrong option names the belief behind it and shows
 // the correcting Card clamped to its first paragraph under the action row; reload restores it all.
-import { assert } from "@std/assert";
+import { test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { chromium, expect } from "@playwright/test";
 import { DEMO_LESSON as lesson } from "../support/demo-lesson.ts";
 import { app } from "../../src/app.ts";
@@ -12,14 +13,9 @@ import {
   stem,
 } from "./support/demo.ts";
 
-Deno.test({
-  name:
-    "a wrong option shows the belief and the clamped correcting Card, and survives reload",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const server = Deno.serve({ port: 0, onListen() {} }, app);
-    const ORIGIN = `http://127.0.0.1:${server.addr.port}`;
+test("a wrong option shows the belief and the clamped correcting Card, and survives reload", async () => {
+    const server = Bun.serve({ port: 0, fetch: app });
+    const ORIGIN = `http://127.0.0.1:${server.port}`;
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -120,7 +116,6 @@ Deno.test({
       }
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

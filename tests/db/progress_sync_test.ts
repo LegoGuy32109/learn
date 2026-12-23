@@ -3,6 +3,7 @@
 // that is rebuilt from the raw rows alone. The database is deleted in `finally`, including on
 // failure. Nothing here prints a token.
 
+import { step } from "../support/step.ts";
 import type {
   Problem,
   PullReply,
@@ -13,7 +14,8 @@ import type {
 import type { MarkedCheckpointReply } from "../support/api.ts";
 import { readJson } from "../support/json.ts";
 import type { SyncEvent } from "../../src/server/progress/validation.ts";
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import {
   authoredLesson,
   DEMO_LESSON as fixture,
@@ -31,7 +33,7 @@ import { createAccount, createEphemeralDatabase } from "./support/ephemeral.ts";
 
 const ORIGIN = "http://localhost";
 
-Deno.test("progress sync in an ephemeral database", async (t) => {
+test("progress sync in an ephemeral database", async () => {
   const ephemeral = await createEphemeralDatabase();
   const { db } = ephemeral;
   try {
@@ -116,7 +118,7 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
           `/api/v1/progress/${stream}?revision=${REVISION}&epoch=0&limit=${limit}&cursor=${cursor}`,
           { headers },
         );
-        assertEquals(response.status, 200);
+        expect(response.status).toStrictEqual(200);
         const page = await readJson<PullReply>(response);
         events.push(...page.events);
         cursor = page.cursor;
@@ -131,13 +133,13 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
         }),
       );
 
-    await t.step(
+    await step(
       "migration 003 applied; 001 and 002 are untouched",
       async () => {
         const versions = await db.execute(
           "SELECT version FROM schema_migrations ORDER BY version",
         );
-        assertEquals(versions.rows.map((row) => String(row.version)), [
+        expect(versions.rows.map((row) => String(row.version))).toStrictEqual([
           "001_initial.sql",
           "002_passkeys_and_invites.sql",
           "003_progress_sync.sql",
@@ -145,7 +147,7 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
         const tables = await db.execute(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('progress_streams', 'progress_events', 'navigation_events') ORDER BY name",
         );
-        assertEquals(tables.rows.map((row) => String(row.name)), [
+        expect(tables.rows.map((row) => String(row.name))).toStrictEqual([
           "navigation_events",
           "progress_events",
           "progress_streams",
@@ -188,34 +190,28 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
     });
     evidence.push(shortAnswer);
 
-    await t.step(
+    await step(
       "repeated upload is stored once, by cookie or by bearer, and the rows carry both clocks",
       async () => {
         const first = await push("learning-events", evidence);
-        assertEquals(first.status, 200);
-        assertEquals(
-          (await readJson<PushReply>(first)).accepted,
-          evidence.length,
-        );
+        expect(first.status).toStrictEqual(200);
+        expect((await readJson<PushReply>(first)).accepted).toStrictEqual(evidence.length);
         const again = await push(
           "learning-events",
           evidence,
           bearer(writer.token),
         );
-        assertEquals(
-          await readJson<PushReply>(again).then((body) => [
+        expect(await readJson<PushReply>(again).then((body) => [
             body.accepted,
             body.duplicates,
-          ]),
-          [0, evidence.length],
-        );
+          ])).toStrictEqual([0, evidence.length]);
         const rows = await db.execute({
           sql:
             "SELECT id, occurred_at, received_at FROM progress_events WHERE account_id = ? ORDER BY seq",
           args: [accountId],
         });
-        assertEquals(rows.rows.length, evidence.length);
-        assertEquals(String(rows.rows[0].occurred_at), evidence[0].occurredAt);
+        expect(rows.rows.length).toStrictEqual(evidence.length);
+        expect(String(rows.rows[0].occurred_at)).toStrictEqual(evidence[0].occurredAt);
         const receivedAt = Number(rows.rows[0].received_at);
         assert(
           receivedAt >= started && receivedAt <= Date.now(),
@@ -226,49 +222,36 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
           evidence,
           bearer(reader.token),
         );
-        assertEquals(forbidden.status, 403);
+        expect(forbidden.status).toStrictEqual(403);
         await forbidden.body?.cancel();
       },
     );
 
-    await t.step(
+    await step(
       "the short-answer text round-trips unchanged and paging never skips or repeats",
       async () => {
         const pulled = await pullAll("learning-events");
-        assertEquals(pulled.length, evidence.length);
-        assertEquals(
-          new Set(pulled.map((made) => made.id)).size,
-          evidence.length,
-        );
-        assertEquals(
-          pulled.find((made) => made.id === shortAnswer.id),
-          shortAnswer,
-        );
+        expect(pulled.length).toStrictEqual(evidence.length);
+        expect(new Set(pulled.map((made) => made.id)).size).toStrictEqual(evidence.length);
+        expect(pulled.find((made) => made.id === shortAnswer.id)).toStrictEqual(shortAnswer);
         const byReader = await pullAll(
           "learning-events",
           bearer(reader.token),
           2,
         );
-        assertEquals(
-          new Set(byReader.map((made) => made.id)),
-          new Set(pulled.map((made) => made.id)),
-        );
+        expect(new Set(byReader.map((made) => made.id))).toStrictEqual(new Set(pulled.map((made) => made.id)));
       },
     );
 
-    await t.step(
+    await step(
       "out-of-order arrival on another account reduces to the same progress",
       async () => {
         const reversed = [...evidence].reverse();
-        assertEquals(
-          (await push(
+        expect((await push(
             "learning-events",
             reversed.slice(0, 2),
             bearer(other.token),
-          )).status,
-          404,
-          "a private draft is unknown to another account",
-        );
+          )).status, "a private draft is unknown to another account").toStrictEqual(404);
         // Publish the revision so the other account may learn it, then push reversed.
         await db.execute({
           sql:
@@ -281,7 +264,7 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
             piece,
             bearer(other.token),
           );
-          assertEquals(response.status, 200);
+          expect(response.status).toStrictEqual(200);
           await response.body?.cancel();
         }
         const a = reduceProgress(lesson, await pullAll("learning-events"));
@@ -289,7 +272,7 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
           lesson,
           await pullAll("learning-events", bearer(other.token)),
         );
-        assertEquals([a.state, [...a.cardsSeen].sort(), a.conceptStates], [
+        expect([a.state, [...a.cardsSeen].sort(), a.conceptStates]).toStrictEqual([
           b.state,
           [...b.cardsSeen].sort(),
           b.conceptStates,
@@ -297,7 +280,7 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
       },
     );
 
-    await t.step(
+    await step(
       "a Question outside the revision and an unknown revision are rejected without storing anything",
       async () => {
         const count = async () =>
@@ -322,13 +305,10 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
           event("lesson_started"),
           foreign,
         ]);
-        assertEquals(rejected.status, 422);
-        assertEquals(
-          (await readJson<RejectedReply>(rejected))
-            .rejections.map((entry) => entry.code),
-          ["question.unknown"],
-        );
-        assertEquals(await count(), before);
+        expect(rejected.status).toStrictEqual(422);
+        expect((await readJson<RejectedReply>(rejected))
+            .rejections.map((entry) => entry.code)).toStrictEqual(["question.unknown"]);
+        expect(await count()).toStrictEqual(before);
         const unknown = await call("/api/v1/progress/learning-events", {
           method: "POST",
           headers: { ...cookieHeader, "content-type": "application/json" },
@@ -338,11 +318,8 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
             events: [],
           }),
         });
-        assertEquals(unknown.status, 404);
-        assertEquals(
-          (await readJson<Problem>(unknown)).code,
-          "revision.unknown",
-        );
+        expect(unknown.status).toStrictEqual(404);
+        expect((await readJson<Problem>(unknown)).code).toStrictEqual("revision.unknown");
       },
     );
 
@@ -372,7 +349,7 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
       occurredAt,
     });
 
-    await t.step(
+    await step(
       "the checkpoint follows the frontier, a stale one never replaces a fuller one, and equal frontiers break ties deterministically",
       async () => {
         const ahead = checkpointed(ids, "ahead", "2026-09-22T10:00:00.000Z");
@@ -381,13 +358,13 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
           "stale",
           "2026-09-22T12:00:00.000Z",
         );
-        assertEquals((await push("navigation-events", [ahead])).status, 200);
-        assertEquals((await checkpoint()).checkpoint?.marker, "ahead");
-        assertEquals((await push("navigation-events", [stale])).status, 200);
-        assertEquals((await checkpoint()).checkpoint?.marker, "ahead");
+        expect((await push("navigation-events", [ahead])).status).toStrictEqual(200);
+        expect((await checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
+        expect((await push("navigation-events", [stale])).status).toStrictEqual(200);
+        expect((await checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
         const later = checkpointed(ids, "later", "2026-09-22T11:00:00.000Z");
-        assertEquals((await push("navigation-events", [later])).status, 200);
-        assertEquals((await checkpoint()).checkpoint?.marker, "later");
+        expect((await push("navigation-events", [later])).status).toStrictEqual(200);
+        expect((await checkpoint()).checkpoint?.marker).toStrictEqual("later");
         const low = checkpointed(
           ids,
           "low",
@@ -400,25 +377,18 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
           "2026-09-22T11:00:00.000Z",
           "ffffffff-ffff-4fff-bfff-ffffffffffff",
         );
-        assertEquals(
-          (await push("navigation-events", [low, high])).status,
-          200,
-        );
-        assertEquals((await checkpoint()).checkpoint?.marker, "high");
+        expect((await push("navigation-events", [low, high])).status).toStrictEqual(200);
+        expect((await checkpoint()).checkpoint?.marker).toStrictEqual("high");
       },
     );
 
-    await t.step(
+    await step(
       "replaying the raw rows through the shared rule reproduces the served checkpoint with no projection anywhere",
       async () => {
         const projections = await db.execute(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%checkpoint%'",
         );
-        assertEquals(
-          projections.rows.length,
-          0,
-          "the server stores no checkpoint projection",
-        );
+        expect(projections.rows.length, "the server stores no checkpoint projection").toStrictEqual(0);
         const repository = new TursoProgressRepository(db);
         const scope = { lessonRevisionId: REVISION, epoch: 0 };
         const navigation =
@@ -428,17 +398,14 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
         const learning = (await repository.all(accountId, "learning", scope))
           .map((row) => row.event);
         const served = await checkpoint();
-        assertEquals(selectCheckpoint(navigation, learning), served.checkpoint);
-        assertEquals(
-          selectCheckpoint([...navigation].reverse(), learning),
-          served.checkpoint,
-        );
-        assertEquals(served.frontier, ids.length);
-        assertEquals(served.learningEvents, learning.length);
+        expect(selectCheckpoint(navigation, learning)).toStrictEqual(served.checkpoint);
+        expect(selectCheckpoint([...navigation].reverse(), learning)).toStrictEqual(served.checkpoint);
+        expect(served.frontier).toStrictEqual(ids.length);
+        expect(served.learningEvents).toStrictEqual(learning.length);
       },
     );
 
-    await t.step(
+    await step(
       "an old epoch is rejected on push and pull once the stream has advanced",
       async () => {
         const advanced = await push(
@@ -447,27 +414,27 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
           cookieHeader,
           1,
         );
-        assertEquals(advanced.status, 200);
-        assertEquals((await readJson<PushReply>(advanced)).stream?.epoch, 1);
+        expect(advanced.status).toStrictEqual(200);
+        expect((await readJson<PushReply>(advanced)).stream?.epoch).toStrictEqual(1);
         const stream = await db.execute({
           sql:
             "SELECT epoch, lesson_revision_id FROM progress_streams WHERE account_id = ? AND lesson_id = ?",
           args: [accountId, stored.lessonId],
         });
-        assertEquals([
+        expect([
           Number(stream.rows[0].epoch),
           String(stream.rows[0].lesson_revision_id),
-        ], [1, REVISION]);
+        ]).toStrictEqual([1, REVISION]);
         const stale = await push("learning-events", [event("lesson_started")]);
-        assertEquals(stale.status, 409);
+        expect(stale.status).toStrictEqual(409);
         const body = await readJson<StaleEpochReply>(stale);
-        assertEquals(body.code, "epoch.stale");
-        assertEquals(body.stream?.epoch, 1);
+        expect(body.code).toStrictEqual("epoch.stale");
+        expect(body.stream?.epoch).toStrictEqual(1);
         const stalePull = await call(
           `/api/v1/progress/navigation-events?revision=${REVISION}&epoch=0`,
           { headers: cookieHeader },
         );
-        assertEquals(stalePull.status, 409);
+        expect(stalePull.status).toStrictEqual(409);
         await stalePull.body?.cancel();
         const older = await push(
           "learning-events",
@@ -475,14 +442,14 @@ Deno.test("progress sync in an ephemeral database", async (t) => {
           cookieHeader,
           0,
         );
-        assertEquals(older.status, 409);
+        expect(older.status).toStrictEqual(409);
         await older.body?.cancel();
         // The other account's stream is independent and still at epoch 0.
         const theirs = await call(
           `/api/v1/progress/learning-events?revision=${REVISION}&epoch=0`,
           { headers: bearer(other.token) },
         );
-        assertEquals(theirs.status, 200);
+        expect(theirs.status).toStrictEqual(200);
         await theirs.body?.cancel();
       },
     );

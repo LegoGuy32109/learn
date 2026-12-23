@@ -1,4 +1,4 @@
-// Every file that `deno task tools:generate` writes, as repo-relative path to content. The
+// Every file that `bun run tools:generate` writes, as repo-relative path to content. The
 // script writes them; a test regenerates them in memory and fails when the commit differs.
 import { DIAGNOSTIC_CODES } from "../../shared/authoring/diagnostics.js";
 import { diagnosticsMarkdown } from "./diagnostics-reference.ts";
@@ -6,11 +6,11 @@ import { diagnosticsMarkdown } from "./diagnostics-reference.ts";
 const repo = new URL("../../../", import.meta.url);
 
 const banner =
-  "// Generated from src/shared/authoring/resolver.js by deno task tools:generate.\n// Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.\n";
+  "// Generated from src/shared/authoring/resolver.js by bun run tools:generate.\n// Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.\n";
 
 function declarations(): string {
   const union = DIAGNOSTIC_CODES.map((code) => `  | "${code}"`).join("\n");
-  return `// Generated from src/shared/authoring/diagnostics.js by deno task tools:generate.
+  return `// Generated from src/shared/authoring/diagnostics.js by bun run tools:generate.
 /** Every diagnostic code the resolver can emit. Documented at /api/v1/diagnostics and /docs/diagnostics.md. */
 export type DiagnosticCode =
 ${union};
@@ -30,10 +30,8 @@ export declare const DRAWABLE_MIN: number;
 }
 
 export async function generatedFiles(): Promise<Record<string, string>> {
-  const source = await Deno.readTextFile(
-    new URL("src/shared/authoring/resolver.js", repo),
-  );
-  const humanDocs = await Deno.readTextFile(new URL("docs/api-v1.md", repo));
+  const source = await Bun.file(new URL("src/shared/authoring/resolver.js", repo)).text();
+  const humanDocs = await Bun.file(new URL("docs/api-v1.md", repo)).text();
   const diagnostics = diagnosticsMarkdown();
   return {
     "public/tools/lesson-validator.js": banner + source,

@@ -10,10 +10,10 @@ The coordinator must begin from one committed revision for which all commands
 pass:
 
 ```bash
-deno task check
-deno task test
-deno task test:db
-deno task e2e
+bun run check
+bun run test
+bun run test:db
+bun run e2e
 ```
 
 The baseline included `learn-local` and `learn-dev`, and no production
@@ -47,8 +47,8 @@ Agents must not:
 - claim completion from unit tests alone when its workstream requires a real
   Turso or browser smoke.
 
-The coordinator owns cross-workstream wiring in `src/app.ts`, `main.ts`,
-`deno.json`, and `deno.lock`. Workstream agents should expose route modules,
+The coordinator owns cross-workstream wiring in `src/app.ts`, `server.ts`,
+`package.json`, and `bun.lock`. Workstream agents should expose route modules,
 repositories, and functions that the coordinator can wire with small changes.
 
 ## Parallel workstreams

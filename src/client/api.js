@@ -6,6 +6,9 @@ import { API_REVISION, API_REVISION_HEADER } from "../shared/api/revision.js";
 import { field } from "../shared/json.js";
 import { DB } from "./storage/repository.js";
 
+/** The one shape of `fetch` the application calls. `typeof fetch` would also demand a runtime's extras.
+ * @typedef {(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>} Fetch */
+
 /**
  * Whether a response is the server's refusal of an outdated copy.
  * @param {Response} response
@@ -43,7 +46,7 @@ export async function resetDevice() {
  * promise never settles: nothing after it should run against the old API.
  * @param {RequestInfo | URL} input
  * @param {RequestInit} [init]
- * @param {{ fetch?: typeof fetch, reset?: () => Promise<void> }} [dependencies]  Tests substitute these
+ * @param {{ fetch?: Fetch, reset?: () => Promise<void> }} [dependencies]  Tests substitute these
  * @returns {Promise<Response>}
  */
 export async function apiFetch(input, init = {}, dependencies = {}) {

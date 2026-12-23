@@ -1,4 +1,4 @@
-// The full dependency set over one Turso client, the way main.ts wires it, for database tests.
+// The full dependency set over one Turso client, the way server.ts wires it, for database tests.
 
 import type { Dependencies } from "../../../src/app.ts";
 import { TokenAuthenticator } from "../../../src/server/auth.ts";

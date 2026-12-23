@@ -1,4 +1,4 @@
-// Generated from src/shared/authoring/resolver.js by deno task tools:generate.
+// Generated from src/shared/authoring/resolver.js by bun run tools:generate.
 // Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.
 // @ts-check
 // Pure lesson/v1 resolver. It runs unchanged in the browser, on the server and as the

@@ -1,8 +1,8 @@
 // @ts-check
-/** @typedef {import("../../shared/lessons/types.d.ts").Card} Card */
-/** @typedef {import("../../shared/lessons/types.d.ts").Concept} Concept */
-/** @typedef {import("../../shared/lessons/types.d.ts").Lesson} Lesson */
-/** @typedef {import("../../shared/lessons/types.d.ts").Question} Question */
+/** @typedef {import("../../shared/lessons/types.js").Card} Card */
+/** @typedef {import("../../shared/lessons/types.js").Concept} Concept */
+/** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
+/** @typedef {import("../../shared/lessons/types.js").Question} Question */
 // Flow controller: pure transitions over the learner's position in one Lesson Revision.
 // Randomness (seeds, attempt IDs) is passed in so every function is deterministic and testable.
 import { shuffled } from "../../shared/learning/shuffle.js";

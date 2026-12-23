@@ -1,5 +1,5 @@
 // @ts-check
-/** @typedef {import("../../shared/lessons/types.d.ts").Lesson} Lesson */
+/** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
 // Drill flow controller: pure transitions over one drill run. A run asks every Question once in
 // the order fixed by its seed. Answering reuses the learning flow's evaluation, feedback and
 // corrective detour; only the queue rule differs, and nothing here awards Learned.

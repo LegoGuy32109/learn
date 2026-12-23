@@ -1,0 +1,7 @@
+.env*
+/backups
+/docs
+/issues
+/playwright-report
+/test-results
+/tests

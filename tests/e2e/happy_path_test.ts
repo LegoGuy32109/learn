@@ -1,3 +1,4 @@
+import { test } from "bun:test";
 import { chromium, expect } from "@playwright/test";
 import { app } from "../../src/app.ts";
 import {
@@ -7,13 +8,9 @@ import {
   stem,
 } from "./support/demo.ts";
 
-Deno.test({
-  name: "phone learner resumes and reaches Learned",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const server = Deno.serve({ port: 0, onListen() {} }, app);
-    const ORIGIN = `http://127.0.0.1:${server.addr.port}`;
+test("phone learner resumes and reaches Learned", async () => {
+    const server = Bun.serve({ port: 0, fetch: app });
+    const ORIGIN = `http://127.0.0.1:${server.port}`;
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -91,7 +88,6 @@ Deno.test({
       expect(errors).toEqual([]);
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

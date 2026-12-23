@@ -1,6 +1,7 @@
 // Ticket 20: a phone double tap lands a second click before the first action's re-render replaces
 // the DOM. Every learning and drill action must have the effect of one tap. The probe dispatches two
 // synchronous clicks, as a double tap does, on the feedback action and on Continue.
+import { test } from "bun:test";
 import type { LearningEvent } from "../../src/shared/learning/types.d.ts";
 import type { Projections } from "../support/stores.ts";
 import { chromium, expect, type Page } from "@playwright/test";
@@ -59,13 +60,9 @@ async function cardsSeen(page: Page): Promise<string[]> {
   );
 }
 
-Deno.test({
-  name: "two taps within one render cycle have the effect of one tap",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const server = Deno.serve({ port: 0, onListen() {} }, app);
-    const ORIGIN = `http://127.0.0.1:${server.addr.port}`;
+test("two taps within one render cycle have the effect of one tap", async () => {
+    const server = Bun.serve({ port: 0, fetch: app });
+    const ORIGIN = `http://127.0.0.1:${server.port}`;
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -127,7 +124,6 @@ Deno.test({
       expect(errors).toEqual([]);
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

@@ -55,8 +55,8 @@ Use a real ephemeral `learn-test-<uuid>` database. Create it, apply migrations,
 run the suite, and delete it in `finally`, including on failure. Then run:
 
 ```bash
-deno task check
-deno task test
-deno task test:db
+bun run check
+bun run test
+bun run test:db
 ```
 

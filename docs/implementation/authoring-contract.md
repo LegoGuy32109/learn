@@ -35,10 +35,10 @@ the coordinator.
 ## Acceptance gate
 
 ```bash
-deno task tools:generate
+bun run tools:generate
 git diff --exit-code public/tools
-deno task check
-deno task test
+bun run check
+bun run test
 ```
 
 Add a real-process smoke that downloads `lesson-validator.js`, imports it from

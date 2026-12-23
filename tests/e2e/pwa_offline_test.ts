@@ -1,6 +1,7 @@
 // Installable shell: the worker precaches the shell, a phone resumes a cached lesson offline from
 // IndexedDB, no /api/ response is ever served from the cache, and a new build waits behind an
 // "Update ready" affordance that never interrupts a Question and sweeps the old cache on activation.
+import { test } from "bun:test";
 import { chromium, expect } from "@playwright/test";
 import { DEMO_LESSON as lesson } from "../support/demo-lesson.ts";
 import { createApp, fixtureDependencies } from "../../src/app.ts";
@@ -15,12 +16,7 @@ import { page as shell } from "../../src/server/views/page.ts";
 
 const origin = "http://127.0.0.1:8003";
 
-Deno.test({
-  name:
-    "phone reopens a cached lesson offline and takes an update between Questions",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
+test("phone reopens a cached lesson offline and takes an update between Questions", async () => {
     const disk = await computeBuild(
       await readShellFiles(),
       shell(null, { signedIn: false, displayName: null }),
@@ -32,7 +28,7 @@ Deno.test({
       auth: new RejectingAuthenticator(),
       build: () => Promise.resolve(build),
     });
-    const server = Deno.serve({ port: 8003 }, app);
+    const server = Bun.serve({ port: 8003, fetch: app });
     const browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -160,7 +156,6 @@ Deno.test({
       ]);
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

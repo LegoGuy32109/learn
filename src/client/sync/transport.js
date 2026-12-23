@@ -2,7 +2,7 @@
 // The sync routes as the browser calls them. The session cookie travels with every request. Every
 // failure, including no network, is a plain outcome the client acts on; nothing here throws.
 
-/** @typedef {import("../../shared/api/v1.d.ts").StreamState} StreamState */
+/** @typedef {import("../../shared/api/v1.js").StreamState} StreamState */
 
 /**
  * @typedef {object} Failure
@@ -79,7 +79,7 @@ function unreachable() {
 }
 
 /**
- * @param {typeof fetch} [fetchImpl]
+ * @param {import("../api.js").Fetch} [fetchImpl]
  */
 export function createTransport(
   fetchImpl = (input, init) => apiFetch(input, init),

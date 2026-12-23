@@ -1,6 +1,7 @@
 // Ticket 12 audit: targeted attempts to break the learning-loop contract on a phone viewport.
 // Each probe runs in a fresh browser context. Failing checks are collected into the report and
 // the test fails at the end when any check failed.
+import { test } from "bun:test";
 import {
   type BrowserContext,
   chromium,
@@ -40,13 +41,9 @@ import {
 
 const REPORT_PATH = new URL("./last-probes.md", import.meta.url).pathname;
 
-Deno.test({
-  name: "audit: adversarial probes on a phone viewport",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const server = Deno.serve({ port: 0, onListen() {} }, app);
-    const ORIGIN = `http://127.0.0.1:${server.addr.port}`;
+test("audit: adversarial probes on a phone viewport", async () => {
+    const server = Bun.serve({ port: 0, fetch: app });
+    const ORIGIN = `http://127.0.0.1:${server.port}`;
     const browser = await chromium.launch({ headless: true });
     const errors: string[] = [];
     const consoleMessages: string[] = [];
@@ -83,9 +80,9 @@ Deno.test({
       );
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
       const text = report("Adversarial probes");
-      await Deno.writeTextFile(REPORT_PATH, text + "\n");
+      await Bun.write(REPORT_PATH, text + "\n");
       console.log("\n" + text + "\n");
     }
     const failed = results.filter((result) => !result.ok);
@@ -94,8 +91,7 @@ Deno.test({
         `${failed.length} probe checks failed; see ${REPORT_PATH}`,
       );
     }
-  },
-});
+  });
 
 type Fresh = () => Promise<{ page: Page; context: BrowserContext }>;
 

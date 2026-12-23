@@ -1,24 +1,27 @@
-// learn/jsdoc-no-any: every `any` inside a JSDoc type is reported at its own position, and nothing
+// jsdoc-no-any: every `any` inside a JSDoc type is reported at its own position, and nothing
 // outside a type is.
-import { assertEquals } from "@std/assert";
-import plugin, { findJsdocAny } from "../../lint/plugin.ts";
+import { expect, test } from "bun:test";
+import {
+  findJsdocAny,
+  lintSource,
+  position,
+} from "../../lint/jsdoc-no-any.ts";
 
-/** The source text each report points at, in order. */
+/** The source text each finding points at, in order. */
 function reported(source: string): string[] {
-  return Deno.lint.runPlugin(plugin, "sample.js", source).map((diagnostic) =>
-    source.slice(diagnostic.range[0], diagnostic.range[1])
+  return lintSource("sample.js", source).map(({ start, end }) =>
+    source.slice(start, end)
   );
 }
 
-/** Report positions as 1-based `line:column`. */
+/** Finding positions as 1-based `line:column`. */
 function positions(source: string): string[] {
-  return Deno.lint.runPlugin(plugin, "sample.js", source).map((diagnostic) => {
-    const before = source.slice(0, diagnostic.range[0]).split("\n");
-    return `${before.length}:${before.at(-1)!.length + 1}`;
-  });
+  return lintSource("sample.js", source).map(({ start }) =>
+    position(source, start)
+  );
 }
 
-Deno.test("any is reported in every type-bearing tag, at its own position", () => {
+test("any is reported in every type-bearing tag, at its own position", () => {
   const source = [
     "// @ts-check",
     "/**",
@@ -33,7 +36,7 @@ Deno.test("any is reported in every type-bearing tag, at its own position", () =
     "/** @template {any} T */",
     "",
   ].join("\n");
-  assertEquals(reported(source), [
+  expect(reported(source)).toStrictEqual([
     "any",
     "any",
     "any",
@@ -42,7 +45,7 @@ Deno.test("any is reported in every type-bearing tag, at its own position", () =
     "any",
     "any",
   ]);
-  assertEquals(positions(source), [
+  expect(positions(source)).toStrictEqual([
     "3:12",
     "4:18",
     "5:37",
@@ -53,19 +56,19 @@ Deno.test("any is reported in every type-bearing tag, at its own position", () =
   ]);
 });
 
-Deno.test("the JSDoc wildcard * is reported where it stands for a whole type", () => {
-  assertEquals(findJsdocAny("* @type {*} "), [{
+test("the JSDoc wildcard * is reported where it stands for a whole type", () => {
+  expect(findJsdocAny("* @type {*} ")).toStrictEqual([{
     start: 9,
     end: 10,
     token: "*",
   }]);
-  assertEquals(findJsdocAny("* @param {Array<*>} x").map((f) => f.token), [
+  expect(findJsdocAny("* @param {Array<*>} x").map((f) => f.token)).toStrictEqual([
     "*",
   ]);
-  assertEquals(findJsdocAny("* @param {*[]} x").map((f) => f.token), ["*"]);
+  expect(findJsdocAny("* @param {*[]} x").map((f) => f.token)).toStrictEqual(["*"]);
 });
 
-Deno.test("a multi-line type is read across its continuation lines without flagging their *", () => {
+test("a multi-line type is read across its continuation lines without flagging their *", () => {
   const text = [
     "*",
     " * @typedef {{ valid: true, fingerprint: string,",
@@ -74,10 +77,10 @@ Deno.test("a multi-line type is read across its continuation lines without flagg
     " *   detail: any }} Rejected",
     " ",
   ].join("\n");
-  assertEquals(findJsdocAny(text).map((finding) => finding.token), ["any"]);
+  expect(findJsdocAny(text).map((finding) => finding.token)).toStrictEqual(["any"]);
 });
 
-Deno.test("prose, names containing any, string literal types and plain comments are not reported", () => {
+test("prose, names containing any, string literal types and plain comments are not reported", () => {
   const source = [
     "/**",
     " * Accepts any value; returns anything but `any`.",
@@ -91,9 +94,9 @@ Deno.test("prose, names containing any, string literal types and plain comments 
     "// @type {any}",
     "",
   ].join("\n");
-  assertEquals(reported(source), []);
+  expect(reported(source)).toStrictEqual([]);
 });
 
-Deno.test("an unclosed type is skipped rather than read past the comment", () => {
-  assertEquals(findJsdocAny("* @param {Array<any a"), []);
+test("an unclosed type is skipped rather than read past the comment", () => {
+  expect(findJsdocAny("* @param {Array<any a")).toStrictEqual([]);
 });

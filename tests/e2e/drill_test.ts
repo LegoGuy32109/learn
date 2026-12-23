@@ -1,6 +1,7 @@
 // Drill mode on a phone viewport: every Question once, feedback with belief and correcting Card,
 // a reload halfway that resumes the same Question, a summary that lists each Concept, and a shelf
 // and learning checkpoint that are exactly as they were before the drill.
+import { test } from "bun:test";
 import type { StoreName, Stores } from "../support/stores.ts";
 import { chromium, expect, type Page } from "@playwright/test";
 import { DEMO_LESSON as lesson } from "../support/demo-lesson.ts";
@@ -53,14 +54,9 @@ async function snapshot(page: Page): Promise<Snapshot> {
   };
 }
 
-Deno.test({
-  name:
-    "drill asks every Question, resumes after a reload, and leaves the shelf Not started",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const server = Deno.serve({ port: 0, onListen() {} }, app);
-    const ORIGIN = `http://127.0.0.1:${server.addr.port}`;
+test("drill asks every Question, resumes after a reload, and leaves the shelf Not started", async () => {
+    const server = Bun.serve({ port: 0, fetch: app });
+    const ORIGIN = `http://127.0.0.1:${server.port}`;
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -192,7 +188,6 @@ Deno.test({
       expect(errors).toEqual([]);
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

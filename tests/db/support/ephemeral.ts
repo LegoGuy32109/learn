@@ -14,8 +14,8 @@ export interface EphemeralDatabase {
 }
 
 function platform(): { api: string; headers: HeadersInit } {
-  const apiKey = Deno.env.get("TURSO_API_KEY");
-  const org = Deno.env.get("TURSO_ORG_SLUG");
+  const apiKey = process.env.TURSO_API_KEY;
+  const org = process.env.TURSO_ORG_SLUG;
   if (!apiKey || !org) {
     throw new Error(
       "TURSO_API_KEY and TURSO_ORG_SLUG must be set to create an ephemeral database",

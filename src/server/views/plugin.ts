@@ -47,7 +47,7 @@ export function pluginPage(origin: string): string {
     ),
     `<p>Archive: ${link(links.archive)}</p>`,
     "</section>",
-    `<section><h2>3. Copy the one skill</h2><p>Everything the skill needs is inside <code>skills/${SKILL_NAME}/</code>: the instructions, the authoring rules, the schema and diagnostics references, the bundled validator and two scripts. Copy that directory into <code>~/.claude/skills/${SKILL_NAME}</code> and the skill is available without the plugin. The scripts run under Node 20+ or Deno.</p>`,
+    `<section><h2>3. Copy the one skill</h2><p>Everything the skill needs is inside <code>skills/${SKILL_NAME}/</code>: the instructions, the authoring rules, the schema and diagnostics references, the bundled validator and two scripts. Copy that directory into <code>~/.claude/skills/${SKILL_NAME}</code> and the skill is available without the plugin. The scripts run under Node 20+ or Bun.</p>`,
     `<p>Start from ${link(links.skill, "SKILL.md")}.</p>`,
     "</section>",
     "<section><h2>The token</h2><p>The skill reads your bearer token from the <code>LEARN_TOKEN</code> environment variable of the shell that runs the agent. It never prints the token, never writes it into a lesson or a log and never passes it on a command line. Mint one with the <code>lessons:write</code> scope using the site's <code>token:mint</code> task.</p>",

@@ -4,7 +4,8 @@
 // hand the reducers the union; a 409 never moves the local stream, only the explicit adoption does;
 // and every request failing leaves every event in the outbox with a sensible state.
 import type { RecordedEvent } from "../../src/client/learning/session.js";
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import {
   BATCH_SIZE,
   createSyncClient,
@@ -276,7 +277,7 @@ function harness() {
   return { repository, server, timers, client, states, statuses };
 }
 
-Deno.test("the retry delay doubles from one second and caps at one minute", async () => {
+test("the retry delay doubles from one second and caps at one minute", async () => {
   const h = harness();
   h.client.setEnabled(true);
   h.client.attach(SCOPE);
@@ -289,13 +290,10 @@ Deno.test("the retry delay doubles from one second and caps at one minute", asyn
     delays.push(next);
     await h.timers.run(next);
   }
-  assertEquals(
-    delays,
-    [1, 2, 4, 8, 16, 32, 60, 60].map((seconds) => seconds * RETRY_BASE_MS),
-  );
+  expect(delays).toStrictEqual([1, 2, 4, 8, 16, 32, 60, 60].map((seconds) => seconds * RETRY_BASE_MS));
 });
 
-Deno.test("an event enters the outbox before the UI is told, and no request leaves before a render kicks the client", async () => {
+test("an event enters the outbox before the UI is told, and no request leaves before a render kicks the client", async () => {
   const h = harness();
   h.client.setEnabled(true);
   let merged = 0;
@@ -303,22 +301,22 @@ Deno.test("an event enters the outbox before the UI is told, and no request leav
   // The session's write path: store plus outbox in one step, then the UI hook, then the render kicks.
   const made = event("lesson_started");
   await h.repository.appendOutgoing("learning_events", made);
-  assertEquals((await h.repository.outbox()).map((entry) => entry.id), [
+  expect((await h.repository.outbox()).map((entry) => entry.id)).toStrictEqual([
     made.id,
   ]);
-  assertEquals(h.server.calls, [], "nothing left before the render");
+  expect(h.server.calls, "nothing left before the render").toStrictEqual([]);
   h.client.kick();
-  assertEquals(h.server.calls, [], "kick only schedules");
+  expect(h.server.calls, "kick only schedules").toStrictEqual([]);
   await h.timers.run(KICK_DELAY_MS - 1);
-  assertEquals(h.server.calls, []);
+  expect(h.server.calls).toStrictEqual([]);
   await h.timers.run(1);
-  assertEquals(h.server.calls.slice(0, 1), ["push:learning_events:1"]);
-  assertEquals((await h.repository.outbox()).length, 0);
-  assertEquals(h.statuses().at(-1), "synced");
-  assertEquals(merged, 0, "our own events coming back are not a merge");
+  expect(h.server.calls.slice(0, 1)).toStrictEqual(["push:learning_events:1"]);
+  expect((await h.repository.outbox()).length).toStrictEqual(0);
+  expect(h.statuses().at(-1)).toStrictEqual("synced");
+  expect(merged, "our own events coming back are not a merge").toStrictEqual(0);
 });
 
-Deno.test("uploads are bounded batches per stream and epoch; repeated kicks coalesce into one cycle", async () => {
+test("uploads are bounded batches per stream and epoch; repeated kicks coalesce into one cycle", async () => {
   const h = harness();
   h.client.setEnabled(true);
   h.client.attach(SCOPE);
@@ -339,17 +337,17 @@ Deno.test("uploads are bounded batches per stream and epoch; repeated kicks coal
   h.client.kick();
   await h.timers.run(KICK_DELAY_MS * 3);
   const pushes = h.server.calls.filter((call) => call.startsWith("push:"));
-  assertEquals(pushes, [
+  expect(pushes).toStrictEqual([
     `push:learning_events:${BATCH_SIZE}`,
     `push:learning_events:${BATCH_SIZE}`,
     "push:learning_events:3",
     "push:navigation_events:2",
   ]);
-  assertEquals(h.server.stored.learning_events.size, BATCH_SIZE * 2 + 3);
-  assertEquals((await h.repository.outbox()).length, 0);
+  expect(h.server.stored.learning_events.size).toStrictEqual(BATCH_SIZE * 2 + 3);
+  expect((await h.repository.outbox()).length).toStrictEqual(0);
 });
 
-Deno.test("a response lost after the server accepted a batch is retried with backoff and duplicates nothing", async () => {
+test("a response lost after the server accepted a batch is retried with backoff and duplicates nothing", async () => {
   const h = harness();
   h.client.setEnabled(true);
   h.client.attach(SCOPE);
@@ -359,40 +357,21 @@ Deno.test("a response lost after the server accepted a batch is retried with bac
   }
   h.server.fail({ status: 0, loseResponse: true });
   await h.client.flush();
-  assertEquals(
-    h.server.stored.learning_events.size,
-    2,
-    "the server accepted the batch",
-  );
-  assertEquals(
-    (await h.repository.outbox()).length,
-    2,
-    "the client never learned that, so the events stay queued",
-  );
-  assertEquals(
-    h.statuses().at(-1),
-    "local",
-    "an unreachable network reads as Saved on this device",
-  );
-  assertEquals(h.timers.pending(), [RETRY_BASE_MS]);
+  expect(h.server.stored.learning_events.size, "the server accepted the batch").toStrictEqual(2);
+  expect((await h.repository.outbox()).length, "the client never learned that, so the events stay queued").toStrictEqual(2);
+  expect(h.statuses().at(-1), "an unreachable network reads as Saved on this device").toStrictEqual("local");
+  expect(h.timers.pending()).toStrictEqual([RETRY_BASE_MS]);
   h.server.fail(null);
   await h.timers.run(RETRY_BASE_MS);
-  assertEquals(
-    h.server.calls.filter((call) => call.startsWith("push:")).length,
-    2,
-  );
-  assertEquals(
-    h.server.stored.learning_events.size,
-    2,
-    "the retry stored nothing twice",
-  );
-  assertEquals((await h.repository.outbox()).length, 0);
-  assertEquals(h.statuses().at(-1), "synced");
+  expect(h.server.calls.filter((call) => call.startsWith("push:")).length).toStrictEqual(2);
+  expect(h.server.stored.learning_events.size, "the retry stored nothing twice").toStrictEqual(2);
+  expect((await h.repository.outbox()).length).toStrictEqual(0);
+  expect(h.statuses().at(-1)).toStrictEqual("synced");
   // Local stores hold each event once too: the pull returned our own events and they were not re-added.
-  assertEquals((await h.repository.events("learning_events")).length, 2);
+  expect((await h.repository.events("learning_events")).length).toStrictEqual(2);
 });
 
-Deno.test("with every request failing, learning continues, every event stays in the outbox, and backoff grows and caps", async () => {
+test("with every request failing, learning continues, every event stays in the outbox, and backoff grows and caps", async () => {
   const h = harness();
   h.client.setEnabled(true);
   h.client.attach(SCOPE);
@@ -405,13 +384,9 @@ Deno.test("with every request failing, learning continues, every event stays in 
     h.client.kick();
     await h.timers.run(KICK_DELAY_MS);
   }
-  assertEquals((await h.repository.outbox()).length, 5);
-  assertEquals(
-    (await h.repository.events("learning_events")).length,
-    5,
-    "the local store is authoritative and complete",
-  );
-  assertEquals(h.statuses().at(-1), "failed");
+  expect((await h.repository.outbox()).length).toStrictEqual(5);
+  expect((await h.repository.events("learning_events")).length, "the local store is authoritative and complete").toStrictEqual(5);
+  expect(h.statuses().at(-1)).toStrictEqual("failed");
   // Five failed cycles already happened, one per kick, so the backoff is at its fifth step.
   const delays: number[] = [];
   for (let i = 0; i < 6; i++) {
@@ -419,56 +394,41 @@ Deno.test("with every request failing, learning continues, every event stays in 
     delays.push(next);
     await h.timers.run(next);
   }
-  assertEquals(
-    delays,
-    [16, 32, 60, 60, 60, 60].map((seconds) => seconds * RETRY_BASE_MS),
-  );
-  assertEquals(
-    (await h.repository.outbox()).length,
-    5,
-    "still queued after every failure",
-  );
+  expect(delays).toStrictEqual([16, 32, 60, 60, 60, 60].map((seconds) => seconds * RETRY_BASE_MS));
+  expect((await h.repository.outbox()).length, "still queued after every failure").toStrictEqual(5);
   h.server.fail({ status: 0 });
   await h.timers.run(h.timers.pending()[0]);
-  assertEquals(
-    h.statuses().at(-1),
-    "local",
-    "offline after a server error reads as Saved on this device",
-  );
+  expect(h.statuses().at(-1), "offline after a server error reads as Saved on this device").toStrictEqual("local");
   h.server.fail(null);
   await h.client.wake();
-  assertEquals((await h.repository.outbox()).length, 0);
-  assertEquals(h.statuses().at(-1), "synced");
+  expect((await h.repository.outbox()).length).toStrictEqual(0);
+  expect(h.statuses().at(-1)).toStrictEqual("synced");
 });
 
-Deno.test("the four states follow the network: local, syncing, synced, failed", async () => {
+test("the four states follow the network: local, syncing, synced, failed", async () => {
   const h = harness();
   h.client.setEnabled(true);
   h.client.attach(SCOPE);
-  assertEquals(h.statuses().at(-1), "local");
+  expect(h.statuses().at(-1)).toStrictEqual("local");
   await h.repository.appendOutgoing("learning_events", event("lesson_started"));
   h.client.kick();
   await h.timers.run(KICK_DELAY_MS);
   assert(h.statuses().includes("syncing"));
-  assertEquals(h.statuses().at(-1), "synced");
+  expect(h.statuses().at(-1)).toStrictEqual("synced");
   h.server.fail({ status: 500 });
   await h.repository.appendOutgoing("learning_events", event("lesson_started"));
   await h.client.flush();
-  assertEquals(h.statuses().at(-1), "failed");
+  expect(h.statuses().at(-1)).toStrictEqual("failed");
   h.server.fail({ status: 0 });
   await h.client.flush();
-  assertEquals(h.statuses().at(-1), "local");
+  expect(h.statuses().at(-1)).toStrictEqual("local");
   h.client.setEnabled(false);
-  assertEquals(h.statuses().at(-1), "hidden");
+  expect(h.statuses().at(-1)).toStrictEqual("hidden");
   await h.client.flush();
-  assertEquals(
-    h.server.calls.filter((call) => call.startsWith("push:")).length,
-    3,
-    "a guest sends nothing",
-  );
+  expect(h.server.calls.filter((call) => call.startsWith("push:")).length, "a guest sends nothing").toStrictEqual(3);
 });
 
-Deno.test("pull merges by id across pages, never by id order, and hands the reducers the union once", async () => {
+test("pull merges by id across pages, never by id order, and hands the reducers the union once", async () => {
   const h = harness();
   h.client.setEnabled(true);
   const merges: number[] = [];
@@ -493,38 +453,31 @@ Deno.test("pull merges by id across pages, never by id order, and hands the redu
   h.server.pageSize(2);
   await h.client.flush();
   const local = await h.repository.events("learning_events");
-  assertEquals(local.length, 6);
-  assertEquals(
-    new Set(local.map((made) => made.id)),
-    new Set([mine.id, ...remote.map((made) => made.id)]),
-  );
-  assertEquals(
-    merges,
-    [6],
-    "one merge after the whole pull, with the full union",
-  );
+  expect(local.length).toStrictEqual(6);
+  expect(new Set(local.map((made) => made.id))).toStrictEqual(new Set([mine.id, ...remote.map((made) => made.id)]));
+  expect(merges, "one merge after the whole pull, with the full union").toStrictEqual([6]);
   const pulls = h.server.calls.filter((call) =>
     call.startsWith("pull:learning_events")
   );
   assert(pulls.length >= 3, `paged: ${pulls.join(", ")}`);
   // A second cycle starts from the saved cursor and pulls nothing new.
   await h.client.flush();
-  assertEquals(merges, [6]);
-  assertEquals((await h.repository.events("learning_events")).length, 6);
+  expect(merges).toStrictEqual([6]);
+  expect((await h.repository.events("learning_events")).length).toStrictEqual(6);
   // A later remote event arrives after the cursor.
   const late = event("card_seen", { cardId: "late" });
   await h.server.transport.push("learning_events", SCOPE, [late]);
   await h.client.flush();
-  assertEquals(merges, [6, 7]);
+  expect(merges).toStrictEqual([6, 7]);
 });
 
-Deno.test("a newer epoch on the server is reported, never applied on its own, and applied only by the explicit discard", async () => {
+test("a newer epoch on the server is reported, never applied on its own, and applied only by the explicit discard", async () => {
   const h = harness();
   h.client.setEnabled(true);
   h.client.attach(SCOPE);
   await h.repository.appendOutgoing("learning_events", event("lesson_started"));
   await h.client.flush();
-  assertEquals(h.statuses().at(-1), "synced");
+  expect(h.statuses().at(-1)).toStrictEqual("synced");
   // Another device discarded: the server stream is now at epoch 1.
   h.server.discardTo(1);
   await h.repository.appendOutgoing(
@@ -533,58 +486,42 @@ Deno.test("a newer epoch on the server is reported, never applied on its own, an
   );
   await h.client.flush();
   const state = h.states.at(-1)!;
-  assertEquals(state.status, "failed");
-  assertEquals(state.remote, {
+  expect(state.status).toStrictEqual("failed");
+  expect(state.remote).toStrictEqual({
     lessonId: LESSON,
     lessonRevisionId: "newer-revision",
     epoch: 1,
   });
-  assertEquals(h.repository.streams.size, 0, "the local stream did not move");
-  assertEquals(
-    (await h.repository.events("learning_events")).length,
-    2,
-    "local evidence is kept",
-  );
-  assertEquals(
-    (await h.repository.outbox()).length,
-    0,
-    "the refused event is no longer retried",
-  );
-  assertEquals(
-    h.timers.pending(),
-    [],
-    "no retry: only the learner can resolve this",
-  );
+  expect(h.repository.streams.size, "the local stream did not move").toStrictEqual(0);
+  expect((await h.repository.events("learning_events")).length, "local evidence is kept").toStrictEqual(2);
+  expect((await h.repository.outbox()).length, "the refused event is no longer retried").toStrictEqual(0);
+  expect(h.timers.pending(), "no retry: only the learner can resolve this").toStrictEqual([]);
   const adopted = await h.client.adoptRemoteEpoch();
-  assertEquals(adopted, { id: LESSON, revisionId: "newer-revision", epoch: 1 });
-  assertEquals(h.repository.streams.get(LESSON), adopted);
-  assertEquals(h.states.at(-1)!.remote, null);
+  expect(adopted).toStrictEqual({ id: LESSON, revisionId: "newer-revision", epoch: 1 });
+  expect(h.repository.streams.get(LESSON) ?? null).toStrictEqual(adopted);
+  expect(h.states.at(-1)!.remote).toStrictEqual(null);
 });
 
-Deno.test("permanent refusals drop the batch from the outbox and read as failed; a 401 turns the client off", async () => {
+test("permanent refusals drop the batch from the outbox and read as failed; a 401 turns the client off", async () => {
   const h = harness();
   h.client.setEnabled(true);
   h.client.attach(SCOPE);
   await h.repository.appendOutgoing("learning_events", event("lesson_started"));
   h.server.fail({ status: 422, code: "events.rejected" });
   await h.client.flush();
-  assertEquals((await h.repository.outbox()).length, 0);
-  assertEquals(h.statuses().at(-1), "failed");
-  assertEquals(h.timers.pending(), [], "a 422 is not retried");
+  expect((await h.repository.outbox()).length).toStrictEqual(0);
+  expect(h.statuses().at(-1)).toStrictEqual("failed");
+  expect(h.timers.pending(), "a 422 is not retried").toStrictEqual([]);
   h.server.fail({ status: 401 });
   await h.repository.appendOutgoing("learning_events", event("lesson_started"));
   await h.client.flush();
-  assertEquals(h.statuses().at(-1), "hidden");
-  assertEquals(
-    (await h.repository.outbox()).length,
-    1,
-    "a guest's events wait for the next sign-in",
-  );
+  expect(h.statuses().at(-1)).toStrictEqual("hidden");
+  expect((await h.repository.outbox()).length, "a guest's events wait for the next sign-in").toStrictEqual(1);
 });
 
-Deno.test("announce pushes an empty batch for the new epoch so the server stream advances", async () => {
+test("announce pushes an empty batch for the new epoch so the server stream advances", async () => {
   const h = harness();
   h.client.setEnabled(true);
   await h.client.announce({ ...SCOPE, epoch: 3 });
-  assertEquals(h.server.calls, ["push:learning_events:0"]);
+  expect(h.server.calls).toStrictEqual(["push:learning_events:0"]);
 });

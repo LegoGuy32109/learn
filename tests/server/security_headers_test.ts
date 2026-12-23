@@ -1,12 +1,14 @@
 // Ticket 26: every HTTPS response carries Strict-Transport-Security; a plain
 // http://localhost request never does, so a browser does not remember HSTS for
 // the port-less development host.
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import {
   createApp,
   fixtureDependencies,
   HSTS_VALUE,
   isSecureRequest,
+  publicRequest,
 } from "../../src/app.ts";
 
 const app = createApp(await fixtureDependencies());
@@ -15,40 +17,40 @@ const HSTS = "strict-transport-security";
 /** A page, an API document and a problem response: the three response shapes the wrapper sees. */
 const PATHS = ["/", "/api/v1/capabilities", "/no/such/route"];
 
-Deno.test("every HTTPS response carries HSTS with a max-age of at least 180 days", async () => {
+test("every HTTPS response carries HSTS with a max-age of at least 180 days", async () => {
   for (const path of PATHS) {
     const response = await app(new Request(`https://learn.example${path}`));
     const value = response.headers.get(HSTS);
-    assertEquals(value, HSTS_VALUE, path);
+    expect(value, path).toStrictEqual(HSTS_VALUE);
     const maxAge = Number(value?.match(/max-age=(\d+)/)?.[1] ?? 0);
     assert(maxAge >= 15552000, `${path}: max-age ${maxAge} is under 180 days`);
     await response.body?.cancel();
   }
 });
 
-Deno.test("the problem response for a missing route is still a problem document with HSTS", async () => {
+test("the problem response for a missing route is still a problem document with HSTS", async () => {
   const response = await app(
     new Request("https://learn.example/no/such/route"),
   );
-  assertEquals(response.status, 404);
+  expect(response.status).toStrictEqual(404);
   assert(
     response.headers.get("content-type")?.startsWith(
       "application/problem+json",
     ),
   );
-  assertEquals(response.headers.get(HSTS), HSTS_VALUE);
+  expect(response.headers.get(HSTS)).toStrictEqual(HSTS_VALUE);
   await response.body?.cancel();
 });
 
-Deno.test("a plain http://localhost request carries no HSTS", async () => {
+test("a plain http://localhost request carries no HSTS", async () => {
   for (const path of PATHS) {
     const response = await app(new Request(`http://localhost:8000${path}`));
-    assertEquals(response.headers.get(HSTS), null, path);
+    expect(response.headers.get(HSTS), path).toStrictEqual(null);
     await response.body?.cancel();
   }
 });
 
-Deno.test("a request the edge forwarded from HTTPS counts as secure", () => {
+test("a request the edge forwarded from HTTPS counts as secure", () => {
   assert(isSecureRequest(new Request("https://learn.example/")));
   assert(
     isSecureRequest(
@@ -74,7 +76,7 @@ Deno.test("a request the edge forwarded from HTTPS counts as secure", () => {
   );
 });
 
-Deno.test("every response says nosniff and same-origin referrers", async () => {
+test("every response says nosniff and same-origin referrers", async () => {
   for (
     const url of [
       "https://learn.example/",
@@ -82,12 +84,46 @@ Deno.test("every response says nosniff and same-origin referrers", async () => {
     ]
   ) {
     const response = await app(new Request(url));
-    assertEquals(
-      response.headers.get("x-content-type-options"),
-      "nosniff",
-      url,
-    );
-    assertEquals(response.headers.get("referrer-policy"), "same-origin", url);
+    expect(response.headers.get("x-content-type-options"), url).toStrictEqual("nosniff");
+    expect(response.headers.get("referrer-policy"), url).toStrictEqual("same-origin");
     await response.body?.cancel();
   }
+});
+
+// Behind Vercel's edge the server sees http://, while the browser's Origin says https://. Read as
+// it arrived, the request would look cross-site and every sign-in and sync push would be refused.
+test("a request forwarded from HTTPS keeps its method, body and headers under the public URL", async () => {
+  const request = publicRequest(
+    new Request("http://learn.example/api/v1/session?a=1", {
+      method: "POST",
+      headers: { "x-forwarded-proto": "https", cookie: "a=b" },
+      body: "sent",
+    }),
+  );
+  expect(request.url).toStrictEqual("https://learn.example/api/v1/session?a=1");
+  expect(request.method).toStrictEqual("POST");
+  expect(request.headers.get("cookie")).toStrictEqual("a=b");
+  expect(await request.text()).toStrictEqual("sent");
+  const local = new Request("http://localhost:8000/");
+  expect(publicRequest(local)).toBe(local);
+});
+
+test("behind a TLS-terminating edge, a same-site call passes and a cross-site one is refused", async () => {
+  const signOut = (origin: string) =>
+    app(
+      new Request("http://learn.example/api/v1/session", {
+        method: "DELETE",
+        headers: { "x-forwarded-proto": "https", origin },
+      }),
+    );
+  const own = await signOut("https://learn.example");
+  expect(own.status).toStrictEqual(200);
+  assert(own.headers.get("set-cookie")?.includes("Secure"));
+  expect((await signOut("https://elsewhere.example")).status).toStrictEqual(403);
+  const capabilities = await app(
+    new Request("http://learn.example/api/v1/capabilities", {
+      headers: { "x-forwarded-proto": "https" },
+    }),
+  );
+  expect(await capabilities.text()).toContain('"https://learn.example/openapi.json"');
 });

@@ -1,5 +1,5 @@
 // Personal-token lifecycle for agent harnesses: mint, list, revoke, rotate.
-// Usage: deno task token:<command> [options]   or   deno run ... scripts/tokens.ts <command> [options]
+// Usage: bun run token:<command> [options]
 // The full token is printed once by mint and rotate. It is never stored or shown again.
 
 import { createDb } from "../src/server/db.ts";
@@ -26,7 +26,7 @@ Commands:
 Run a command with --help for its options. Every command accepts --account <id>
 when the database holds more than one account, and --json for machine-readable output.`,
   mint:
-    `Usage: deno task token:mint --name <name> --scopes <scope,...> [--expires-in <duration> | --expires-at <iso>] [--account <id>] [--json]
+    `Usage: bun run token:mint --name <name> --scopes <scope,...> [--expires-in <duration> | --expires-at <iso>] [--account <id>] [--json]
 
 Options:
   --name <name>          Required. Unique among the account's active tokens (max 64 characters).
@@ -39,7 +39,7 @@ Options:
   --json                 Print { token, metadata } as JSON instead of text.
 
 The full token is printed once. Copy it now; it cannot be shown again.`,
-  list: `Usage: deno task token:list [--all] [--account <id>] [--json]
+  list: `Usage: bun run token:list [--all] [--account <id>] [--json]
 
 Options:
   --all            Include revoked tokens. By default only unrevoked tokens are listed.
@@ -48,7 +48,7 @@ Options:
 
 Shows name, prefix, scopes, created, last used, expiry and revoked time. Hashes and secrets are never stored in a readable form and never shown.`,
   revoke:
-    `Usage: deno task token:revoke (--prefix <prefix> | --name <name>) [--account <id>] [--json]
+    `Usage: bun run token:revoke (--prefix <prefix> | --name <name>) [--account <id>] [--json]
 
 Options:
   --prefix <prefix>   The token prefix shown by token:list.
@@ -58,7 +58,7 @@ Options:
 
 Revocation is immediate. The next request with that token gets 401.`,
   rotate:
-    `Usage: deno task token:rotate (--prefix <prefix> | --name <name>) [--account <id>] [--json]
+    `Usage: bun run token:rotate (--prefix <prefix> | --name <name>) [--account <id>] [--json]
 
 Options:
   --prefix <prefix>   The token prefix shown by token:list.
@@ -303,12 +303,12 @@ export async function run(
 }
 
 if (import.meta.main) {
-  const wantsHelp = Deno.args.includes("--help") || Deno.args.length === 0;
+  const wantsHelp = process.argv.slice(2).includes("--help") || process.argv.slice(2).length === 0;
   try {
     if (wantsHelp) {
-      await run(Deno.args, null as unknown as TokenAdmin, console.log);
+      await run(process.argv.slice(2), null as unknown as TokenAdmin, console.log);
     } else {
-      await run(Deno.args, new TokenAdmin(createDb()), console.log);
+      await run(process.argv.slice(2), new TokenAdmin(createDb()), console.log);
     }
   } catch (error) {
     const message =
@@ -318,6 +318,6 @@ if (import.meta.main) {
           error instanceof Error ? error.message : String(error),
         );
     console.error(redactBearerTokens(message));
-    Deno.exit(error instanceof UsageError ? 2 : 1);
+    process.exit(error instanceof UsageError ? 2 : 1);
   }
 }

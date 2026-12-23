@@ -1,7 +1,7 @@
 // @ts-check
 // The Mine shelf as pure data: what the server says the account owns, merged with what this device
 // has cached, each Lesson pinned to one revision with its progress derived from local evidence.
-// No DOM, no IndexedDB, no fetch here, so every rule is unit-tested under Deno.
+// No DOM, no IndexedDB, no fetch here, so every rule is unit-tested under Bun.
 import { reduceProgress } from "../../shared/learning/progress.js";
 import { evidenceFor } from "../learning/session.js";
 

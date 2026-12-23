@@ -1,7 +1,8 @@
 // The shelf as data: server lessons merged with cached revisions without duplicates, newest first,
 // each pinned to one revision with progress from local evidence, Outdated only when progress exists
 // on an older revision, and a discard that advances the epoch without moving progress.
-import { assert, assertEquals } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import { DEMO_LESSON as fixture } from "../support/demo-lesson.ts";
 import {
   buildShelf,
@@ -52,7 +53,7 @@ function started(revisionId: string, epoch = 0) {
   };
 }
 
-Deno.test("server lessons and cached revisions merge into one entry per Lesson, newest first", () => {
+test("server lessons and cached revisions merge into one entry per Lesson, newest first", () => {
   const shelf = buildShelf({
     cached: [
       revision(LESSON, R1, "Cached and owned"),
@@ -80,24 +81,24 @@ Deno.test("server lessons and cached revisions merge into one entry per Lesson, 
     streams: [],
     learningEvents: [],
   });
-  assertEquals(shelf.map((entry) => entry.lessonId), [
+  expect(shelf.map((entry) => entry.lessonId)).toStrictEqual([
     "server-only",
     LESSON,
     "guest-only",
   ]);
-  assertEquals(shelf.map((entry) => entry.progress.state), [
+  expect(shelf.map((entry) => entry.progress.state)).toStrictEqual([
     "not_started",
     "not_started",
     "not_started",
   ]);
-  assertEquals(shelf[0].lesson, null);
-  assertEquals(shelf[0].revisionId, "rev-s");
-  assertEquals(shelf[0].conceptCount, 3);
+  expect(shelf[0].lesson).toStrictEqual(null);
+  expect(shelf[0].revisionId).toStrictEqual("rev-s");
+  expect(shelf[0].conceptCount).toStrictEqual(3);
   assert(shelf[1].lesson);
-  assertEquals(shelf.filter((entry) => entry.lessonId === LESSON).length, 1);
+  expect(shelf.filter((entry) => entry.lessonId === LESSON).length).toStrictEqual(1);
 });
 
-Deno.test("a guest sees only what this device cached, and evidence pins the revision it was recorded against", () => {
+test("a guest sees only what this device cached, and evidence pins the revision it was recorded against", () => {
   const shelf = buildShelf({
     cached: [
       revision(LESSON, R1, "Old", "2026-09-01T00:00:00Z"),
@@ -107,14 +108,14 @@ Deno.test("a guest sees only what this device cached, and evidence pins the revi
     streams: [],
     learningEvents: [started(R1)],
   });
-  assertEquals(shelf.length, 1);
-  assertEquals(shelf[0].revisionId, R1);
-  assertEquals(shelf[0].progress.state, "in_progress");
-  assertEquals(shelf[0].outdated, false);
-  assertEquals(shelf[0].latestRevisionId, null);
+  expect(shelf.length).toStrictEqual(1);
+  expect(shelf[0].revisionId).toStrictEqual(R1);
+  expect(shelf[0].progress.state).toStrictEqual("in_progress");
+  expect(shelf[0].outdated).toStrictEqual(false);
+  expect(shelf[0].latestRevisionId).toStrictEqual(null);
 });
 
-Deno.test("Outdated appears only when progress exists on an older revision than the server's newest", () => {
+test("Outdated appears only when progress exists on an older revision than the server's newest", () => {
   const input = {
     cached: [revision(LESSON, R1, "Old")],
     remote: [remote(LESSON, R2, "New", 10)],
@@ -122,66 +123,52 @@ Deno.test("Outdated appears only when progress exists on an older revision than 
     learningEvents: [started(R1)],
   };
   const [withProgress] = buildShelf(input);
-  assertEquals(withProgress.outdated, true);
-  assertEquals(
-    withProgress.revisionId,
-    R1,
-    "progress stays pinned to the old revision",
-  );
-  assertEquals(withProgress.title, "Old");
+  expect(withProgress.outdated).toStrictEqual(true);
+  expect(withProgress.revisionId, "progress stays pinned to the old revision").toStrictEqual(R1);
+  expect(withProgress.title).toStrictEqual("Old");
 
   const [unstarted] = buildShelf({ ...input, learningEvents: [] });
-  assertEquals(unstarted.outdated, false);
-  assertEquals(
-    unstarted.revisionId,
-    R2,
-    "an unstarted lesson follows the server to the newest revision",
-  );
-  assertEquals(unstarted.lesson, null, "the newest revision is not cached yet");
+  expect(unstarted.outdated).toStrictEqual(false);
+  expect(unstarted.revisionId, "an unstarted lesson follows the server to the newest revision").toStrictEqual(R2);
+  expect(unstarted.lesson, "the newest revision is not cached yet").toStrictEqual(null);
 });
 
-Deno.test("evidence from another epoch or revision never counts", () => {
+test("evidence from another epoch or revision never counts", () => {
   const events = [started(R1, 0), started(R2, 0), started(R2, 1)];
-  assertEquals(evidenceFor(events, R2, 1).length, 1);
-  assertEquals(evidenceFor(events, R1, 1).length, 0);
+  expect(evidenceFor(events, R2, 1).length).toStrictEqual(1);
+  expect(evidenceFor(events, R1, 1).length).toStrictEqual(0);
   const [entry] = buildShelf({
     cached: [revision(LESSON, R1, "Old"), revision(LESSON, R2, "New")],
     remote: [remote(LESSON, R2, "New", 10)],
     streams: [{ id: LESSON, revisionId: R2, epoch: 1 }],
     learningEvents: [started(R1, 0)],
   });
-  assertEquals(entry.revisionId, R2);
-  assertEquals(entry.progress.state, "not_started");
-  assertEquals(entry.outdated, false);
+  expect(entry.revisionId).toStrictEqual(R2);
+  expect(entry.progress.state).toStrictEqual("not_started");
+  expect(entry.outdated).toStrictEqual(false);
 });
 
-Deno.test("discarding advances the epoch and repins; opening pins at the current epoch", () => {
+test("discarding advances the epoch and repins; opening pins at the current epoch", () => {
   const stream = { id: LESSON, revisionId: R1, epoch: 3 };
-  assertEquals(discardTo(stream, R2), { id: LESSON, revisionId: R2, epoch: 4 });
+  expect(discardTo(stream, R2)).toStrictEqual({ id: LESSON, revisionId: R2, epoch: 4 });
   const [entry] = buildShelf({
     cached: [revision(LESSON, R1, "Old")],
     remote: null,
     streams: [],
     learningEvents: [],
   });
-  assertEquals(pinOnOpen(undefined, entry), {
+  expect(pinOnOpen(undefined, entry)).toStrictEqual({
     id: LESSON,
     revisionId: R1,
     epoch: 0,
   });
-  assertEquals(pinOnOpen(stream, { ...entry, revisionId: R1 }), stream);
-  assertEquals(
-    pinOnOpen({ id: LESSON, revisionId: R1, epoch: 2 }, {
+  expect(pinOnOpen(stream, { ...entry, revisionId: R1 })).toStrictEqual(stream);
+  expect(pinOnOpen({ id: LESSON, revisionId: R1, epoch: 2 }, {
       ...entry,
       revisionId: R2,
-    }),
-    { id: LESSON, revisionId: R2, epoch: 2 },
-  );
+    })).toStrictEqual({ id: LESSON, revisionId: R2, epoch: 2 });
 });
 
-Deno.test("an empty device and no server answer is an empty shelf, not an error", () => {
-  assertEquals(
-    buildShelf({ cached: [], remote: null, streams: [], learningEvents: [] }),
-    [],
-  );
+test("an empty device and no server answer is an empty shelf, not an error", () => {
+  expect(buildShelf({ cached: [], remote: null, streams: [], learningEvents: [] })).toStrictEqual([]);
 });

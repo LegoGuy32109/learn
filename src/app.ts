@@ -1,5 +1,5 @@
 // Composition point: wires the domain route groups into one request handler.
-// Bootstrap (main.ts) chooses the adapters; this file only composes.
+// Bootstrap (server.ts) chooses the adapters; this file only composes.
 import type { Lesson } from "./shared/lessons/types.d.ts";
 import type { Dependencies } from "./server/dependencies.ts";
 import { RejectingAuthenticator } from "./server/auth.ts";
@@ -15,6 +15,7 @@ import {
   randomSessionKey,
 } from "./server/identity/sessions.ts";
 import { redactedErrorText } from "./server/identity/redaction.ts";
+import { NotFoundError } from "./server/errors.ts";
 import { problem } from "./server/http.ts";
 import { API_REVISION, API_REVISION_HEADER } from "./shared/api/revision.js";
 import type { OutdatedClientReply } from "./shared/api/v1.d.ts";
@@ -57,15 +58,26 @@ const ALWAYS_HEADERS: [string, string][] = [
 ];
 
 /**
- * Whether the request reached the application over HTTPS. Deno Deploy terminates TLS at its
- * edge; the request URL it hands the isolate is `https:`, and a proxy that rewrites the URL
- * still says so in `x-forwarded-proto`. The plain `http://localhost` development server is
+ * Whether the request reached the application over HTTPS. Vercel terminates TLS at its edge and
+ * hands Bun a plain `http:` request that says so in `x-forwarded-proto`. The plain `http://localhost` development server is
  * never secure, so a browser never remembers HSTS for the port-less localhost host.
  */
 export function isSecureRequest(request: Request): boolean {
   if (new URL(request.url).protocol === "https:") return true;
   const forwarded = request.headers.get("x-forwarded-proto") ?? "";
   return forwarded.split(",")[0].trim().toLowerCase() === "https";
+}
+
+/**
+ * The request as the visitor sent it. Behind Vercel's edge Bun sees `http:`, and every check that
+ * compares the page's origin with the request URL (cross-site refusals, passkey origins, absolute
+ * links, Secure cookies) would then see the wrong site.
+ */
+export function publicRequest(request: Request): Request {
+  const url = new URL(request.url);
+  if (url.protocol === "https:" || !isSecureRequest(request)) return request;
+  url.protocol = "https:";
+  return new Request(url, request);
 }
 
 /** The headers the wrapper adds to a response for this request. */
@@ -142,7 +154,7 @@ export function createApp(dependencies: Dependencies) {
       return response ??
         problem(404, "Not found", "No route matches this request.");
     } catch (error) {
-      if (error instanceof Deno.errors.NotFound) {
+      if (error instanceof NotFoundError) {
         return problem(404, "Not found", error.message);
       }
       // A database or network failure anywhere in a handler, including inside
@@ -155,7 +167,8 @@ export function createApp(dependencies: Dependencies) {
       );
     }
   }
-  return async function handler(request: Request): Promise<Response> {
+  return async function handler(received: Request): Promise<Response> {
+    const request = publicRequest(received);
     return withHeaders(
       await respond(request),
       responseHeaders(request, revision),
@@ -173,9 +186,7 @@ export const FIXTURE_ACCOUNT = { id: FIXTURE_OWNER_ID, displayName: "Josh" };
 export async function fixtureDependencies(): Promise<Dependencies> {
   // The bundled demo fixture; tests/shared/learning_test.ts holds it to the Lesson shape.
   const fixture = JSON.parse(
-    await Deno.readTextFile(
-      new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url),
-    ),
+    await Bun.file(new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url)).text(),
   ) as Lesson;
   return {
     lessons: new FixtureLessonRepository(fixture),

@@ -3,24 +3,18 @@
 
 /**
  * The public origin the site is reached at, and the one baked into every generated text
- * (plugin, marketplace archive URL, OpenAPI default). The custom domain learn.joshhale.me is
- * not attached yet, so this is the Deno Deploy hostname. Switching to the custom domain means
- * changing this one value (or setting LEARN_PUBLIC_ORIGIN at generation time), then running
- * `deno task plugin:generate` and `deno task deploy`. See docs/deno-deploy.md.
+ * (plugin, marketplace archive URL, OpenAPI default). Moving the site means changing this one
+ * value (or setting LEARN_PUBLIC_ORIGIN at generation time), then running
+ * `bun run plugin:generate` and deploying. See docs/vercel.md.
  */
 export const DEFAULT_PUBLIC_ORIGIN = "https://learn.joshhale.me";
 
 function configuredPublicOrigin(): string {
-  try {
-    const value = Deno.env.get("LEARN_PUBLIC_ORIGIN");
-    if (value) return new URL(value).origin;
-  } catch (error) {
-    if (!(error instanceof Deno.errors.NotCapable)) throw error;
-  }
-  return DEFAULT_PUBLIC_ORIGIN;
+  const value = process.env.LEARN_PUBLIC_ORIGIN;
+  return value ? new URL(value).origin : DEFAULT_PUBLIC_ORIGIN;
 }
 
-/** The public origin in effect: LEARN_PUBLIC_ORIGIN when set and readable, else the default. */
+/** The public origin in effect: LEARN_PUBLIC_ORIGIN when set, else the default. */
 export const PUBLIC_ORIGIN = configuredPublicOrigin();
 
 export const PLUGIN_NAME = "learn-lesson";

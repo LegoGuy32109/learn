@@ -1,5 +1,5 @@
 // @ts-check
-/** @typedef {import("../../shared/lessons/types.d.ts").Lesson} Lesson */
+/** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
 // Learner session: holds the loaded evidence for one Lesson Revision and appends new evidence
 // through the storage repository. Progress and checkpoints are projections rebuilt by shared reducers.
 // Drill evidence is a separate stream with its own checkpoint; it never feeds the progress reducer.

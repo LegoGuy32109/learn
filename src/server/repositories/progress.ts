@@ -1,6 +1,6 @@
 // Progress storage: the idempotent union of one account's learning and navigation events, and the
 // progress stream that pins each Lesson to a revision and epoch. Values are domain-shaped; row shapes
-// stay inside this file. The Turso adapter is used by main.ts; the memory adapter backs the
+// stay inside this file. The Turso adapter is used by server.ts; the memory adapter backs the
 // database-free application that browser and server tests run against.
 //
 // No projection is stored here. The checkpoint and progress are rebuilt from the streams by the

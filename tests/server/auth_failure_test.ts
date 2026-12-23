@@ -3,7 +3,8 @@
 // post-deploy 401 and pinned the behavior here.
 import type { Problem } from "../../src/shared/api/v1.d.ts";
 import { readJson } from "../support/json.ts";
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import { expect, test } from "bun:test";
+import { ok as assert } from "node:assert/strict";
 import {
   createApp,
   fixtureDependencies,
@@ -59,21 +60,17 @@ async function appWith(db: Client) {
   }
 }
 
-Deno.test("the authenticator rethrows a database failure instead of reporting unauthenticated", async () => {
+test("the authenticator rethrows a database failure instead of reporting unauthenticated", async () => {
   const authenticator = new TokenAuthenticator(
     failingDb("fetch failed: connect timeout"),
   );
   const request = new Request("http://local/api/v1/lessons", {
     headers: bearer,
   });
-  await assertRejects(
-    () => authenticator.authenticate(request, "lessons:read"),
-    Error,
-    "connect timeout",
-  );
+  await expect(authenticator.authenticate(request, "lessons:read")).rejects.toThrow("connect timeout");
 });
 
-Deno.test("a database failure on the token lookup answers 500 with a problem document", async () => {
+test("a database failure on the token lookup answers 500 with a problem document", async () => {
   const app = await appWith(failingDb("fetch failed: connect timeout"));
   const previous = console.error;
   console.error = () => {};
@@ -81,21 +78,15 @@ Deno.test("a database failure on the token lookup answers 500 with a problem doc
     const response = await app(
       new Request("http://local/api/v1/lessons", { headers: bearer }),
     );
-    assertEquals(response.status, 500);
-    assertEquals(
-      response.headers.get("content-type"),
-      "application/problem+json; charset=utf-8",
-    );
-    assertEquals(
-      (await readJson<Problem>(response)).title,
-      "Internal server error",
-    );
+    expect(response.status).toStrictEqual(500);
+    expect(response.headers.get("content-type")).toStrictEqual("application/problem+json; charset=utf-8");
+    expect((await readJson<Problem>(response)).title).toStrictEqual("Internal server error");
   } finally {
     console.error = previous;
   }
 });
 
-Deno.test("a database failure on the last_used_at update answers 500, not 401", async () => {
+test("a database failure on the last_used_at update answers 500, not 401", async () => {
   const app = await appWith(failingOnUpdateDb());
   const previous = console.error;
   console.error = () => {};
@@ -103,14 +94,14 @@ Deno.test("a database failure on the last_used_at update answers 500, not 401", 
     const response = await app(
       new Request("http://local/api/v1/lessons", { headers: bearer }),
     );
-    assertEquals(response.status, 500);
-    assertEquals((await readJson<Problem>(response)).status, 500);
+    expect(response.status).toStrictEqual(500);
+    expect((await readJson<Problem>(response)).status).toStrictEqual(500);
   } finally {
     console.error = previous;
   }
 });
 
-Deno.test("the error log never carries the bearer token", async () => {
+test("the error log never carries the bearer token", async () => {
   const logged: string[] = [];
   const previous = console.error;
   console.error = (line: unknown) => logged.push(String(line));
@@ -129,7 +120,7 @@ Deno.test("the error log never carries the bearer token", async () => {
   assert(logged.every((line) => !line.includes(hash)));
 });
 
-Deno.test("every response names the serving revision", async () => {
+test("every response names the serving revision", async () => {
   const app = createApp({
     ...await fixtureDependencies(),
     revision: "rev-abc",
@@ -143,11 +134,11 @@ Deno.test("every response names the serving revision", async () => {
     ]
   ) {
     const response = await app(new Request(`http://local${path}`));
-    assertEquals(response.headers.get(REVISION_HEADER), "rev-abc", path);
+    expect(response.headers.get(REVISION_HEADER), path).toStrictEqual("rev-abc");
     await response.body?.cancel();
   }
   const local = createApp(await fixtureDependencies());
   const response = await local(new Request("http://local/api/v1/capabilities"));
-  assertEquals(response.headers.get(REVISION_HEADER), "local");
+  expect(response.headers.get(REVISION_HEADER)).toStrictEqual("local");
   await response.body?.cancel();
 });

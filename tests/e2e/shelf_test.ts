@@ -3,6 +3,7 @@
 // offline, opens the learning URL as owner and as guest, sees Outdated after a second revision,
 // keeps the old revision, then discards with confirmation and starts the new one from Not started.
 // A guest with no network and nothing cached sees an empty shelf with an explanation.
+import { test } from "bun:test";
 import type { RevisionReply } from "../../src/shared/api/v1.d.ts";
 import { readJson } from "../support/json.ts";
 import type { StoreName, Stores } from "../support/stores.ts";
@@ -55,12 +56,7 @@ async function readStore<S extends StoreName>(
   );
 }
 
-Deno.test({
-  name:
-    "phone shelf lists the account's lessons, caches on open, works offline, and handles an outdated revision",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
+test("phone shelf lists the account's lessons, caches on open, works offline, and handles an outdated revision", async () => {
     const dependencies = await fixtureDependencies();
     dependencies.lessons = new FixtureLessonRepository(
       fixture,
@@ -72,11 +68,8 @@ Deno.test({
         scopes: ["lessons:read", "lessons:write"],
       },
     });
-    const server = Deno.serve(
-      { port: 0, onListen() {} },
-      createApp(dependencies),
-    );
-    const origin = `http://127.0.0.1:${server.addr.port}`;
+    const server = Bun.serve({ port: 0, fetch: createApp(dependencies) });
+    const origin = `http://127.0.0.1:${server.port}`;
     const setCookie = await dependencies.sessions.issue(new Request(origin), {
       accountId: FIXTURE_ACCOUNT.id,
       displayName: "Josh",
@@ -296,7 +289,6 @@ Deno.test({
       expect(errors).toEqual([]);
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });

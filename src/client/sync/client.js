@@ -4,7 +4,7 @@
 // updates, and only then does a cycle here upload it. A cycle drains the outbox in bounded batches
 // with idempotent retries, then pulls the server's events by opaque cursor, unions them by ID and
 // asks the session to replay the shared reducers. Nothing here touches the DOM or IndexedDB directly;
-// the repository, the transport and the timers are passed in so every rule is unit-tested under Deno.
+// the repository, the transport and the timers are passed in so every rule is unit-tested under Bun.
 
 /** Events per upload. Small enough that a retry after a lost response re-sends little. */
 export const BATCH_SIZE = 50;

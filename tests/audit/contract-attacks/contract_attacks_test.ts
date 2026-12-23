@@ -1,6 +1,6 @@
 // Ticket 13 audit: every contract attack, run against three implementations at once.
 //
-//   deno task audit:contract
+//   bun run audit:contract
 //
 // The three are the deployed resolution API, the validator downloaded from the deployed site and
 // run in a subprocess with no network access, and the resolver in this repository. Every fixture
@@ -10,11 +10,16 @@
 //
 // The site under attack is LEARN_BASE_URL, defaulting to the deployed origin. The duplicate-draft
 // attacks need LEARN_TOKEN (or LEARN_OWNER_TOKEN); without one they are recorded as skipped.
+import { test } from "bun:test";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { OFFLINE_PRELUDE, run } from "../../support/process.ts";
 import { parseJson, readJson } from "../../support/json.ts";
 import { type AuthoredLesson, DEMO_LESSON } from "../../support/demo-lesson.ts";
 import type { Problem, RevisionReply } from "../../../src/shared/api/v1.d.ts";
 import type { Resolution } from "../../../src/shared/authoring/resolver.js";
-import { Ajv2020 } from "ajv/2020";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import { resolveLesson } from "../../../src/shared/authoring/resolver.js";
 import { createApp, fixtureDependencies } from "../../../src/app.ts";
@@ -33,7 +38,7 @@ import {
 const here = new URL("./", import.meta.url);
 const REPORT_PATH = new URL("./last-run.md", here).pathname;
 const manifest = JSON.parse(
-  await Deno.readTextFile(new URL("manifest.json", here)),
+  await Bun.file(new URL("manifest.json", here)).text(),
 ) as Attack[];
 
 interface Attack {
@@ -72,11 +77,11 @@ const KNOWN_SCHEMA_CATALOG_MISMATCHES: Record<
 };
 
 /** The runner the downloaded validator is driven by: one result JSON per line, in argument order. */
-const RUNNER = `
+const RUNNER = `${OFFLINE_PRELUDE}
 import { resolveLesson } from "./lesson-validator.js";
 const lines = [];
-for (const path of Deno.args) {
-  lines.push(JSON.stringify(await resolveLesson(JSON.parse(await Deno.readTextFile(path)))));
+for (const path of process.argv.slice(2)) {
+  lines.push(JSON.stringify(await resolveLesson(JSON.parse(await Bun.file(path).text()))));
 }
 console.log(lines.join("\\n"));
 `;
@@ -128,19 +133,14 @@ function sized(
   return JSON.stringify(document);
 }
 
-Deno.test({
-  name:
-    "audit: contract attacks against the deployed API, the downloaded validator and the resolver",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const directory = await Deno.makeTempDir({ prefix: "learn-audit-" });
+test("audit: contract attacks against the deployed API, the downloaded validator and the resolver", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "learn-audit-"));
     try {
       await runAudit(directory);
     } finally {
-      await Deno.remove(directory, { recursive: true });
+      await rm(directory, { recursive: true });
       const text = report("Contract attacks");
-      await Deno.writeTextFile(REPORT_PATH, text + "\n");
+      await Bun.write(REPORT_PATH, text + "\n");
       console.log("\n" + text + "\n");
     }
     const failed = results.filter((result) => !result.ok);
@@ -149,8 +149,7 @@ Deno.test({
         `${failed.length} audit checks failed; see ${REPORT_PATH}`,
       );
     }
-  },
-});
+  });
 
 async function runAudit(directory: string) {
   // ---- The discovery artifacts, downloaded exactly as a stranger would -------------------------
@@ -168,11 +167,8 @@ async function runAudit(directory: string) {
       );
     },
   );
-  await Deno.writeTextFile(
-    `${directory}/lesson-validator.js`,
-    validatorSource.body,
-  );
-  await Deno.writeTextFile(`${directory}/run.js`, RUNNER);
+  await Bun.write(`${directory}/lesson-validator.js`, validatorSource.body);
+  await Bun.write(`${directory}/run.js`, RUNNER);
 
   const servedSchema = await fetchText("/api/v1/schemas/lesson/v1");
   const servedCatalog = await fetchText("/api/v1/diagnostics");
@@ -222,13 +218,13 @@ async function runAudit(directory: string) {
   const files: string[] = [];
   for (const attack of manifest) {
     const path = `${directory}/${attack.file}`;
-    await Deno.copyFile(new URL(`fixtures/${attack.file}`, here), path);
+    await copyFile(new URL(`fixtures/${attack.file}`, here), path);
     files.push(path);
   }
 
   // Two documents too large or too deep to commit are built here and attacked with the rest.
   const base = parseJson<AuthoredLesson>(
-    await Deno.readTextFile(new URL("audit-lesson.json", here)),
+    await Bun.file(new URL("audit-lesson.json", here)).text(),
   );
   const generated: Record<string, string> = {
     "generated-size-limit-plus-one.json": sized(base, 1_000_001),
@@ -239,37 +235,23 @@ async function runAudit(directory: string) {
   };
   for (const [name, content] of Object.entries(generated)) {
     const path = `${directory}/${name}`;
-    await Deno.writeTextFile(path, content);
+    await Bun.write(path, content);
     files.push(path);
   }
 
-  const command = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "--no-remote",
-      "--no-config",
-      "--no-lock",
-      "--deny-net",
-      `--allow-read=${directory}`,
-      `${directory}/run.js`,
-      ...files,
-    ],
-    cwd: directory,
-    stdout: "piped",
-    stderr: "piped",
-    env: { NO_COLOR: "1" },
-  });
   const started = performance.now();
-  const output = await command.output();
+  const output = await run(process.execPath, [
+    `${directory}/run.js`,
+    ...files,
+  ], { cwd: directory });
   const elapsed = performance.now() - started;
-  const stderr = new TextDecoder().decode(output.stderr);
   await check(
     "validator · the downloaded validator runs offline, from a temporary directory, without hanging",
     () => {
       equal(
         output.code,
         0,
-        `the validator subprocess exited ${output.code}: ${stderr}`,
+        `the validator subprocess exited ${output.code}: ${output.stderr}`,
       );
       assert(
         elapsed < 120_000,
@@ -277,7 +259,7 @@ async function runAudit(directory: string) {
       );
     },
   );
-  const validatorLines = new TextDecoder().decode(output.stdout).trimEnd()
+  const validatorLines = output.stdout.trimEnd()
     .split("\n");
   await check(
     "validator · one result per document, in order",
@@ -292,9 +274,7 @@ async function runAudit(directory: string) {
   );
 
   for (const attack of manifest) {
-    const raw = await Deno.readTextFile(
-      new URL(`fixtures/${attack.file}`, here),
-    );
+    const raw = await Bun.file(new URL(`fixtures/${attack.file}`, here)).text();
     const document = JSON.parse(raw);
     const local = JSON.stringify(await resolveLesson(document));
     const validator = byName.get(attack.file) ?? "";
@@ -735,10 +715,10 @@ async function openapiCoverage() {
 
 /** The duplicate-draft and cross-account attacks. */
 async function draftAttacks() {
-  const token = Deno.env.get("LEARN_TOKEN") ??
-    Deno.env.get("LEARN_OWNER_TOKEN");
+  const token = process.env.LEARN_TOKEN ??
+    process.env.LEARN_OWNER_TOKEN;
   const valid = parseJson<AuthoredLesson>(
-    await Deno.readTextFile(new URL("fixtures/valid-audit-lesson.json", here)),
+    await Bun.file(new URL("fixtures/valid-audit-lesson.json", here)).text(),
   );
 
   if (!token) {

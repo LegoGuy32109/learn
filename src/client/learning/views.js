@@ -1,10 +1,10 @@
 // @ts-check
 /** @typedef {import("./flow.js").Flow | import("./drill-flow.js").DrillFlow} ShellFlow */
 /** @typedef {import("../../shared/learning/progress.js").Progress} Progress */
-/** @typedef {import("../../shared/lessons/types.d.ts").Card} Card */
-/** @typedef {import("../../shared/lessons/types.d.ts").Concept} Concept */
-/** @typedef {import("../../shared/lessons/types.d.ts").Lesson} Lesson */
-/** @typedef {import("../../shared/lessons/types.d.ts").Question} Question */
+/** @typedef {import("../../shared/lessons/types.js").Card} Card */
+/** @typedef {import("../../shared/lessons/types.js").Concept} Concept */
+/** @typedef {import("../../shared/lessons/types.js").Lesson} Lesson */
+/** @typedef {import("../../shared/lessons/types.js").Question} Question */
 // Renders the Card, Question, feedback, corrective and summary views of the learning shell.
 import { shuffled } from "../../shared/learning/shuffle.js";
 import { card as findCard } from "../../shared/lessons/lesson.js";
@@ -151,7 +151,7 @@ export function questionView(concept, question, flow) {
 
 /**
  * "Every question · 4 of 12" while drilling.
- * @param {ShellFlow} flow
+ * @param {import("./drill-flow.js").DrillFlow} flow
  */
 function drillKind(flow) {
   return `Every question · ${

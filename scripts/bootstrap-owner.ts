@@ -1,3 +1,4 @@
+import { chmod } from "node:fs/promises";
 import { createDb } from "../src/server/db.ts";
 import { base64Url } from "../src/server/identity/encoding.ts";
 import { migrateDatabase } from "../src/server/migrations.ts";
@@ -6,17 +7,17 @@ import { newPersonalToken, tokenHash } from "../src/server/tokens.ts";
 const OWNER_SCOPES = ["lessons:read", "lessons:write", "account:owner"];
 
 async function setEnv(path: string, key: string, value: string): Promise<void> {
-  const current = await Deno.readTextFile(path);
+  const current = await Bun.file(path).text();
   const lines = current.split(/\r?\n/).filter((line) =>
     line && !line.startsWith(`${key}=`)
   );
   lines.push(`${key}=${value}`);
-  await Deno.writeTextFile(path, `${lines.join("\n")}\n`, { mode: 0o600 });
-  await Deno.chmod(path, 0o600);
+  await Bun.write(path, `${lines.join("\n")}\n`, { mode: 0o600 });
+  await chmod(path, 0o600);
 }
 
 async function hasEnv(path: string, key: string): Promise<boolean> {
-  const current = await Deno.readTextFile(path).catch(() => "");
+  const current = await Bun.file(path).text().catch(() => "");
   return current.split(/\r?\n/).some((line) =>
     line.startsWith(`${key}=`) && line.length > key.length + 1
   );
@@ -24,7 +25,7 @@ async function hasEnv(path: string, key: string): Promise<boolean> {
 
 const db = createDb();
 const envPath =
-  Deno.args.find((argument) => argument.startsWith("--env-path="))?.slice(
+  process.argv.slice(2).find((argument) => argument.startsWith("--env-path="))?.slice(
     "--env-path=".length,
   ) ?? ".env";
 await migrateDatabase(db);

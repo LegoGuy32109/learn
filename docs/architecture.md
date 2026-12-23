@@ -2,8 +2,8 @@
 
 ## Decision summary
 
-The application is one Deno modular monolith. It will eventually deploy as one
-Deno Deploy project backed by one Turso database. The browser receives
+The application is one Bun modular monolith. It deploys as one Vercel project
+backed by one Turso database. The browser receives
 server-rendered page shells and uses core Datastar plus small JavaScript modules
 for interaction. Datastar Rocket is not part of the baseline.
 
@@ -21,8 +21,9 @@ runtime layer:
 learn/
   AGENTS.md
   CONTEXT.md
-  deno.json
-  main.ts
+  package.json
+  vercel.json
+  server.ts
   public/
     css/
     icons/
@@ -60,7 +61,7 @@ learn/
   docs/
 ```
 
-Create directories only when the milestone has code for them. `main.ts` is
+Create directories only when the milestone has code for them. `server.ts` is
 bootstrap only. `src/app.ts` constructs the request handler. Group server
 routes by domain. Put server-rendered views in `src/server/views`.
 
@@ -142,10 +143,10 @@ fuller one; equal frontiers are broken by the later client clock, then by the
 greater event ID. The server stores no checkpoint projection and rebuilds it
 from the streams on every read.
 
-## Future deployment model
+## Deployment model
 
-The intended production shape is one Deno Deploy application and one Turso
-database. Use plural snake_case table names, including `lessons`,
+The production shape is one Vercel project and one Turso database
+(`docs/vercel.md`). Use plural snake_case table names, including `lessons`,
 `lesson_revisions`, `listings`, `progress_events`, and `activity_intervals`.
 This naming is a boundary for later migrations, not a request to create empty
 tables now.

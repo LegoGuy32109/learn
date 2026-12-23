@@ -1,17 +1,13 @@
 // Phone-sized theme settings through a real Chromium on a dark-mode device: choose olive and light,
 // see the page repaint light at once, keep the choice across a reload with no dark first paint, and
 // hand the mode back to the device.
+import { test } from "bun:test";
 import { chromium, expect } from "@playwright/test";
 import { app } from "../../src/app.ts";
 
-Deno.test({
-  name:
-    "the settings page overrides a dark device with olive and light, keeps it across reloads, and returns to the device",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const server = Deno.serve({ port: 0, onListen() {} }, app);
-    const ORIGIN = `http://127.0.0.1:${server.addr.port}`;
+test("the settings page overrides a dark device with olive and light, keeps it across reloads, and returns to the device", async () => {
+    const server = Bun.serve({ port: 0, fetch: app });
+    const ORIGIN = `http://127.0.0.1:${server.port}`;
     const browser = await chromium.launch({ headless: true });
     try {
       const page = await browser.newPage({
@@ -67,7 +63,6 @@ Deno.test({
       await expect(html).toHaveAttribute("data-accent", "olive");
     } finally {
       await browser.close();
-      await server.shutdown();
+      await server.stop(true);
     }
-  },
-});
+  });
