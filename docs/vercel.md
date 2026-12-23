@@ -7,8 +7,9 @@ nothing on Vercel holds data.
 | Item | Value |
 | --- | --- |
 | Domain | `https://learn.joshhale.me` |
-| Framework preset | `bun`, set in `vercel.json` |
+| Framework preset | None (`null` in `vercel.json`) |
 | Bun version | `1.4.x`, set in `vercel.json` |
+| Build command | `bun run vercel:output`, set in `vercel.json` |
 | Entrypoint | `server.ts` |
 | Production branch | `main` |
 
@@ -20,19 +21,49 @@ fails there first.
 Do not set `engines.bun` in `package.json` to a range that leaves out 1.4. It
 overrides `bunVersion`, and Vercel then falls back to Bun 1.3 without a warning.
 
+## No compile step
+
+Nothing in this repository is compiled, on a laptop, in CI or on Vercel. Bun runs
+the TypeScript files directly, and the browser gets its JavaScript as written.
+`bun run check` runs TypeScript as a checker only. It writes no files, and a
+deploy does not wait for it.
+
+Vercel always runs one build per deployment, and that cannot be turned off. Its
+`bun` preset would use that build to turn every server module into `.mjs`, even a
+plain JavaScript one, and to type check again. So `vercel.json` sets no preset.
+Its build command runs `scripts/vercel-output.ts`, which copies files into the
+layout that Vercel deploys as it is
+([Build Output API](https://vercel.com/docs/build-output-api)):
+
+| Path in `.vercel/output` | Content |
+| --- | --- |
+| `static/` | `public/` |
+| `functions/index.func/` | `server.ts`, `src`, `public`, `fixtures` and the runtime packages |
+| `config.json` | Static files first, then the function for every other request |
+
+The empty `installCommand` skips a full install, because the script installs only
+the runtime packages, inside the function.
+
+To run what a deploy would run, with the local database:
+
+```bash
+bun run vercel:output
+bun --env-file=.env .vercel/output/functions/index.func/index.mjs
+```
+
+When the server needs another file or directory at run time, add it to
+`SERVER_FILES` in the script.
+
 ## How a request is served
 
 Vercel serves the files under `public/` from its CDN. Every other request goes
-to one function that runs `server.ts`. Two details in `vercel.json` matter:
+to one function that runs `server.ts`. The function holds `src/client`,
+`src/shared`, `public` and `fixtures` because the server reads them from disk: it
+serves the browser modules under `/src/`, and it hashes the shell for the service
+worker.
 
-- `includeFiles` copies `src/client`, `src/shared`, `public` and `fixtures` into
-  the function as they are in the repository. The server reads them from disk:
-  it serves the browser modules under `/src/`, and it hashes the shell for the
-  service worker. Vercel compiles the modules the server imports to `.mjs`, so
-  without this setting `/src/shared/json.js` and its neighbors answer 404 and
-  the browser application does not start.
-- `headers` puts `nosniff` and the referrer policy on the files the CDN serves.
-  The application sets them on its own responses.
+`headers` in `vercel.json` puts `nosniff` and the referrer policy on the files the
+CDN serves. The application sets them on its own responses.
 
 Vercel ends TLS at its edge and hands the server a plain `http:` request with
 `x-forwarded-proto: https`. `publicRequest` in `src/app.ts` restores the public
@@ -77,8 +108,9 @@ it. The serving application never runs a migration.
 `bun run deploy` publishes the working tree with the Vercel CLI instead. It
 refuses to upload while `learn-prod` has a pending migration, and it runs the
 production smoke afterwards. It needs `bunx vercel login` and `bunx vercel link`
-once per machine. `.vercelignore` keeps env files, tests and documents out of
-the upload.
+once per machine. `.vercelignore` keeps env files and tests out of
+the upload. Its root patterns also match inside `static/`, so a rule such as
+`/docs` there would take `public/docs` off the CDN.
 
 ## Production smoke
 

@@ -1,5 +1,6 @@
 // The deployment and script configuration in vercel.json and package.json, held to account.
 import { expect, test } from "bun:test";
+import { readdir } from "node:fs/promises";
 import { ok as assert } from "node:assert/strict";
 import { parseJson } from "../support/json.ts";
 
@@ -17,6 +18,16 @@ test("the upload leaves every env file on this machine", async () => {
     new URL("../../.vercelignore", import.meta.url),
   ).text();
   expect(ignored.split("\n")).toContain(".env*");
+});
+
+// Vercel applies .vercelignore a second time, to the static files it is about to deploy.
+test("the upload rules hide nothing that the CDN serves", async () => {
+  const ignored = await Bun.file(
+    new URL("../../.vercelignore", import.meta.url),
+  ).text();
+  const served = await readdir(new URL("../../public", import.meta.url));
+  const rules = ignored.split("\n").map((rule) => rule.replaceAll("/", ""));
+  expect(served.filter((name) => rules.includes(name))).toStrictEqual([]);
 });
 
 test("production scripts load only the production env file", () => {
