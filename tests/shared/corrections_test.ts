@@ -153,6 +153,24 @@ test("a changed picture marks its Card as corrected, and no other", () => {
   ]);
 });
 
+test("a changed picture in a Question or on an option is another Question, and in the feedback it is not", () => {
+  const events = [answered(A, choice)];
+  const redone = (at: NonNullable<Lesson["media"]>[number]["at"]) => {
+    const B = revision("B", (lesson) => (lesson.media = [{ at, slides: DOT }]));
+    return carry(B, map(A, B), events).redo;
+  };
+  const [option] = concept.options;
+  expect(redone({ question: choice.id })).toEqual([concept.id]);
+  expect(redone({ concept: concept.id, option: option.id })).toEqual([
+    concept.id,
+  ]);
+  expect(
+    redone({ question: choice.id, feedback: right(A, choice.id) }),
+  ).toEqual([]);
+  expect(redone({ question: other.id })).toEqual([]);
+  expect(redone({ card: concept.cards[0].id, after: 0 })).toEqual([]);
+});
+
 test("a rewritten Question that was answered brings its Concept back, and only that one", () => {
   const B = revision("B", reword(choice));
   const second = A.questions.find(

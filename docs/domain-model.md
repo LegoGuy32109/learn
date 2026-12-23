@@ -13,6 +13,8 @@
   words in total. Slides can stand between them: still drawings, each with a
   sentence. A Card becomes Seen only when the learner chooses Continue.
   Shown as a correction, a Card is clamped to its first paragraph.
+- **Slides**: One still drawing or several in the same place. They can stand on a Card, in
+  a Question, under its feedback and on an option, which then hides its text until the answer.
 - **Option set**: Exactly three options with stable IDs, owned by a Concept and
   shared by every MCQ in it. Each MCQ names its key, so the key moves and the
   options do not.

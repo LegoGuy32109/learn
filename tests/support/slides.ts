@@ -1,5 +1,8 @@
 // Slides for tests: one valid set, and every way to break it with the code that names the mistake.
-import type { Slides as SlideSet } from "../../src/shared/lessons/types.d.ts";
+import type {
+  Question,
+  Slides as SlideSet,
+} from "../../src/shared/lessons/types.d.ts";
 import type { AuthoredLesson } from "./demo-lesson.ts";
 
 /** Three slides about a dot that crosses a line, and a label that appears on the way. */
@@ -44,11 +47,39 @@ interface Entry {
   slides: Slides;
 }
 
+const NOBODY = "00000000-0000-4000-8000-000000000000";
+
+export function ofType<T extends Question["type"]>(
+  lesson: Pick<AuthoredLesson, "questions">,
+  type: T,
+) {
+  const found = lesson.questions.find((question) => question.type === type);
+  if (!found) throw new Error(`The lesson has no ${type} Question`);
+  return found as Extract<Question, { type: T }>;
+}
+
+/** Turn an entry into one picture for each of these options, the first in its own place. */
+function onOptions(
+  { slides }: Entry,
+  lesson: { media: unknown },
+  concept: string,
+  options: { id: string }[],
+) {
+  slides.steps = [{ alt: "A dot." }];
+  lesson.media = options.map(({ id }) => ({
+    at: { concept, option: id },
+    slides,
+  }));
+}
+
 /** One broken lesson each: the code, whether the JSON Schema refuses it too, and the change that breaks it. */
 export const BROKEN_SLIDES: [
   code: string,
   schema: boolean,
-  change: (entry: Entry, lesson: { media: unknown }) => void,
+  change: (
+    entry: Entry,
+    lesson: Omit<AuthoredLesson, "media"> & { media: unknown },
+  ) => void,
 ][] = [
   ["media.list", true, (_, lesson) => (lesson.media = {})],
   ["media.entry", true, (entry) => Object.assign(entry, { sound: {} })],
@@ -56,19 +87,73 @@ export const BROKEN_SLIDES: [
   ["media.at", true, (entry) => (entry.at.after = -1)],
   ["media.at", true, (entry) => (entry.at = { question: "x" })],
   [
-    "media.at.card",
-    false,
-    (entry) => (entry.at.card = "00000000-0000-4000-8000-000000000000"),
+    "media.at",
+    true,
+    (entry, { questions: [{ id }] }) => (entry.at = { question: id, after: 1 }),
   ],
+  ["media.at.question", false, (entry) => (entry.at = { question: NOBODY })],
+  [
+    "media.at.feedback",
+    false,
+    (entry, lesson) =>
+      (entry.at = { question: ofType(lesson, "mcq").id, feedback: true }),
+  ],
+  [
+    "media.at.feedback",
+    false,
+    (entry, lesson) =>
+      (entry.at = { question: ofType(lesson, "short").id, feedback: "a" }),
+  ],
+  [
+    "media.at.option",
+    false,
+    (entry, lesson) => {
+      const [{ id, options }] = lesson.concepts;
+      onOptions(entry, lesson, id, [...options.slice(1), { id: "nobody" }]);
+    },
+  ],
+  ["media.at.card", false, (entry) => (entry.at.card = NOBODY)],
   ["media.at.after", false, (entry) => (entry.at.after = 9)],
   [
-    "media.card.limit",
+    "media.limit",
     false,
     (entry, lesson) =>
       (lesson.media = [1, 2, 3, 4].map(() => ({
         ...entry,
         slides: { ...entry.slides, steps: [{ say: "The dot." }] },
       }))),
+  ],
+  [
+    "media.limit",
+    false,
+    (entry, lesson) => {
+      const at = { question: lesson.questions[0].id };
+      lesson.media = [1, 2, 3].map(() => ({ ...entry, at }));
+    },
+  ],
+  [
+    "media.option.some",
+    false,
+    (entry, lesson) => {
+      const [{ id, options }] = lesson.concepts;
+      onOptions(entry, lesson, id, options.slice(1));
+    },
+  ],
+  [
+    "media.option.single",
+    false,
+    (entry, lesson) => {
+      const [{ id, options }] = lesson.concepts;
+      onOptions(entry, lesson, id, options);
+      Object.assign(lesson.media as Entry[], {
+        0: { ...(lesson.media as Entry[])[0], slides: DOT },
+      });
+    },
+  ],
+  [
+    "slides.step.alt",
+    false,
+    (entry) => (entry.slides.steps[0] = { alt: "The dot." }),
   ],
   ["slides.shape", true, (entry) => (entry.slides.style = "wide")],
   ["slides.box", true, (entry) => (entry.slides.box = [320])],
@@ -109,4 +194,30 @@ export function broken(
   const input = onFirstCard(lesson) as AuthoredLesson & { media: Entry[] };
   change(input.media[0], input);
   return input;
+}
+
+/** The demo lesson with one picture at every place a picture can stand. None of them names an answer. */
+export function everywhere(lesson: AuthoredLesson): AuthoredLesson {
+  const picture = (words: { say: string } | { alt: string }): SlideSet => ({
+    ...DOT,
+    steps: [words],
+  });
+  const { cards, options, id: concept } = lesson.concepts[0];
+  const mcq = ofType(lesson, "mcq");
+  const short = ofType(lesson, "short");
+  const media = [
+    { at: { card: cards[0].id, after: 0 }, slides: DOT },
+    { at: { question: mcq.id }, slides: DOT },
+    { at: { question: short.id }, slides: picture({ alt: "A dot." }) },
+    {
+      at: { question: mcq.id, feedback: mcq.key },
+      slides: picture({ say: "Under the feedback." }),
+    },
+    { at: { question: short.id, feedback: true }, slides: DOT },
+    ...options.map(({ id }, index) => ({
+      at: { concept, option: id },
+      slides: picture({ alt: `Picture ${index + 1}.` }),
+    })),
+  ];
+  return Object.assign(lesson, { media });
 }

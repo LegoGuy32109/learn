@@ -11,7 +11,14 @@ import { expect, test } from "bun:test";
 import { ok as assert } from "node:assert/strict";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
-import { BROKEN_SLIDES, broken, onFirstCard } from "../support/slides.ts";
+import {
+  BROKEN_SLIDES,
+  DOT,
+  broken,
+  everywhere,
+  ofType,
+  onFirstCard,
+} from "../support/slides.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import openapiMetaSchema from "./support/openapi-3.1-schema.json" with { type: "json" };
 import {
@@ -159,6 +166,16 @@ function mutatedDocuments(): unknown[] {
     ...BROKEN_SLIDES.map(([, , change]) =>
       broken(authoredLesson(demo.title), change),
     ),
+    mutate((input) => {
+      everywhere(input);
+      const { key } = ofType(input, "mcq");
+      const [{ options }] = input.concepts;
+      const right = options.find(({ id }) => id === key);
+      const slides = { ...DOT, steps: [{ say: right?.text }] };
+      Object.assign(input.media ?? [], {
+        1: { at: { question: ofType(input, "mcq").id }, slides },
+      });
+    }),
   ];
 }
 
@@ -220,6 +237,9 @@ test("the resolver names each mistake in Slides, and the JSON Schema refuses the
   const whole = onFirstCard(authoredLesson(demo.title));
   expect((await resolveLesson(whole)).diagnostics).toStrictEqual([]);
   assert(validate(whole), JSON.stringify(validate.errors));
+  const placed = everywhere(authoredLesson(demo.title));
+  expect((await resolveLesson(placed)).diagnostics).toStrictEqual([]);
+  assert(validate(placed), JSON.stringify(validate.errors));
   for (const [code, schema, change] of BROKEN_SLIDES) {
     const input = broken(authoredLesson(demo.title), change);
     const { diagnostics } = await resolveLesson(input);

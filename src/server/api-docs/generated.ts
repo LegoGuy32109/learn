@@ -27,6 +27,7 @@ export declare const OPTION_RATIO_MAX: number;
 export declare const KEY_LONGEST_MAX: number;
 export declare const DRAWABLE_MIN: number;
 export declare const CARD_MEDIA_MAX: number;
+export declare const QUESTION_MEDIA_MAX: number;
 export declare const SAY_MAX: number;
 `;
 }

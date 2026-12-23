@@ -66,7 +66,13 @@ export type DiagnosticCode =
   | "media.at"
   | "media.at.card"
   | "media.at.after"
-  | "media.card.limit"
+  | "media.at.question"
+  | "media.at.feedback"
+  | "media.at.option"
+  | "media.limit"
+  | "media.option.some"
+  | "media.option.single"
+  | "media.answer"
   | "slides.shape"
   | "slides.box"
   | "slides.svg"
@@ -74,6 +80,7 @@ export type DiagnosticCode =
   | "slides.steps"
   | "slides.step"
   | "slides.step.say"
+  | "slides.step.alt"
   | "slides.step.do"
   | "slides.change"
   | "slides.change.part"
@@ -100,4 +107,5 @@ export declare const OPTION_RATIO_MAX: number;
 export declare const KEY_LONGEST_MAX: number;
 export declare const DRAWABLE_MIN: number;
 export declare const CARD_MEDIA_MAX: number;
+export declare const QUESTION_MEDIA_MAX: number;
 export declare const SAY_MAX: number;

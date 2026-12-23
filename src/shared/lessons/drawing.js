@@ -107,7 +107,7 @@ export const CHANGES_ALLOWED = "show, hide, move, turn, scale, fill or stroke";
 
 /** @typedef {{ tag: string, attributes: Map<string, string>, children: (DrawnElement | string)[] }} DrawnElement */
 /** @typedef {{ id: string, show?: true, hide?: true, move?: number[], turn?: number[], scale?: number[], fill?: string, stroke?: string }} Change */
-/** @typedef {{ box: readonly number[], svg: string, steps: readonly { say?: string, do?: readonly Change[] }[] }} Drawing */
+/** @typedef {{ box: readonly number[], svg: string, steps: readonly { say?: string, alt?: string, do?: readonly Change[] }[] }} Drawing */
 
 /** The ID of a part of a drawing. @param {unknown} value @returns {value is string} */
 export function partId(value) {
@@ -233,6 +233,14 @@ export function readDrawing(svg) {
   return { root, ids, problems: [...problems] };
 }
 
+/** The words in a drawing, in the order they were written. @param {string} svg */
+export function drawingWords(svg) {
+  /** @param {DrawnElement | string} node @returns {string} */
+  const words = (node) =>
+    typeof node === "string" ? node : `${node.children.map(words).join("")} `;
+  return words(readDrawing(svg).root).trim();
+}
+
 /** @param {unknown} value @param {number} length @returns {value is number[]} */
 function numbers(value, length) {
   return (
@@ -338,7 +346,8 @@ function placedAs({ move: [x, y], turn, scale }) {
 }
 
 /**
- * One slide as an `<svg>` element for the page. The style sheet gives each color its shade.
+ * One slide as an `<svg>` element for the page. The style sheet gives each color its shade. A screen
+ * reader reads `alt` for the picture. Without one the sentence under it says what it shows.
  * @param {Drawing} drawing
  * @param {number} slide  From 0
  * @param {(color: string) => string} [shade]
@@ -372,7 +381,11 @@ export function drawSlide(
   };
   const [width, height] = box.map(Number);
   const { root } = readDrawing(svg);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" fill="${shade("ink")}" font-size="13" aria-hidden="true">${root.children
+  const alt = steps[slide].alt;
+  const spoken = alt
+    ? `role="img" aria-label="${drawnText(alt)}"`
+    : 'aria-hidden="true"';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" fill="${shade("ink")}" font-size="13" ${spoken}>${root.children
     .map(write)
     .join("")}</svg>`;
 }

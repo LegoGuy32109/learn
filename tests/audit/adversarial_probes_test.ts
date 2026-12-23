@@ -433,7 +433,7 @@ async function optionOrderPerQuestion() {
   );
   const orders = new Set(
     mcqs.map((question) => {
-      const html = questionView(concept, question, flow);
+      const html = questionView(LESSON, concept, question, flow);
       return [...html.matchAll(/data-answer="([^"]+)"/g)]
         .map((match) => match[1])
         .join(",");

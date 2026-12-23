@@ -30,7 +30,9 @@ function bindSet(box) {
     }
     dots.forEach((dot, index) => dot.classList.toggle("on", index === at));
     if (status) {
-      status.textContent = `${at + 1} of ${count}. ${says[at].textContent}`;
+      const alt = pictures[at].querySelector("svg")?.getAttribute("aria-label");
+      const words = alt ?? says[at]?.textContent ?? "";
+      status.textContent = `${at + 1} of ${count}. ${words}`;
     }
   };
 

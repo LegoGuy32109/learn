@@ -3,7 +3,7 @@
 // revision, and the learner goes on with it. Nothing is copied or restarted: the events of every
 // revision stay as they are, and these pure functions decide what each one means for one revision.
 // The browser and the server run the same ones, and the order of the events makes no difference.
-import { cardFlow } from "../lessons/lesson.js";
+import { cardFlow, optionSlides, questionSlides } from "../lessons/lesson.js";
 import { evaluateAnswer } from "./evaluate.js";
 
 /** What these rules read of a Lesson Revision. @typedef {Pick<import("../lessons/types.d.ts").Lesson, "revisionId" | "concepts" | "questions" | "media">} Taught */
@@ -30,7 +30,7 @@ const isAnswer = (event) => event.type === "question_answered";
 const spaced = (text) => String(text).replace(/\s+/g, " ").trim();
 
 /**
- * What a Question asks and what its right answer is, or null when the lesson does not have it. More
+ * What a Question asks and shows and what its right answer is, or null when the lesson does not have it. More
  * accepted spellings, a wider tolerance and other feedback leave this as it was.
  * @param {Taught} lesson
  * @param {string} questionId
@@ -45,14 +45,23 @@ export function questionWording(lesson, questionId) {
       ? [
           question.key,
           (concept?.options ?? [])
-            .map(({ id, text }) => `${id}: ${spaced(text)}`)
-            .sort(),
+            .map(({ id, text }) => [
+              `${id}: ${spaced(text)}`,
+              optionSlides(lesson, conceptId, id),
+            ])
+            .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
         ]
       : [
           spaced(question.answer),
           question.type === "numeric" ? (question.unit ?? null) : null,
         ];
-  return JSON.stringify([type, conceptId, spaced(question.stem), answer]);
+  return JSON.stringify([
+    type,
+    conceptId,
+    spaced(question.stem),
+    answer,
+    questionSlides(lesson, questionId),
+  ]);
 }
 
 /** What a Card says and shows, or null when the lesson does not have it. @param {Taught} lesson @param {string} cardId */

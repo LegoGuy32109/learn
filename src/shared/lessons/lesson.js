@@ -83,21 +83,30 @@ export const card = (lesson, id) =>
   lesson.concepts.flatMap((c) => c.cards).find((c) => c.id === id);
 
 /**
- * A Card in reading order: its paragraphs, and the Slides between them. An entry this copy of the
- * application does not know is left out, so a newer lesson still opens.
+ * The Slides at one place, in the order of the list. An entry this copy of the application does not
+ * know is left out, so a newer lesson still opens.
+ * @param {Pick<Lesson, "media">} lesson
+ * @param {(at: Record<string, unknown>) => boolean} here
+ * @returns {Slides[]}
+ */
+function slidesAt(lesson, here) {
+  return (lesson.media ?? []).flatMap(({ at, slides }) =>
+    at && slides?.svg && slides.steps && here(at) ? [slides] : [],
+  );
+}
+
+/**
+ * A Card in reading order: its paragraphs, and the Slides between them.
  * @param {Pick<Lesson, "media">} lesson
  * @param {Card} card
  * @returns {({ text: string } | { slides: Slides })[]}
  */
 export function cardFlow(lesson, card) {
-  const here = (lesson.media ?? []).filter(
-    ({ at, slides }) => at?.card === card.id && slides?.svg && slides.steps,
-  );
   /** @param {number} after */
   const slidesAfter = (after) =>
-    here
-      .filter(({ at }) => at.after === after)
-      .map(({ slides }) => ({ slides }));
+    slidesAt(lesson, (at) => at.card === card.id && at.after === after).map(
+      (slides) => ({ slides }),
+    );
   return [
     ...slidesAfter(0),
     ...card.body.flatMap((text, index) => [
@@ -105,4 +114,34 @@ export function cardFlow(lesson, card) {
       ...slidesAfter(index + 1),
     ]),
   ];
+}
+
+/** What stands under the text of a Question. @param {Pick<Lesson, "media">} lesson @param {string} questionId */
+export function questionSlides(lesson, questionId) {
+  return slidesAt(
+    lesson,
+    (at) => at.question === questionId && at.feedback === undefined,
+  );
+}
+
+/**
+ * What stands under the feedback of a Question. `answer` is the option the feedback is about, or true
+ * when the Question has one feedback.
+ * @param {Pick<Lesson, "media">} lesson
+ * @param {string} questionId
+ * @param {string | true} answer
+ */
+export function feedbackSlides(lesson, questionId, answer) {
+  return slidesAt(
+    lesson,
+    (at) => at.question === questionId && at.feedback === answer,
+  );
+}
+
+/** The picture of an option, or undefined. @param {Pick<Lesson, "media">} lesson @param {string} conceptId @param {string} optionId */
+export function optionSlides(lesson, conceptId, optionId) {
+  return slidesAt(
+    lesson,
+    (at) => at.concept === conceptId && at.option === optionId,
+  ).at(0);
 }
