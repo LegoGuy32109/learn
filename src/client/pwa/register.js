@@ -27,8 +27,9 @@ export function installPwa({ canInterrupt }) {
     notice.setAttribute("role", "status");
     notice.innerHTML =
       '<span>Update ready</span><button type="button">Reload</button>';
-    const button =
-      /** @type {HTMLButtonElement} */ (notice.querySelector("button"));
+    const button = /** @type {HTMLButtonElement} */ (
+      notice.querySelector("button")
+    );
     button.addEventListener("click", () => {
       button.disabled = true;
       worker.postMessage("SKIP_WAITING");
@@ -60,9 +61,8 @@ export function installPwa({ canInterrupt }) {
         showUpdateReady();
       }
       track(registration.installing);
-      registration.addEventListener(
-        "updatefound",
-        () => track(registration.installing),
+      registration.addEventListener("updatefound", () =>
+        track(registration.installing),
       );
       let reloaded = false;
       navigator.serviceWorker.addEventListener("controllerchange", () => {

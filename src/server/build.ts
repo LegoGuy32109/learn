@@ -67,7 +67,10 @@ export async function readShellFiles(): Promise<ShellFile[]> {
   for (const root of roots) {
     for await (const found of walk(root.directory, root.prefix)) {
       if (!servedToBrowser(found.path)) continue;
-      files.push({ path: found.path, bytes: await Bun.file(found.file).bytes() });
+      files.push({
+        path: found.path,
+        bytes: await Bun.file(found.file).bytes(),
+      });
     }
   }
   const manifest = new URL(
@@ -101,15 +104,14 @@ export async function computeBuild(
     offset += part.byteLength;
   }
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", joined));
-  const hash = Array.from(
-    digest.slice(0, 6),
-    (byte) => byte.toString(16).padStart(2, "0"),
+  const hash = Array.from(digest.slice(0, 6), (byte) =>
+    byte.toString(16).padStart(2, "0"),
   ).join("");
   const precache = [
     SHELL_PATH,
-    ...sorted.map((file) => file.path).filter((path) =>
-      !WORKER_SCRIPTS.has(path)
-    ),
+    ...sorted
+      .map((file) => file.path)
+      .filter((path) => !WORKER_SCRIPTS.has(path)),
   ];
   return { hash, precache };
 }

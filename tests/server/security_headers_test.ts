@@ -34,9 +34,9 @@ test("the problem response for a missing route is still a problem document with 
   );
   expect(response.status).toStrictEqual(404);
   assert(
-    response.headers.get("content-type")?.startsWith(
-      "application/problem+json",
-    ),
+    response.headers
+      .get("content-type")
+      ?.startsWith("application/problem+json"),
   );
   expect(response.headers.get(HSTS)).toStrictEqual(HSTS_VALUE);
   await response.body?.cancel();
@@ -77,15 +77,17 @@ test("a request the edge forwarded from HTTPS counts as secure", () => {
 });
 
 test("every response says nosniff and same-origin referrers", async () => {
-  for (
-    const url of [
-      "https://learn.example/",
-      "http://localhost:8000/api/v1/capabilities",
-    ]
-  ) {
+  for (const url of [
+    "https://learn.example/",
+    "http://localhost:8000/api/v1/capabilities",
+  ]) {
     const response = await app(new Request(url));
-    expect(response.headers.get("x-content-type-options"), url).toStrictEqual("nosniff");
-    expect(response.headers.get("referrer-policy"), url).toStrictEqual("same-origin");
+    expect(response.headers.get("x-content-type-options"), url).toStrictEqual(
+      "nosniff",
+    );
+    expect(response.headers.get("referrer-policy"), url).toStrictEqual(
+      "same-origin",
+    );
     await response.body?.cancel();
   }
 });
@@ -119,11 +121,15 @@ test("behind a TLS-terminating edge, a same-site call passes and a cross-site on
   const own = await signOut("https://learn.example");
   expect(own.status).toStrictEqual(200);
   assert(own.headers.get("set-cookie")?.includes("Secure"));
-  expect((await signOut("https://elsewhere.example")).status).toStrictEqual(403);
+  expect((await signOut("https://elsewhere.example")).status).toStrictEqual(
+    403,
+  );
   const capabilities = await app(
     new Request("http://learn.example/api/v1/capabilities", {
       headers: { "x-forwarded-proto": "https" },
     }),
   );
-  expect(await capabilities.text()).toContain('"https://learn.example/openapi.json"');
+  expect(await capabilities.text()).toContain(
+    '"https://learn.example/openapi.json"',
+  );
 });

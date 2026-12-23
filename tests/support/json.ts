@@ -3,7 +3,7 @@
 
 /** A response body read as the shape the endpoint documents. */
 export async function readJson<T>(response: Response): Promise<T> {
-  return await response.json() as T;
+  return (await response.json()) as T;
 }
 
 /** A JSON text read as the shape it is expected to hold. */

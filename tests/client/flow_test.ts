@@ -43,8 +43,8 @@ function questionById(id: string): Question {
 }
 
 function conceptOf(question: Question) {
-  const concept = lesson.concepts.find((concept) =>
-    concept.id === question.conceptId
+  const concept = lesson.concepts.find(
+    (concept) => concept.id === question.conceptId,
   );
   if (!concept) throw new Error(`No Concept owns Question ${question.id}`);
   return concept;
@@ -57,8 +57,8 @@ function correctAnswer(question: Question): string {
 
 function wrongAnswer(question: Question): string {
   if (question.type === "mcq") {
-    const distractor = conceptOf(question).options.find((option) =>
-      option.id !== question.key
+    const distractor = conceptOf(question).options.find(
+      (option) => option.id !== question.key,
     );
     if (!distractor) throw new Error(`No distractor for ${question.id}`);
     return distractor.id;
@@ -77,12 +77,12 @@ test("Continue walks every Card, then opens a shuffled Check over the drawable Q
   expect(flow.screen).toStrictEqual("question");
   expect(flow.flowKind).toStrictEqual("check");
   expect(flow.attemptId).toStrictEqual("attempt-1");
-  const drawable = poolQuestions(lesson, firstConcept.id, "drawable").map((
-    question,
-  ) => question.id);
-  const reserved = poolQuestions(lesson, firstConcept.id, "reserved").map((
-    question,
-  ) => question.id);
+  const drawable = poolQuestions(lesson, firstConcept.id, "drawable").map(
+    (question) => question.id,
+  );
+  const reserved = poolQuestions(lesson, firstConcept.id, "reserved").map(
+    (question) => question.id,
+  );
   expect(new Set(flow.queue)).toStrictEqual(new Set(drawable));
   assert(reserved.length >= 1);
   for (const id of reserved) {
@@ -95,8 +95,8 @@ test("Continue walks every Card, then opens a shuffled Check over the drawable Q
 test("the Check never draws a reserved Question for any seed or Concept", () => {
   for (const [conceptIndex, concept] of lesson.concepts.entries()) {
     const reserved = new Set(
-      poolQuestions(lesson, concept.id, "reserved").map((question) =>
-        question.id
+      poolQuestions(lesson, concept.id, "reserved").map(
+        (question) => question.id,
       ),
     );
     for (let seed = 0; seed < 50; seed++) {
@@ -106,7 +106,9 @@ test("the Check never draws a reserved Question for any seed or Concept", () => 
       }
       expect(flow.flowKind).toStrictEqual("check");
       for (const id of flow.queue) assert(!reserved.has(id));
-      expect(flow.queue.length).toStrictEqual(poolQuestions(lesson, concept.id, "drawable").length);
+      expect(flow.queue.length).toStrictEqual(
+        poolQuestions(lesson, concept.id, "drawable").length,
+      );
     }
   }
 });
@@ -119,7 +121,9 @@ test("the Wrap-up draws a reserved Question for every Concept, so it is one the 
       const question = questionById(flow.queue[index]);
       expect(question.conceptId).toStrictEqual(concept.id);
       expect(question.reserved).toStrictEqual(true);
-      expect(wrapUpQuestionId(lesson, concept, seed + index)).toStrictEqual(question.id);
+      expect(wrapUpQuestionId(lesson, concept, seed + index)).toStrictEqual(
+        question.id,
+      );
     }
   }
 });
@@ -163,11 +167,9 @@ test("a wrong Check answer offers another Question; the last one moves to the ne
 });
 
 test("a chosen distractor names the belief behind it and the Card in the same Concept that corrects it", () => {
-  for (
-    const question of lesson.questions.filter((
-      candidate,
-    ): candidate is McqQuestion => candidate.type === "mcq")
-  ) {
+  for (const question of lesson.questions.filter(
+    (candidate): candidate is McqQuestion => candidate.type === "mcq",
+  )) {
     const concept = conceptOf(question);
     for (const option of concept.options) {
       const feedback = buildFeedback(
@@ -184,8 +186,8 @@ test("a chosen distractor names the belief behind it and the Card in the same Co
         expect(feedback.cardId).toStrictEqual(null);
         continue;
       }
-      const misconception = concept.misconceptions.find((candidate) =>
-        candidate.id === question.map[option.id]
+      const misconception = concept.misconceptions.find(
+        (candidate) => candidate.id === question.map[option.id],
       );
       assert(
         misconception,
@@ -202,11 +204,9 @@ test("a chosen distractor names the belief behind it and the Card in the same Co
 });
 
 test("numeric and short answers carry the Question feedback and the Question's correcting Card", () => {
-  for (
-    const question of lesson.questions.filter((candidate) =>
-      candidate.type !== "mcq"
-    )
-  ) {
+  for (const question of lesson.questions.filter(
+    (candidate) => candidate.type !== "mcq",
+  )) {
     const right = buildFeedback(
       lesson,
       question,
@@ -235,9 +235,11 @@ test("correct feedback never auto-advances and keeps the key's feedback", () => 
   assert(submitted.correct);
   expect(submitted.flow.screen).toStrictEqual("question");
   expect(submitted.flow.queue).toStrictEqual(flow.queue);
-  expect(submitted.flow.feedback?.text).toStrictEqual(question.type === "mcq"
+  expect(submitted.flow.feedback?.text).toStrictEqual(
+    question.type === "mcq"
       ? question.feedback[question.key]
-      : question.feedback);
+      : question.feedback,
+  );
 });
 
 test("I don't know ends the Check, names the answer, and points at the correcting Card", () => {
@@ -246,32 +248,40 @@ test("I don't know ends the Check, names the answer, and points at the correctin
   expect(submitted.correct).toStrictEqual(false);
   assert(submitted.flow.feedback?.idk);
   assert(submitted.flow.feedback?.text.startsWith("The answer is"));
-  expect(submitted.flow.feedback?.cardId).toStrictEqual(submitted.question.correctingCardId);
+  expect(submitted.flow.feedback?.cardId).toStrictEqual(
+    submitted.question.correctingCardId,
+  );
   const detour = enterCorrective(lesson, submitted.flow);
   expect(detour.screen).toStrictEqual("corrective");
-  expect(current(lesson, detour)?.id).toStrictEqual(submitted.question.correctingCardId);
+  expect(current(lesson, detour)?.id).toStrictEqual(
+    submitted.question.correctingCardId,
+  );
   const back = leaveCorrective(detour);
   expect(back.screen).toStrictEqual("question");
   expect(back.queue).toStrictEqual(submitted.flow.queue);
   expect(back.detour).toStrictEqual(null);
-  expect(advance(lesson, submitted.flow, attempt).conceptIndex).toStrictEqual(1);
+  expect(advance(lesson, submitted.flow, attempt).conceptIndex).toStrictEqual(
+    1,
+  );
 });
 
 test("the corrective detour opens the misconception's Card for a chosen distractor", () => {
   const flow = afterFirstConcept();
-  const mcqIndex = flow.queue.findIndex((id) =>
-    questionById(id).type === "mcq"
+  const mcqIndex = flow.queue.findIndex(
+    (id) => questionById(id).type === "mcq",
   );
   const positioned = { ...flow, queue: flow.queue.slice(mcqIndex) };
   const question = currentQuestion(lesson, positioned);
   assert(question.type === "mcq");
   const distractor = wrongAnswer(question);
   const submitted = submitAnswer(lesson, positioned, distractor, false);
-  const misconception = conceptOf(question).misconceptions.find((candidate) =>
-    candidate.id === question.map[distractor]
+  const misconception = conceptOf(question).misconceptions.find(
+    (candidate) => candidate.id === question.map[distractor],
   );
   const detour = enterCorrective(lesson, submitted.flow);
-  expect(current(lesson, detour)?.id).toStrictEqual(misconception?.correctingCardId);
+  expect(current(lesson, detour)?.id).toStrictEqual(
+    misconception?.correctingCardId,
+  );
 });
 
 test("the Wrap-up asks one Question per Concept, retries misses, and finishes on the summary", () => {
@@ -331,30 +341,37 @@ test("Back on a Question looks back at the Concept's last Card, and Continue the
   expect(lookedBack.screen).toStrictEqual("card");
   expect(lookedBack.conceptIndex).toStrictEqual(0);
   expect(lookedBack.cardIndex).toStrictEqual(lastCard);
-  expect(current(lesson, lookedBack)?.id).toStrictEqual(firstConcept.cards[lastCard].id);
+  expect(current(lesson, lookedBack)?.id).toStrictEqual(
+    firstConcept.cards[lastCard].id,
+  );
   expect(lookedBack.detour).toStrictEqual(check);
   // Continue on the looked-back Card returns to the same unanswered Question, never a new Check.
-  expect(continueFromCard(lesson, lookedBack, { seed: 99, attemptId: "other" })).toStrictEqual(check);
+  expect(
+    continueFromCard(lesson, lookedBack, { seed: 99, attemptId: "other" }),
+  ).toStrictEqual(check);
   // Back pages through the Concept's Cards, and Continue walks forward to the Question again.
   const earlier = stepBack(lesson, lookedBack);
   expect(earlier.cardIndex).toStrictEqual(lastCard - 1);
   expect(earlier.detour).toStrictEqual(check);
-  expect(continueFromCard(
+  expect(
+    continueFromCard(
       lesson,
       continueFromCard(lesson, earlier, attempt),
       attempt,
-    )).toStrictEqual(check);
+    ),
+  ).toStrictEqual(check);
   // Feedback keeps its answer through a look-back.
   const answered = submitAnswer(
     lesson,
     check,
     wrongAnswer(currentQuestion(lesson, check)),
     false,
-  )
-    .flow;
+  ).flow;
   const fromFeedback = stepBack(lesson, answered);
   expect(fromFeedback.screen).toStrictEqual("card");
-  expect(continueFromCard(lesson, fromFeedback, attempt)).toStrictEqual(answered);
+  expect(continueFromCard(lesson, fromFeedback, attempt)).toStrictEqual(
+    answered,
+  );
 });
 
 test("Back on a correcting Card returns to the Question it interrupted", () => {
@@ -364,8 +381,7 @@ test("Back on a correcting Card returns to the Question it interrupted", () => {
     check,
     wrongAnswer(currentQuestion(lesson, check)),
     false,
-  )
-    .flow;
+  ).flow;
   const detour = enterCorrective(lesson, answered);
   expect(stepBack(lesson, detour)).toStrictEqual(answered);
 });
@@ -377,7 +393,9 @@ test("Back on the first Card of a later Concept looks back at the previous Conce
   expect(lookedBack.conceptIndex).toStrictEqual(0);
   expect(lookedBack.cardIndex).toStrictEqual(firstConcept.cards.length - 1);
   expect(lookedBack.detour).toStrictEqual(conceptTwo);
-  expect(continueFromCard(lesson, lookedBack, attempt)).toStrictEqual(conceptTwo);
+  expect(continueFromCard(lesson, lookedBack, attempt)).toStrictEqual(
+    conceptTwo,
+  );
   // A look-back never nests: paging back again keeps the original return point.
   const earlier = stepBack(lesson, lookedBack);
   expect(earlier.detour).toStrictEqual(conceptTwo);
@@ -386,7 +404,9 @@ test("Back on the first Card of a later Concept looks back at the previous Conce
   const question = currentQuestion(lesson, wrapUp);
   const concept = conceptOf(question);
   const fromWrapUp = stepBack(lesson, wrapUp);
-  expect(fromWrapUp.conceptIndex).toStrictEqual(lesson.concepts.indexOf(concept));
+  expect(fromWrapUp.conceptIndex).toStrictEqual(
+    lesson.concepts.indexOf(concept),
+  );
   expect(fromWrapUp.cardIndex).toStrictEqual(concept.cards.length - 1);
   expect(continueFromCard(lesson, fromWrapUp, attempt)).toStrictEqual(wrapUp);
 });
@@ -394,20 +414,26 @@ test("Back on the first Card of a later Concept looks back at the previous Conce
 test("MCQ option order depends on the Question as well as the seed, and is stable for a reload", async () => {
   const { optionOrder } = await import("../../src/client/learning/views.js");
   const concept = lesson.concepts[0];
-  const mcqs = lesson.questions.filter((question): question is McqQuestion =>
-    question.conceptId === concept.id && question.type === "mcq"
+  const mcqs = lesson.questions.filter(
+    (question): question is McqQuestion =>
+      question.conceptId === concept.id && question.type === "mcq",
   );
   assert(mcqs.length > 1);
   const orders = new Set(
     mcqs.map((question) =>
-      optionOrder(concept, question, { seed: 7 }).map((option) => option.id)
-        .join(",")
+      optionOrder(concept, question, { seed: 7 })
+        .map((option) => option.id)
+        .join(","),
     ),
   );
   assert(orders.size > 1);
-  const again = optionOrder(concept, mcqs[0], { seed: 7 }).map((option) =>
-    option.id
+  const again = optionOrder(concept, mcqs[0], { seed: 7 }).map(
+    (option) => option.id,
   );
-  expect(again).toStrictEqual(optionOrder(concept, mcqs[0], { seed: 7 }).map((option) => option.id));
-  expect(new Set(again)).toStrictEqual(new Set(concept.options.map((option) => option.id)));
+  expect(again).toStrictEqual(
+    optionOrder(concept, mcqs[0], { seed: 7 }).map((option) => option.id),
+  );
+  expect(new Set(again)).toStrictEqual(
+    new Set(concept.options.map((option) => option.id)),
+  );
 });

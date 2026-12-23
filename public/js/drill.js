@@ -64,8 +64,8 @@ async function once(work) {
 export async function startDrilling(session, nav) {
   session.surface = "drill";
   if (!session.drillFlow) {
-    session.drillFlow = session.savedDrillCheckpoint ||
-      startDrill(session.lesson, newRun());
+    session.drillFlow =
+      session.savedDrillCheckpoint || startDrill(session.lesson, newRun());
   }
   await session.saveDrillCheckpoint();
   await nav.show("drill", nav.drillPath);
@@ -80,33 +80,36 @@ export function renderDrill(root, session, nav) {
   const lesson = session.lesson;
   const flow = openDrillFlow(session);
   const outcomes = reduceDrill(lesson, session.drillEvents, flow.runId);
-  const close =
-    `<button class="close" data-action="overview" aria-label="Close drill">${
-      icon(CLOSE)
-    }</button>`;
-  const header = `<header class="shellhead">${
-    backButton("back", "Back")
-  }<h1>${lesson.title}</h1>${close}</header>`;
-  const body = flow.screen === "summary"
-    ? drillSummaryView(outcomes)
-    : regionView(
-      lesson,
-      flow,
-      activeConcept(lesson, flow),
-      current(lesson, flow),
-    );
+  const close = `<button class="close" data-action="overview" aria-label="Close drill">${icon(
+    CLOSE,
+  )}</button>`;
+  const header = `<header class="shellhead">${backButton(
+    "back",
+    "Back",
+  )}<h1>${lesson.title}</h1>${close}</header>`;
+  const body =
+    flow.screen === "summary"
+      ? drillSummaryView(outcomes)
+      : regionView(
+          lesson,
+          flow,
+          activeConcept(lesson, flow),
+          current(lesson, flow),
+        );
   const region = `<main class="region">${body}</main>`;
   const footer = `<footer class="footer">${footerView(flow)}</footer>`;
   const corrects = afterFooterView(lesson, flow);
-  root.innerHTML = `<section class="shell drill">${header}${
-    drillRailView(lesson, outcomes)
-  }${region}${footer}${corrects}</section>`;
+  root.innerHTML = `<section class="shell drill">${header}${drillRailView(
+    lesson,
+    outcomes,
+  )}${region}${footer}${corrects}</section>`;
   const live = () => session.drillFlow === flow;
   bind(
     root,
-    (action) => once(async () => live() && await handle(action, session, nav)),
+    (action) =>
+      once(async () => live() && (await handle(action, session, nav))),
     (answer) =>
-      once(async () => live() && await submit(session, nav, answer, false)),
+      once(async () => live() && (await submit(session, nav, answer, false))),
   );
 }
 
@@ -125,8 +128,9 @@ function handle(action, session, nav) {
     return leave(session, nav);
   }
   if (action === "submit") {
-    const field =
-      /** @type {HTMLInputElement} */ (document.querySelector("#answer"));
+    const field = /** @type {HTMLInputElement} */ (
+      document.querySelector("#answer")
+    );
     return submit(session, nav, field.value, false);
   }
   if (action === "idk") return submit(session, nav, null, true);

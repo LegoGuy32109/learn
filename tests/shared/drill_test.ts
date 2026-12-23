@@ -20,9 +20,9 @@ test("the drill queue holds every Question in every Pool exactly once, reserved 
     expect(queue.length).toStrictEqual(all.length);
     expect(new Set(queue)).toStrictEqual(new Set(all));
     assert(
-      lesson.questions.filter((question) => question.reserved).every((
-        question,
-      ) => queue.includes(question.id)),
+      lesson.questions
+        .filter((question) => question.reserved)
+        .every((question) => queue.includes(question.id)),
     );
   }
 });
@@ -58,7 +58,10 @@ test("the drill checkpoint replays from the drill stream and a null checkpoint e
     screen: "question",
     queue: ["b"],
   });
-  expect(reduceCheckpoint(events)).toStrictEqual({ screen: "card", cardIndex: 2 });
+  expect(reduceCheckpoint(events)).toStrictEqual({
+    screen: "card",
+    cardIndex: 2,
+  });
   events.push({
     type: DRILL_CHECKPOINTED,
     occurredAt: "2026-01-01T00:02:00Z",
@@ -69,8 +72,8 @@ test("the drill checkpoint replays from the drill stream and a null checkpoint e
 
 test("drill outcomes describe each Concept for one run without a score", () => {
   const [first, second] = lesson.concepts;
-  const firstQuestions = lesson.questions.filter((question) =>
-    question.conceptId === first.id
+  const firstQuestions = lesson.questions.filter(
+    (question) => question.conceptId === first.id,
   );
   const events = [
     {
@@ -118,7 +121,9 @@ test("drill outcomes describe each Concept for one run without a score", () => {
     unknown: 1,
   });
   expect(outcomes[1].asked).toStrictEqual(0);
-  expect(describeOutcome(outcomes[0])).toStrictEqual("3 questions · 1 retrieved, 1 missed, 1 unknown");
+  expect(describeOutcome(outcomes[0])).toStrictEqual(
+    "3 questions · 1 retrieved, 1 missed, 1 unknown",
+  );
   expect(describeOutcome(outcomes[1])).toStrictEqual("Not reached");
   for (const outcome of outcomes) {
     assert(!/score|%/i.test(describeOutcome(outcome)));

@@ -32,7 +32,9 @@ console.log(results.join("\\n"));
 
 async function adversarialDocuments(): Promise<Record<string, string>> {
   const demo = parseJson<Record<string, unknown>>(
-    await Bun.file(new URL("fixtures/lessons/browser-http-cache.json", repo)).text(),
+    await Bun.file(
+      new URL("fixtures/lessons/browser-http-cache.json", repo),
+    ).text(),
   );
   const oversized = {
     ...demo,
@@ -54,7 +56,10 @@ test("the generated validator and the shared resolver return byte-equivalent res
   expect(downloaded.status).toStrictEqual(200);
   const directory = await mkdtemp(join(tmpdir(), "lesson-validator-"));
   try {
-    await Bun.write(`${directory}/lesson-validator.js`, await downloaded.text());
+    await Bun.write(
+      `${directory}/lesson-validator.js`,
+      await downloaded.text(),
+    );
     await Bun.write(`${directory}/run.js`, runner);
     const files: string[] = [];
     const copy = async (name: string, content: string) => {
@@ -64,7 +69,9 @@ test("the generated validator and the shared resolver return byte-equivalent res
     };
     await copy(
       "browser-http-cache.json",
-      await Bun.file(new URL("fixtures/lessons/browser-http-cache.json", repo)).text(),
+      await Bun.file(
+        new URL("fixtures/lessons/browser-http-cache.json", repo),
+      ).text(),
     );
     for (const entry of manifest) {
       await copy(
@@ -72,16 +79,16 @@ test("the generated validator and the shared resolver return byte-equivalent res
         await Bun.file(new URL(`fixtures/${entry.file}`, repo)).text(),
       );
     }
-    for (
-      const [name, content] of Object.entries(await adversarialDocuments())
-    ) await copy(name, content);
+    for (const [name, content] of Object.entries(await adversarialDocuments()))
+      await copy(name, content);
     assert(files.length >= 30);
 
     const started = performance.now();
-    const output = await run(process.execPath, [
-      `${directory}/run.js`,
-      ...files,
-    ], { cwd: directory });
+    const output = await run(
+      process.execPath,
+      [`${directory}/run.js`, ...files],
+      { cwd: directory },
+    );
     assert(
       performance.now() - started < 60_000,
       "the validator subprocess hung",
@@ -94,19 +101,23 @@ test("the generated validator and the shared resolver return byte-equivalent res
       const expected = JSON.stringify(
         await resolveLesson(JSON.parse(await Bun.file(path).text())),
       );
-      expect(lines[index], `${path} differs between the generated validator and the shared resolver`).toStrictEqual(expected);
+      expect(
+        lines[index],
+        `${path} differs between the generated validator and the shared resolver`,
+      ).toStrictEqual(expected);
     }
     const byName: Record<string, Resolution> = Object.fromEntries(
-      files.map((
-        path,
-        index,
-      ) => [
+      files.map((path, index) => [
         path.slice(directory.length + 1),
         parseJson<Resolution>(lines[index]),
       ]),
     );
-    expect(byName["generated-oversized.json"].diagnostics.map((d) => d.code)).toStrictEqual(["document.size"]);
-    expect(byName["generated-deep-nesting.json"].diagnostics.map((d) => d.code)).toStrictEqual(["document.nesting"]);
+    expect(
+      byName["generated-oversized.json"].diagnostics.map((d) => d.code),
+    ).toStrictEqual(["document.size"]);
+    expect(
+      byName["generated-deep-nesting.json"].diagnostics.map((d) => d.code),
+    ).toStrictEqual(["document.nesting"]);
     expect(byName["generated-prototype-keys.json"].valid).toStrictEqual(false);
     assert(byName["browser-http-cache.json"].valid);
   } finally {
@@ -115,7 +126,11 @@ test("the generated validator and the shared resolver return byte-equivalent res
 });
 
 test("the generated validator matches the committed source", async () => {
-  const generated = await Bun.file(new URL("public/tools/lesson-validator.js", repo)).text();
-  const source = await Bun.file(new URL("src/shared/authoring/resolver.js", repo)).text();
+  const generated = await Bun.file(
+    new URL("public/tools/lesson-validator.js", repo),
+  ).text();
+  const source = await Bun.file(
+    new URL("src/shared/authoring/resolver.js", repo),
+  ).text();
   assert(generated.endsWith(source), "run bun run tools:generate");
 });

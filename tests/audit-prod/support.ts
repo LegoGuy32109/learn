@@ -13,8 +13,9 @@ import { redactBearerTokens } from "../../src/server/identity/redaction.ts";
 import { authoredLesson } from "../support/demo-lesson.ts";
 import { check, observe } from "../audit/support.ts";
 
-export const BASE = (process.env.LEARN_BASE_URL ??
-  "https://learn.joshhale.me").replace(/\/$/, "");
+export const BASE = (
+  process.env.LEARN_BASE_URL ?? "https://learn.joshhale.me"
+).replace(/\/$/, "");
 export const HOST = new URL(BASE).hostname;
 export const REPO_ROOT = new URL("../../", import.meta.url).pathname;
 export const SCREENSHOTS = new URL("./screenshots/", import.meta.url).pathname;
@@ -52,8 +53,8 @@ export async function productionSecrets(): Promise<ProductionSecrets> {
   } catch {
     source = "environment";
   }
-  const ownerToken = parsed.LEARN_OWNER_TOKEN ||
-    process.env.LEARN_OWNER_TOKEN || "";
+  const ownerToken =
+    parsed.LEARN_OWNER_TOKEN || process.env.LEARN_OWNER_TOKEN || "";
   if (!ownerToken) {
     throw new Error(
       "No owner token: put LEARN_OWNER_TOKEN in .env.prod (or LEARN_ENV_FILE) or the environment.",
@@ -69,7 +70,8 @@ export async function productionSecrets(): Promise<ProductionSecrets> {
     if (
       key === "TURSO_DB_URL" ||
       (/TOKEN|KEY|SECRET/.test(key) && value.length >= 16)
-    ) values.add(value);
+    )
+      values.add(value);
   }
   values.add(ownerToken);
   const secretPart = ownerToken.split("_").at(-1) ?? "";
@@ -91,9 +93,10 @@ export function redact(text: string): string {
 
 /** The titles this audit creates on production all start with `audit-`. */
 export function auditTitle(suffix: string): string {
-  return `audit-${
-    new Date().toISOString().slice(0, 19).replaceAll(":", "-")
-  }${suffix}`;
+  return `audit-${new Date()
+    .toISOString()
+    .slice(0, 19)
+    .replaceAll(":", "-")}${suffix}`;
 }
 
 /** What the agent on the laptop sends: the fixture under another title and with no server-assigned IDs. */
@@ -134,15 +137,16 @@ export function describe(
 ): string {
   const revision = response.headers.get(REVISION_HEADER);
   if (revision) revisionsSeen.add(revision);
-  const headers = EVIDENCE_HEADERS
-    .filter((name) => response.headers.has(name))
-    .map((name) =>
+  const headers = EVIDENCE_HEADERS.filter((name) =>
+    response.headers.has(name),
+  ).map(
+    (name) =>
       `${name}: ${
         name === "set-cookie"
           ? cookieAttributes(response.headers.get(name) ?? "")
           : response.headers.get(name)
-      }`
-    );
+      }`,
+  );
   return redact(
     [`${method} ${path} -> ${response.status}`, ...headers, ...extra].join(
       "\n",
@@ -240,9 +244,9 @@ export function scanBodies(known: string[]): string[] {
       const match = body.text.match(shape.pattern);
       if (match) {
         problems.push(
-          `${body.source} (${body.status}) contains a ${shape.name}: ${
-            redact(match[0]).slice(0, 60)
-          }`,
+          `${body.source} (${body.status}) contains a ${shape.name}: ${redact(
+            match[0],
+          ).slice(0, 60)}`,
         );
       }
     }
@@ -255,9 +259,9 @@ let shot = 0;
 /** Screenshot the page into the production screenshots directory and return the path for evidence. */
 export async function snap(page: Page, name: string): Promise<string> {
   shot += 1;
-  const file = `${SCREENSHOTS}${String(shot).padStart(2, "0")}-${
-    name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()
-  }.jpg`;
+  const file = `${SCREENSHOTS}${String(shot).padStart(2, "0")}-${name
+    .replace(/[^a-z0-9]+/gi, "-")
+    .toLowerCase()}.jpg`;
   await page.screenshot({
     path: file,
     type: "jpeg",
@@ -279,7 +283,9 @@ export async function readStore<S extends StoreName>(
         request.onsuccess = () => {
           const db = request.result;
           if (!db.objectStoreNames.contains(name)) return resolve([]);
-          const read = db.transaction(name, "readonly").objectStore(name)
+          const read = db
+            .transaction(name, "readonly")
+            .objectStore(name)
             .getAll();
           read.onsuccess = () => resolve(read.result);
           read.onerror = () => reject(read.error);
@@ -291,30 +297,31 @@ export async function readStore<S extends StoreName>(
 }
 
 /** Mint a one-time invite the way Josh does: `bun run invite:mint` pointed at production. The link is never printed. */
-export async function mintInviteWithTask(): Promise<
-  { url: string; path: string; expiresAt: number }
-> {
+export async function mintInviteWithTask(): Promise<{
+  url: string;
+  path: string;
+  expiresAt: number;
+}> {
   const { ownerToken } = await productionSecrets();
-  const { code, stdout, stderr } = await run("bun", [
-    "run",
-    "invite:mint",
-    "--json",
-    "--base-url",
-    BASE,
-  ], {
-    cwd: REPO_ROOT,
-    env: { LEARN_OWNER_TOKEN: ownerToken, LEARN_BASE_URL: BASE },
-  });
+  const { code, stdout, stderr } = await run(
+    "bun",
+    ["run", "invite:mint", "--json", "--base-url", BASE],
+    {
+      cwd: REPO_ROOT,
+      env: { LEARN_OWNER_TOKEN: ownerToken, LEARN_BASE_URL: BASE },
+    },
+  );
   if (code !== 0) {
     throw new Error(
-      `bun run invite:mint failed (${code}): ${
-        redact(stderr.trim() || stdout.trim())
-      }`,
+      `bun run invite:mint failed (${code}): ${redact(
+        stderr.trim() || stdout.trim(),
+      )}`,
     );
   }
-  const line = stdout.trim().split("\n").findLast((candidate) =>
-    candidate.startsWith("{")
-  );
+  const line = stdout
+    .trim()
+    .split("\n")
+    .findLast((candidate) => candidate.startsWith("{"));
   if (!line) {
     throw new Error(
       `bun run invite:mint printed no JSON: ${redact(stdout.slice(0, 200))}`,
@@ -322,17 +329,21 @@ export async function mintInviteWithTask(): Promise<
   }
   const minted: unknown = JSON.parse(line);
   if (
-    !isRecord(minted) || typeof minted.url !== "string" ||
+    !isRecord(minted) ||
+    typeof minted.url !== "string" ||
     !minted.url.startsWith(`${BASE}/sign-in/`) ||
-    typeof minted.path !== "string" || typeof minted.expiresAt !== "number"
-  ) throw new Error("invite:mint returned an unexpected link");
+    typeof minted.path !== "string" ||
+    typeof minted.expiresAt !== "number"
+  )
+    throw new Error("invite:mint returned an unexpected link");
   return { url: minted.url, path: minted.path, expiresAt: minted.expiresAt };
 }
 
 /** True when a body looks like a stack trace or an unhandled server error rather than a designed page. */
 export function looksLikeStackTrace(text: string): boolean {
-  return /\n\s+at\s+\S+ \(|Internal Server Error|TypeError:|ReferenceError:/
-    .test(text);
+  return /\n\s+at\s+\S+ \(|Internal Server Error|TypeError:|ReferenceError:/.test(
+    text,
+  );
 }
 
 export { check, observe };

@@ -78,8 +78,7 @@ async function resolvedBody(
 }
 
 function created(stored: StoredRevision): Response {
-  const location =
-    `/api/v1/lessons/${stored.lessonId}/revisions/${stored.revisionId}`;
+  const location = `/api/v1/lessons/${stored.lessonId}/revisions/${stored.revisionId}`;
   return json(stored, 201, { location });
 }
 
@@ -95,21 +94,17 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     route("GET", "/api/v1/lessons", async (request) => {
       const accountId = await reader(request, dependencies);
       if (accountId instanceof Response) return accountId;
-      return privateJson(
-        {
-          revisions: await dependencies.lessons.listMine(accountId),
-        } satisfies LessonsReply,
-      );
+      return privateJson({
+        revisions: await dependencies.lessons.listMine(accountId),
+      } satisfies LessonsReply);
     }),
 
     route("GET", "/api/v1/shelf", async (request) => {
       const accountId = await reader(request, dependencies);
       if (accountId instanceof Response) return accountId;
-      return privateJson(
-        {
-          lessons: await dependencies.lessons.shelf(accountId),
-        } satisfies ShelfReply,
-      );
+      return privateJson({
+        lessons: await dependencies.lessons.shelf(accountId),
+      } satisfies ShelfReply);
     }),
 
     route("POST", "/api/v1/lessons", async (request) => {
@@ -174,11 +169,7 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
           params.revisionId,
         );
         if (!stored) {
-          return problem(
-            404,
-            "Not found",
-            "Lesson Revision was not found.",
-          );
+          return problem(404, "Not found", "Lesson Revision was not found.");
         }
         return privateJson(stored);
       },

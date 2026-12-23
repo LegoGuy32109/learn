@@ -17,9 +17,9 @@ if (!apiKey || !org) {
 const name = "learn-prod";
 const envPath = ".env.prod";
 const rotate = process.argv.slice(2).includes("--rotate-token");
-const api = `https://api.turso.tech/v1/organizations/${
-  encodeURIComponent(org)
-}`;
+const api = `https://api.turso.tech/v1/organizations/${encodeURIComponent(
+  org,
+)}`;
 const headers = {
   Authorization: `Bearer ${apiKey}`,
   "Content-Type": "application/json",
@@ -55,13 +55,14 @@ async function json(response: Response): Promise<TursoBody> {
   return (isRecord(body) ? body : {}) as TursoBody;
 }
 
-async function ensureDatabase(): Promise<
-  { database: DatabaseInfo; created: boolean }
-> {
+async function ensureDatabase(): Promise<{
+  database: DatabaseInfo;
+  created: boolean;
+}> {
   const listed =
     (await json(await fetch(`${api}/databases`, { headers }))).databases ?? [];
-  const existing = listed.find((database: DatabaseInfo) =>
-    (database.Name ?? database.name) === name
+  const existing = listed.find(
+    (database: DatabaseInfo) => (database.Name ?? database.name) === name,
   );
   if (existing) return { database: existing, created: false };
   const created = await json(
@@ -77,9 +78,9 @@ async function ensureDatabase(): Promise<
 async function mintToken(): Promise<string> {
   const result = await json(
     await fetch(
-      `${api}/databases/${
-        encodeURIComponent(name)
-      }/auth/tokens?expiration=never&authorization=full-access`,
+      `${api}/databases/${encodeURIComponent(
+        name,
+      )}/auth/tokens?expiration=never&authorization=full-access`,
       { method: "POST", headers },
     ),
   );
@@ -88,7 +89,9 @@ async function mintToken(): Promise<string> {
 }
 
 async function readEnv(path: string): Promise<Map<string, string>> {
-  const text = await Bun.file(path).text().catch(() => "");
+  const text = await Bun.file(path)
+    .text()
+    .catch(() => "");
   const values = new Map<string, string>();
   for (const line of text.split(/\r?\n/)) {
     const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
@@ -101,11 +104,16 @@ async function updateEnv(
   path: string,
   values: Record<string, string>,
 ): Promise<void> {
-  const current = await Bun.file(path).text().catch(() => "");
-  const retained = current.split(/\r?\n/).filter((line) => {
-    const key = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=/)?.[1];
-    return !key || !(key in values);
-  }).filter(Boolean);
+  const current = await Bun.file(path)
+    .text()
+    .catch(() => "");
+  const retained = current
+    .split(/\r?\n/)
+    .filter((line) => {
+      const key = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=/)?.[1];
+      return !key || !(key in values);
+    })
+    .filter(Boolean);
   for (const [key, value] of Object.entries(values)) {
     retained.push(`${key}=${value}`);
   }

@@ -4,8 +4,7 @@ import { expect, type Page } from "@playwright/test";
 
 /** How to answer the Question whose stem contains `fragment`: tap an option, or type text. */
 export type Answer =
-  | { fragment: string; option: string }
-  | { fragment: string; text: string };
+  { fragment: string; option: string } | { fragment: string; text: string };
 
 export const ANSWERS: Answer[] = [
   {
@@ -53,7 +52,8 @@ export function answerFor(stem: string): Answer {
 
 export async function openFirstCard(page: Page, origin: string) {
   await page.goto(`${origin}/`);
-  await page.getByRole("button", { name: /How browser HTTP caching works/ })
+  await page
+    .getByRole("button", { name: /How browser HTTP caching works/ })
     .click();
   await page.getByRole("button", { name: "Start lesson" }).click();
   await expect(page.locator(".cardbody h2")).toHaveText(
@@ -76,7 +76,8 @@ export async function answerCorrectly(page: Page): Promise<string> {
   const text = await stem(page);
   const answer = answerFor(text);
   if ("option" in answer) {
-    await page.getByRole("button", { name: answer.option, exact: true })
+    await page
+      .getByRole("button", { name: answer.option, exact: true })
       .click();
   } else {
     await page.locator("#answer").fill(answer.text);
@@ -90,7 +91,10 @@ export async function answerWrong(page: Page): Promise<string> {
   const text = await stem(page);
   const answer = answerFor(text);
   if ("option" in answer) {
-    await page.locator(".opt").filter({ hasNotText: answer.option }).first()
+    await page
+      .locator(".opt")
+      .filter({ hasNotText: answer.option })
+      .first()
       .click();
   } else {
     await page.locator("#answer").fill("wrong");
@@ -101,19 +105,20 @@ export async function answerWrong(page: Page): Promise<string> {
 }
 
 export async function clearProjections(page: Page) {
-  await page.evaluate(() =>
-    new Promise((resolve, reject) => {
-      const request = indexedDB.open("learn-local-v1");
-      request.onsuccess = () => {
-        const transaction = request.result.transaction(
-          "projections",
-          "readwrite",
-        );
-        transaction.objectStore("projections").clear();
-        transaction.oncomplete = () => resolve(undefined);
-        transaction.onerror = () => reject(transaction.error);
-      };
-      request.onerror = () => reject(request.error);
-    })
+  await page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open("learn-local-v1");
+        request.onsuccess = () => {
+          const transaction = request.result.transaction(
+            "projections",
+            "readwrite",
+          );
+          transaction.objectStore("projections").clear();
+          transaction.oncomplete = () => resolve(undefined);
+          transaction.onerror = () => reject(transaction.error);
+        };
+        request.onerror = () => reject(request.error);
+      }),
   );
 }

@@ -41,10 +41,7 @@ async function status(response: Response): Promise<number> {
   return response.status;
 }
 
-async function rows(
-  db: Client,
-  prefix: string,
-): Promise<Row> {
+async function rows(db: Client, prefix: string): Promise<Row> {
   const result = await db.execute({
     sql: "SELECT * FROM api_tokens WHERE token_prefix = ?",
     args: [prefix],
@@ -88,18 +85,22 @@ test("token lifecycle in an ephemeral database", async () => {
         expect(String(row.token_hash).length).toStrictEqual(64);
         assert(
           !Object.values(row).some((value) =>
-            String(value).includes(reader.token)
+            String(value).includes(reader.token),
           ),
           "a stored column contains the raw token",
         );
-        expect(reader.token.length).toStrictEqual("learn_pat_".length + 10 + 1 + 43);
+        expect(reader.token.length).toStrictEqual(
+          "learn_pat_".length + 10 + 1 + 43,
+        );
       },
     );
 
     await step(
       "a read-only token can list lessons and gets 403 on create",
       async () => {
-        expect(await status(await listLessons(reader.token))).toStrictEqual(200);
+        expect(await status(await listLessons(reader.token))).toStrictEqual(
+          200,
+        );
         const forbidden = await createLesson(reader.token);
         expect(forbidden.status).toStrictEqual(403);
         const body = await forbidden.text();
@@ -113,10 +114,14 @@ test("token lifecycle in an ephemeral database", async () => {
       async () => {
         now += 1000;
         await status(await listLessons(reader.token));
-        expect(Number((await rows(db, reader.metadata.prefix)).last_used_at)).toStrictEqual(now);
+        expect(
+          Number((await rows(db, reader.metadata.prefix)).last_used_at),
+        ).toStrictEqual(now);
         now += 1000;
         await status(await createLesson(reader.token));
-        expect(Number((await rows(db, reader.metadata.prefix)).last_used_at)).toStrictEqual(now);
+        expect(
+          Number((await rows(db, reader.metadata.prefix)).last_used_at),
+        ).toStrictEqual(now);
       },
     );
 
@@ -145,14 +150,14 @@ test("token lifecycle in an ephemeral database", async () => {
       "an active name cannot be minted twice, and unknown scopes are rejected",
       async () => {
         await assertRejectsAdmin(() =>
-          admin.mint({ accountId, name: "reader", scopes: ["lessons:read"] })
+          admin.mint({ accountId, name: "reader", scopes: ["lessons:read"] }),
         );
         await assertRejectsAdmin(() =>
           admin.mint({
             accountId,
             name: "publisher",
             scopes: ["lessons:publish"],
-          })
+          }),
         );
         await assertRejectsAdmin(() =>
           admin.mint({
@@ -160,7 +165,7 @@ test("token lifecycle in an ephemeral database", async () => {
             name: "past",
             scopes: ["lessons:read"],
             expiresAt: now - 1,
-          })
+          }),
         );
       },
     );
@@ -174,20 +179,26 @@ test("token lifecycle in an ephemeral database", async () => {
           scopes: ["lessons:read", "lessons:write"],
           expiresAt: now + 60_000,
         });
-        expect(await status(await listLessons(shortLived.token))).toStrictEqual(200);
+        expect(await status(await listLessons(shortLived.token))).toStrictEqual(
+          200,
+        );
         now += 60_000;
-        expect(await status(await listLessons(shortLived.token))).toStrictEqual(401);
+        expect(await status(await listLessons(shortLived.token))).toStrictEqual(
+          401,
+        );
         await assertRejectsAdmin(() =>
-          admin.rotate(accountId, shortLived.metadata.prefix)
+          admin.rotate(accountId, shortLived.metadata.prefix),
         );
       },
     );
 
     await step("malformed, unknown and foreign tokens get 401", async () => {
-      expect(await status(await app(new Request("http://local/api/v1/lessons")))).toStrictEqual(401);
+      expect(
+        await status(await app(new Request("http://local/api/v1/lessons"))),
+      ).toStrictEqual(401);
       expect(await status(await listLessons("not-a-token"))).toStrictEqual(401);
-      const forged = reader.token.slice(0, -1) +
-        (reader.token.endsWith("A") ? "B" : "A");
+      const forged =
+        reader.token.slice(0, -1) + (reader.token.endsWith("A") ? "B" : "A");
       expect(await status(await listLessons(forged))).toStrictEqual(401);
     });
 
@@ -200,8 +211,12 @@ test("token lifecycle in an ephemeral database", async () => {
         expect(rotated.metadata.name).toStrictEqual("reader");
         expect(rotated.metadata.scopes).toStrictEqual(["lessons:read"]);
         assert(rotated.token !== reader.token);
-        expect(await status(await listLessons(reader.token))).toStrictEqual(401);
-        expect(await status(await listLessons(rotated.token))).toStrictEqual(200);
+        expect(await status(await listLessons(reader.token))).toStrictEqual(
+          401,
+        );
+        expect(await status(await listLessons(rotated.token))).toStrictEqual(
+          200,
+        );
         const old = await admin.find(accountId, {
           prefix: reader.metadata.prefix,
         });
@@ -209,7 +224,7 @@ test("token lifecycle in an ephemeral database", async () => {
         const byName = await admin.find(accountId, { name: "reader" });
         expect(byName?.prefix).toStrictEqual(rotated.metadata.prefix);
         await assertRejectsAdmin(() =>
-          admin.rotate(accountId, reader.metadata.prefix)
+          admin.rotate(accountId, reader.metadata.prefix),
         );
         reader.token = rotated.token;
         reader.metadata = rotated.metadata;
@@ -222,10 +237,10 @@ test("token lifecycle in an ephemeral database", async () => {
       expect(revoked.revokedAt).toStrictEqual(now);
       expect(await status(await listLessons(reader.token))).toStrictEqual(401);
       await assertRejectsAdmin(() =>
-        admin.revoke(accountId, reader.metadata.prefix)
+        admin.revoke(accountId, reader.metadata.prefix),
       );
-      const active = (await admin.list(accountId)).filter((token) =>
-        token.revokedAt == null
+      const active = (await admin.list(accountId)).filter(
+        (token) => token.revokedAt == null,
       );
       expect(active.map((token) => token.name)).toStrictEqual(["short-lived"]);
     });
@@ -312,9 +327,10 @@ async function realProcessSmoke(url: string, authToken: string): Promise<void> {
       "--json",
     ]);
     expect(minted.code, redactBearerTokens(minted.stderr)).toStrictEqual(0);
-    const { token, metadata } = parseJson<
-      { token: string; metadata: TokenMetadata }
-    >(minted.stdout);
+    const { token, metadata } = parseJson<{
+      token: string;
+      metadata: TokenMetadata;
+    }>(minted.stdout);
     assert(
       typeof token === "string" &&
         token.startsWith(`learn_pat_${metadata.prefix}_`),

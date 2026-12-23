@@ -24,27 +24,35 @@ function get(pathname: string, mode = "no-cors") {
 
 test("every /api/ path bypasses the cache, even when it is a GET", () => {
   expect(get("/api/v1/lessons")).toStrictEqual("network-only");
-  expect(get("/api/v1/lessons/abc/revisions/def")).toStrictEqual("network-only");
+  expect(get("/api/v1/lessons/abc/revisions/def")).toStrictEqual(
+    "network-only",
+  );
   expect(get("/api/v1/schemas/lesson/v1")).toStrictEqual("network-only");
   expect(get("/api/v1/lesson-resolutions")).toStrictEqual("network-only");
 });
 
 test("every mutation bypasses the cache regardless of path", () => {
   for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
-    expect(classifyRequest(
+    expect(
+      classifyRequest(
         { pathname: "/css/app.css", method, mode: "cors" },
         precache,
-      )).toStrictEqual("network-only");
-    expect(classifyRequest(
+      ),
+    ).toStrictEqual("network-only");
+    expect(
+      classifyRequest(
         { pathname: "/api/v1/lessons", method, mode: "cors" },
         precache,
-      )).toStrictEqual("network-only");
+      ),
+    ).toStrictEqual("network-only");
   }
 });
 
 test("page loads are navigations, whatever the path", () => {
   expect(get("/", "navigate")).toStrictEqual("navigate");
-  expect(get("/learn/7a1f7700-0000-4000-8000-000000000001", "navigate")).toStrictEqual("navigate");
+  expect(
+    get("/learn/7a1f7700-0000-4000-8000-000000000001", "navigate"),
+  ).toStrictEqual("navigate");
   expect(get("/shell", "navigate")).toStrictEqual("navigate");
 });
 
@@ -79,7 +87,9 @@ test("the cache is named by the build hash and only stale shell caches are swept
     "learn-shell-old1",
     "learn-shell-old2",
   ]);
-  expect(staleCaches(["learn-shell-abc123"], "learn-shell-abc123")).toStrictEqual([]);
+  expect(
+    staleCaches(["learn-shell-abc123"], "learn-shell-abc123"),
+  ).toStrictEqual([]);
 });
 
 test("an update may not interrupt an unanswered Question", () => {
@@ -97,7 +107,9 @@ test("an update may not interrupt an unanswered Question", () => {
   );
   assert(canInterrupt("learn", { ...flow, screen: "corrective" }));
   assert(canInterrupt("learn", { ...flow, screen: "summary" }));
-  expect(canInterrupt("drill", { screen: "question", feedback: null })).toStrictEqual(false);
+  expect(
+    canInterrupt("drill", { screen: "question", feedback: null }),
+  ).toStrictEqual(false);
   assert(
     canInterrupt("drill", {
       screen: "question",

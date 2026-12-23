@@ -20,7 +20,8 @@ const PRECACHE_PLACEHOLDER = '["__PRECACHE__"]';
 /** Fill the worker source's two placeholders. Exported so a test can prove the substitution. */
 export function renderWorker(source: string, build: Build): string {
   if (
-    !source.includes(HASH_PLACEHOLDER) || !source.includes(PRECACHE_PLACEHOLDER)
+    !source.includes(HASH_PLACEHOLDER) ||
+    !source.includes(PRECACHE_PLACEHOLDER)
   ) {
     throw new Error("Service worker source is missing a build placeholder");
   }
@@ -40,7 +41,8 @@ function script(body: string): Response {
 }
 
 export function pwaRoutes(dependencies: Dependencies): Route[] {
-  const build = dependencies.build ??
+  const build =
+    dependencies.build ??
     diskBuild(page(null, { signedIn: false, displayName: null }));
   return [
     route("GET", "/manifest.webmanifest", async () => {
@@ -49,25 +51,15 @@ export function pwaRoutes(dependencies: Dependencies): Route[] {
         headers: { "content-type": "application/manifest+json; charset=utf-8" },
       });
     }),
-    route(
-      "GET",
-      SHELL_PATH,
-      () =>
-        Promise.resolve(
-          html(page(null, { signedIn: false, displayName: null })),
-        ),
+    route("GET", SHELL_PATH, () =>
+      Promise.resolve(html(page(null, { signedIn: false, displayName: null }))),
     ),
     route("GET", "/sw.js", async () => {
       const source = await Bun.file(new URL("sw.js", workerDirectory)).text();
       return script(renderWorker(source, await build()));
     }),
-    route(
-      "GET",
-      "/sw-routing.js",
-      async () =>
-        script(
-          await Bun.file(new URL("sw-routing.js", workerDirectory)).text(),
-        ),
+    route("GET", "/sw-routing.js", async () =>
+      script(await Bun.file(new URL("sw-routing.js", workerDirectory)).text()),
     ),
   ];
 }

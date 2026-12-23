@@ -95,7 +95,9 @@ test("server lessons and cached revisions merge into one entry per Lesson, newes
   expect(shelf[0].revisionId).toStrictEqual("rev-s");
   expect(shelf[0].conceptCount).toStrictEqual(3);
   assert(shelf[1].lesson);
-  expect(shelf.filter((entry) => entry.lessonId === LESSON).length).toStrictEqual(1);
+  expect(
+    shelf.filter((entry) => entry.lessonId === LESSON).length,
+  ).toStrictEqual(1);
 });
 
 test("a guest sees only what this device cached, and evidence pins the revision it was recorded against", () => {
@@ -124,13 +126,22 @@ test("Outdated appears only when progress exists on an older revision than the s
   };
   const [withProgress] = buildShelf(input);
   expect(withProgress.outdated).toStrictEqual(true);
-  expect(withProgress.revisionId, "progress stays pinned to the old revision").toStrictEqual(R1);
+  expect(
+    withProgress.revisionId,
+    "progress stays pinned to the old revision",
+  ).toStrictEqual(R1);
   expect(withProgress.title).toStrictEqual("Old");
 
   const [unstarted] = buildShelf({ ...input, learningEvents: [] });
   expect(unstarted.outdated).toStrictEqual(false);
-  expect(unstarted.revisionId, "an unstarted lesson follows the server to the newest revision").toStrictEqual(R2);
-  expect(unstarted.lesson, "the newest revision is not cached yet").toStrictEqual(null);
+  expect(
+    unstarted.revisionId,
+    "an unstarted lesson follows the server to the newest revision",
+  ).toStrictEqual(R2);
+  expect(
+    unstarted.lesson,
+    "the newest revision is not cached yet",
+  ).toStrictEqual(null);
 });
 
 test("evidence from another epoch or revision never counts", () => {
@@ -150,7 +161,11 @@ test("evidence from another epoch or revision never counts", () => {
 
 test("discarding advances the epoch and repins; opening pins at the current epoch", () => {
   const stream = { id: LESSON, revisionId: R1, epoch: 3 };
-  expect(discardTo(stream, R2)).toStrictEqual({ id: LESSON, revisionId: R2, epoch: 4 });
+  expect(discardTo(stream, R2)).toStrictEqual({
+    id: LESSON,
+    revisionId: R2,
+    epoch: 4,
+  });
   const [entry] = buildShelf({
     cached: [revision(LESSON, R1, "Old")],
     remote: null,
@@ -163,12 +178,19 @@ test("discarding advances the epoch and repins; opening pins at the current epoc
     epoch: 0,
   });
   expect(pinOnOpen(stream, { ...entry, revisionId: R1 })).toStrictEqual(stream);
-  expect(pinOnOpen({ id: LESSON, revisionId: R1, epoch: 2 }, {
-      ...entry,
-      revisionId: R2,
-    })).toStrictEqual({ id: LESSON, revisionId: R2, epoch: 2 });
+  expect(
+    pinOnOpen(
+      { id: LESSON, revisionId: R1, epoch: 2 },
+      {
+        ...entry,
+        revisionId: R2,
+      },
+    ),
+  ).toStrictEqual({ id: LESSON, revisionId: R2, epoch: 2 });
 });
 
 test("an empty device and no server answer is an empty shelf, not an error", () => {
-  expect(buildShelf({ cached: [], remote: null, streams: [], learningEvents: [] })).toStrictEqual([]);
+  expect(
+    buildShelf({ cached: [], remote: null, streams: [], learningEvents: [] }),
+  ).toStrictEqual([]);
 });

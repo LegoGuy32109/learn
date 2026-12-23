@@ -54,8 +54,12 @@ test("redaction keeps the prefix and removes the secret from any text", () => {
   );
   assert(!redacted.includes(token));
   expect(redacted).toContain(`learn_pat_${prefix}_[redacted]`);
-  expect(redactBearerTokens("Bearer opaque.credential-value")).toStrictEqual("Bearer [redacted]");
-  expect(redactBearerTokens("nothing secret here")).toStrictEqual("nothing secret here");
+  expect(redactBearerTokens("Bearer opaque.credential-value")).toStrictEqual(
+    "Bearer [redacted]",
+  );
+  expect(redactBearerTokens("nothing secret here")).toStrictEqual(
+    "nothing secret here",
+  );
   assert(
     !redactedErrorText(new Error(`driver echoed ${token}`)).includes(token),
   );
@@ -75,7 +79,9 @@ test("a missing or invalid token gets 401 and a valid token without the scope ge
     }),
   );
   expect(forbidden.status).toStrictEqual(403);
-  expect(forbidden.headers.get("content-type")).toStrictEqual("application/problem+json; charset=utf-8");
+  expect(forbidden.headers.get("content-type")).toStrictEqual(
+    "application/problem+json; charset=utf-8",
+  );
   const forbiddenBody = await forbidden.text();
   expect(forbiddenBody).toContain("lessons:write");
   assert(!forbiddenBody.includes(token));
@@ -98,9 +104,7 @@ test("a bearer token passed into an error path never reaches the error message o
   const failing = appWith({
     authenticate(request) {
       return Promise.reject(
-        new Error(
-          `lookup failed for ${request.headers.get("authorization")}`,
-        ),
+        new Error(`lookup failed for ${request.headers.get("authorization")}`),
       );
     },
   });
@@ -109,7 +113,7 @@ test("a bearer token passed into an error path never reaches the error message o
       new Request("http://local/api/v1/lessons", {
         headers: { authorization: `Bearer ${token}` },
       }),
-    )
+    ),
   );
   expect(result.status).toStrictEqual(500);
   const body = await result.text();
@@ -120,7 +124,9 @@ test("a bearer token passed into an error path never reaches the error message o
 });
 
 test("scope validation rejects unknown and empty scope lists", () => {
-  expect(validateScopes(["lessons:read", " lessons:read", "lessons:write"])).toStrictEqual(["lessons:read", "lessons:write"]);
+  expect(
+    validateScopes(["lessons:read", " lessons:read", "lessons:write"]),
+  ).toStrictEqual(["lessons:read", "lessons:write"]);
   let failure: unknown;
   try {
     validateScopes(["lessons:publish"]);
@@ -140,15 +146,17 @@ test("token script helpers parse durations and list only metadata columns", () =
   expect(parseDuration("30m")).toStrictEqual(1_800_000);
   expect(parseDuration("12h")).toStrictEqual(43_200_000);
   expect(parseDuration("90d")).toStrictEqual(7_776_000_000);
-  const listing = formatList([{
-    name: "codex",
-    prefix,
-    scopes: ["lessons:read"],
-    createdAt: 0,
-    lastUsedAt: null,
-    expiresAt: 86_400_000,
-    revokedAt: null,
-  }]);
+  const listing = formatList([
+    {
+      name: "codex",
+      prefix,
+      scopes: ["lessons:read"],
+      createdAt: 0,
+      lastUsedAt: null,
+      expiresAt: 86_400_000,
+      revokedAt: null,
+    },
+  ]);
   expect(listing.split("\n")[0].split(/\s{2,}/)).toStrictEqual([
     "name",
     "prefix",

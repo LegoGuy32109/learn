@@ -59,10 +59,14 @@ function settings(options: WalkOptions) {
 /** Open the lesson from the shelf: by its id when the shelf may hold more than one match for the title, otherwise by the title text. */
 async function openFromShelf(page: Page, lessonId: string | undefined) {
   if (lessonId) await page.locator(`[data-lesson="${lessonId}"]`).click();
-  else {await page.getByRole("button", {
-      name: new RegExp(LESSON.title),
-      exact: true,
-    }).click();}
+  else {
+    await page
+      .getByRole("button", {
+        name: new RegExp(LESSON.title),
+        exact: true,
+      })
+      .click();
+  }
   await settle(page);
 }
 
@@ -167,7 +171,7 @@ export async function fullWalk(
     await check(
       "first step · reload after Back-to-overview shows the overview (recovering)",
       () => {
-        throw new Error("Reload landed on " + (page.url()));
+        throw new Error("Reload landed on " + page.url());
       },
     );
   }
@@ -237,8 +241,8 @@ export async function fullWalk(
     "card · Continue marks Card 1 Seen exactly once and shows Card 2",
     async () => {
       await expect(page.locator(".cardbody h2")).toHaveText(secondCard);
-      const seen = (await readStore(page, "learning_events")).filter((event) =>
-        event.type === "card_seen"
+      const seen = (await readStore(page, "learning_events")).filter(
+        (event) => event.type === "card_seen",
       );
       expect(seen.map((event) => event.cardId)).toEqual([
         LESSON.concepts[0].cards[0].id,
@@ -277,8 +281,8 @@ export async function fullWalk(
         await tapAction(page, "back");
         await tap(page, "Continue");
       }
-      const seen = (await readStore(page, "learning_events")).filter((event) =>
-        event.type === "card_seen"
+      const seen = (await readStore(page, "learning_events")).filter(
+        (event) => event.type === "card_seen",
       );
       expect(seen.length).toBe(1);
       await expect(page.locator(".cardbody h2")).toHaveText(secondCard);
@@ -411,11 +415,10 @@ export async function fullWalk(
       expect((await projection(page, "progress"))?.state).toBe(
         progressBeforeIdk?.state,
       );
-      const recorded = (await readStore(page, "learning_events")).find((
-        event,
-      ): event is QuestionAnswered =>
-        event.type === "question_answered" &&
-        event.questionId === keyFor(idkStem).question.id
+      const recorded = (await readStore(page, "learning_events")).find(
+        (event): event is QuestionAnswered =>
+          event.type === "question_answered" &&
+          event.questionId === keyFor(idkStem).question.id,
       );
       expect(recorded?.correct).toBe(false);
       expect(recorded?.answer).toBeNull();
@@ -436,10 +439,11 @@ export async function fullWalk(
   for (let index = 0; index < LESSON.concepts[2].cards.length; index++) {
     await tap(page, "Continue");
   }
-  const drawable3 =
-    LESSON.questions.filter((question) =>
-      question.conceptId === LESSON.concepts[2].id && question.reserved !== true
-    ).length;
+  const drawable3 = LESSON.questions.filter(
+    (question) =>
+      question.conceptId === LESSON.concepts[2].id &&
+      question.reserved !== true,
+  ).length;
   const check3Stems: string[] = [];
   for (let attempt = 1; attempt <= drawable3; attempt++) {
     await checkQuestionShape(page, `check 3 question ${attempt}`);
@@ -558,12 +562,14 @@ export async function fullWalk(
       const concepts = wrapStems.map((asked) => keyFor(asked).concept.id);
       expect(wrapStems.length).toBe(LESSON.concepts.length + 1);
       expect(new Set(concepts).size).toBe(LESSON.concepts.length);
-      expect(concepts.filter((id) => id === keyFor(wrap1).concept.id).length)
-        .toBe(2);
+      expect(
+        concepts.filter((id) => id === keyFor(wrap1).concept.id).length,
+      ).toBe(2);
     },
   );
-  const retriedIndex = wrapStems.findIndex((asked, index) =>
-    index > 0 && keyFor(asked).concept.id === keyFor(wrap1).concept.id
+  const retriedIndex = wrapStems.findIndex(
+    (asked, index) =>
+      index > 0 && keyFor(asked).concept.id === keyFor(wrap1).concept.id,
   );
   observe(
     "wrap-up retry",
@@ -583,9 +589,9 @@ export async function fullWalk(
   );
   observe(
     "Learned summary line",
-    `The Learned summary shows ${
-      JSON.stringify(await page.locator(".summary .line").allInnerTexts())
-    }; a count, never a score.`,
+    `The Learned summary shows ${JSON.stringify(
+      await page.locator(".summary .line").allInnerTexts(),
+    )}; a count, never a score.`,
   );
   await surface(page, "Learned summary", { screenshot: true });
   await tap(page, "Back to shelf");
@@ -693,11 +699,8 @@ export async function drillFromFresh(
       }
       optionOrders.get(key.concept.id)!.add(order);
     }
-    const mode = position % 4 === 0
-      ? "idk"
-      : position % 3 === 0
-      ? "wrong"
-      : "right";
+    const mode =
+      position % 4 === 0 ? "idk" : position % 3 === 0 ? "wrong" : "right";
     if (mode === "idk") {
       await idk(page);
       await check(
@@ -813,9 +816,9 @@ export async function drillFromFresh(
     },
   );
   for (const [conceptId, orders] of optionOrders) {
-    const title = LESSON.concepts.find((concept) =>
-      concept.id === conceptId
-    )?.title ?? conceptId;
+    const title =
+      LESSON.concepts.find((concept) => concept.id === conceptId)?.title ??
+      conceptId;
     observe(
       `drill option order · ${title}`,
       `${orders.size} distinct option order(s) across this Concept's MCQs in one run.`,
@@ -827,8 +830,9 @@ export async function drillFromFresh(
       await expect(page.locator(".lessonhero h1")).toHaveText(
         "Every question seen",
       );
-      await expect(page.getByText("Drill does not earn Learned."))
-        .toBeVisible();
+      await expect(
+        page.getByText("Drill does not earn Learned."),
+      ).toBeVisible();
       await expect(page.locator(".summary.drill .line")).toHaveCount(
         LESSON.concepts.length,
       );
@@ -882,8 +886,9 @@ export async function drillFromFresh(
           .length,
       ).toBe(total);
       expect(
-        drill.some((event) =>
-          event.type === "drill_checkpointed" && event.checkpoint === null
+        drill.some(
+          (event) =>
+            event.type === "drill_checkpointed" && event.checkpoint === null,
         ),
       ).toBe(true);
     },
@@ -898,8 +903,9 @@ async function checkQuestionShape(page: Page, name: string) {
     async () => {
       const text = await stem(page);
       const key = keyFor(text);
-      await expect(page.getByRole("button", { name: "I don't know" }))
-        .toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "I don't know" }),
+      ).toBeVisible();
       if (key.isMcq) {
         await expect(page.locator(".opt")).toHaveCount(3);
         const shown = (await page.locator(".opt").allInnerTexts()).sort();
@@ -951,13 +957,14 @@ async function checkWrongFeedback(
         page.getByRole("button", { name: "Review the correcting card" }),
       ).toBeVisible();
       await expect(page.locator(".corrects h3")).not.toBeEmpty();
-      const shown = await page.locator(".corrects > p:not(.eyebrow)")
+      const shown = await page
+        .locator(".corrects > p:not(.eyebrow)")
         .allInnerTexts();
       expect(shown.length).toBe(1);
       if (key.isMcq) {
         await expect(page.locator(".belief b")).not.toBeEmpty();
-        const statements = key.concept.misconceptions.map((misconception) =>
-          misconception.statement
+        const statements = key.concept.misconceptions.map(
+          (misconception) => misconception.statement,
         );
         expect(statements).toContain(
           await page.locator(".belief b").textContent(),
@@ -976,7 +983,8 @@ async function signatureAfterReturn(page: Page) {
 }
 
 function learnedIds(progress: Projections["progress"] | null): string[] {
-  return (progress?.conceptStates ?? []).filter((concept) => concept.learned)
+  return (progress?.conceptStates ?? [])
+    .filter((concept) => concept.learned)
     .map((concept) => concept.id);
 }
 
@@ -990,7 +998,8 @@ async function snapshot(page: Page, lessonId?: string) {
     learning: await readStore(page, "learning_events"),
     navigation: await readStore(page, "navigation_events"),
     shelfStatus:
-      (await shelfRow(page, lessonId).locator(".lstatus").first().textContent())
-        ?.trim() ?? null,
+      (
+        await shelfRow(page, lessonId).locator(".lstatus").first().textContent()
+      )?.trim() ?? null,
   };
 }

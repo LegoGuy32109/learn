@@ -4,7 +4,9 @@ import { ok as assert } from "node:assert/strict";
 import { parseJson } from "../support/json.ts";
 
 const read = async <T>(path: string): Promise<T> =>
-  parseJson<T>(await Bun.file(new URL(`../../${path}`, import.meta.url)).text());
+  parseJson<T>(
+    await Bun.file(new URL(`../../${path}`, import.meta.url)).text(),
+  );
 
 const { scripts } = await read<{ scripts: Record<string, string> }>(
   "package.json",
@@ -18,15 +20,13 @@ test("the upload leaves every env file on this machine", async () => {
 });
 
 test("production scripts load only the production env file", () => {
-  for (
-    const name of [
-      "db:migrate:prod",
-      "db:owner:prod",
-      "db:seed:prod",
-      "smoke:prod",
-      "invite:mint:prod",
-    ]
-  ) {
+  for (const name of [
+    "db:migrate:prod",
+    "db:owner:prod",
+    "db:seed:prod",
+    "smoke:prod",
+    "invite:mint:prod",
+  ]) {
     assert(
       scripts[name].startsWith("bun --env-file=.env.prod "),
       `${name} must load .env.prod`,

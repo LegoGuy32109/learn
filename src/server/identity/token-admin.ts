@@ -11,7 +11,7 @@ export const KNOWN_SCOPES = [
   "lessons:write",
   "account:owner",
 ] as const;
-export type Scope = typeof KNOWN_SCOPES[number];
+export type Scope = (typeof KNOWN_SCOPES)[number];
 
 /** Metadata that is safe to show. It never carries a hash or a secret. */
 export interface TokenMetadata {
@@ -49,7 +49,7 @@ export class TokenAdminError extends Error {
 }
 
 function metadata(row: Record<string, unknown>): TokenMetadata {
-  const optional = (value: unknown) => value == null ? null : Number(value);
+  const optional = (value: unknown) => (value == null ? null : Number(value));
   return {
     name: String(row.name),
     prefix: String(row.token_prefix),
@@ -69,14 +69,14 @@ export function validateScopes(scopes: string[]): string[] {
   if (!unique.length) {
     throw new TokenAdminError("At least one scope is required.");
   }
-  const unknown = unique.filter((scope) =>
-    !(KNOWN_SCOPES as readonly string[]).includes(scope)
+  const unknown = unique.filter(
+    (scope) => !(KNOWN_SCOPES as readonly string[]).includes(scope),
   );
   if (unknown.length) {
     throw new TokenAdminError(
-      `Unknown scope: ${unknown.join(", ")}. Known scopes: ${
-        KNOWN_SCOPES.join(", ")
-      }.`,
+      `Unknown scope: ${unknown.join(", ")}. Known scopes: ${KNOWN_SCOPES.join(
+        ", ",
+      )}.`,
     );
   }
   return unique;
@@ -109,7 +109,10 @@ const COLUMNS =
   "name, token_prefix, scopes_json, created_at, last_used_at, expires_at, revoked_at";
 
 export class TokenAdmin {
-  constructor(private db: Client, private clock: () => number = Date.now) {}
+  constructor(
+    private db: Client,
+    private clock: () => number = Date.now,
+  ) {}
 
   /** Create a token. The returned `token` is the only copy of the secret. */
   async mint(request: MintRequest): Promise<MintedToken> {
@@ -119,8 +122,7 @@ export class TokenAdmin {
     const expiresAt = validateExpiry(request.expiresAt, now);
     await this.requireAccount(request.accountId);
     const active = await this.db.execute({
-      sql:
-        "SELECT id FROM api_tokens WHERE account_id = ? AND name = ? AND revoked_at IS NULL",
+      sql: "SELECT id FROM api_tokens WHERE account_id = ? AND name = ? AND revoked_at IS NULL",
       args: [request.accountId, name],
     });
     if (active.rows.length) {
@@ -131,8 +133,7 @@ export class TokenAdmin {
     const created = newPersonalToken();
     const hash = await tokenHash(created.token);
     await this.db.execute({
-      sql:
-        "INSERT INTO api_tokens(id, account_id, name, token_prefix, token_hash, scopes_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT INTO api_tokens(id, account_id, name, token_prefix, token_hash, scopes_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       args: [
         crypto.randomUUID(),
         request.accountId,
@@ -161,8 +162,7 @@ export class TokenAdmin {
   /** List token metadata for one account. Never selects the hash. */
   async list(accountId: string): Promise<TokenMetadata[]> {
     const result = await this.db.execute({
-      sql:
-        `SELECT ${COLUMNS} FROM api_tokens WHERE account_id = ? ORDER BY created_at ASC, token_prefix ASC`,
+      sql: `SELECT ${COLUMNS} FROM api_tokens WHERE account_id = ? ORDER BY created_at ASC, token_prefix ASC`,
       args: [accountId],
     });
     return result.rows.map((row) => metadata(row as Record<string, unknown>));
@@ -175,17 +175,15 @@ export class TokenAdmin {
   ): Promise<TokenMetadata | null> {
     const result = selector.prefix
       ? await this.db.execute({
-        sql:
-          `SELECT ${COLUMNS} FROM api_tokens WHERE account_id = ? AND token_prefix = ?`,
-        args: [accountId, selector.prefix],
-      })
+          sql: `SELECT ${COLUMNS} FROM api_tokens WHERE account_id = ? AND token_prefix = ?`,
+          args: [accountId, selector.prefix],
+        })
       : selector.name
-      ? await this.db.execute({
-        sql:
-          `SELECT ${COLUMNS} FROM api_tokens WHERE account_id = ? AND name = ? AND revoked_at IS NULL`,
-        args: [accountId, selector.name],
-      })
-      : null;
+        ? await this.db.execute({
+            sql: `SELECT ${COLUMNS} FROM api_tokens WHERE account_id = ? AND name = ? AND revoked_at IS NULL`,
+            args: [accountId, selector.name],
+          })
+        : null;
     if (!result || !result.rows.length) return null;
     if (result.rows.length > 1) {
       throw new TokenAdminError(
@@ -208,8 +206,7 @@ export class TokenAdmin {
     }
     const now = this.clock();
     await this.db.execute({
-      sql:
-        "UPDATE api_tokens SET revoked_at = ? WHERE account_id = ? AND token_prefix = ? AND revoked_at IS NULL",
+      sql: "UPDATE api_tokens SET revoked_at = ? WHERE account_id = ? AND token_prefix = ? AND revoked_at IS NULL",
       args: [now, accountId, prefix],
     });
     return { ...existing, revokedAt: now };
@@ -242,8 +239,7 @@ export class TokenAdmin {
     const created = newPersonalToken();
     const hash = await tokenHash(created.token);
     await this.db.execute({
-      sql:
-        "INSERT INTO api_tokens(id, account_id, name, token_prefix, token_hash, scopes_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT INTO api_tokens(id, account_id, name, token_prefix, token_hash, scopes_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       args: [
         crypto.randomUUID(),
         accountId,
@@ -256,8 +252,7 @@ export class TokenAdmin {
       ],
     });
     const confirmed = await this.db.execute({
-      sql:
-        "SELECT 1 FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL",
+      sql: "SELECT 1 FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL",
       args: [hash],
     });
     if (!confirmed.rows.length) {
@@ -266,8 +261,7 @@ export class TokenAdmin {
       );
     }
     await this.db.execute({
-      sql:
-        "UPDATE api_tokens SET revoked_at = ? WHERE account_id = ? AND token_prefix = ? AND revoked_at IS NULL",
+      sql: "UPDATE api_tokens SET revoked_at = ? WHERE account_id = ? AND token_prefix = ? AND revoked_at IS NULL",
       args: [now, accountId, prefix],
     });
     return {

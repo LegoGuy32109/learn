@@ -25,10 +25,9 @@ async function run(command: string[]): Promise<void> {
 const pending = await pendingProductionMigrations();
 if (pending.length) {
   console.error(
-    `Refusing to deploy: learn-prod has not applied ${pending.length} migration(s) this checkout carries: ${
-      pending.join(", ")
-    }.\n` +
-      "Run `bun run db:migrate:prod` first, then deploy again.",
+    `Refusing to deploy: learn-prod has not applied ${pending.length} migration(s) this checkout carries: ${pending.join(
+      ", ",
+    )}.\n` + "Run `bun run db:migrate:prod` first, then deploy again.",
   );
   process.exit(1);
 }

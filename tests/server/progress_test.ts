@@ -71,15 +71,19 @@ function answered(
   flowKind = "check",
   epoch = 0,
 ): Event {
-  return event("question_answered", {
-    flowKind,
-    conceptId: question.conceptId,
-    poolId: question.poolId,
-    questionId: question.id,
-    attemptId: "attempt-1",
-    answer,
-    correct,
-  }, epoch);
+  return event(
+    "question_answered",
+    {
+      flowKind,
+      conceptId: question.conceptId,
+      poolId: question.poolId,
+      questionId: question.id,
+      attemptId: "attempt-1",
+      answer,
+      correct,
+    },
+    epoch,
+  );
 }
 
 function checkpointed(
@@ -110,7 +114,7 @@ function checkpointed(
 
 async function harness() {
   const dependencies = {
-    ...await fixtureDependencies(),
+    ...(await fixtureDependencies()),
     auth: stubAuthenticator({
       [OWNER]: {
         accountId: FIXTURE_ACCOUNT.id,
@@ -200,11 +204,19 @@ test("progress routes need an account: 401 for nobody, 403 without the scope, co
   const anonymous = await h.push("learning-events", []);
   await anonymous.body?.cancel();
   expect((await h.push("learning-events", [], {})).status).toStrictEqual(401);
-  expect((await h.push("learning-events", [], h.bearer(READER_ONLY))).status).toStrictEqual(403);
-  expect((await h.push("learning-events", [], h.bearer(WRITER_ONLY))).status).toStrictEqual(200);
+  expect(
+    (await h.push("learning-events", [], h.bearer(READER_ONLY))).status,
+  ).toStrictEqual(403);
+  expect(
+    (await h.push("learning-events", [], h.bearer(WRITER_ONLY))).status,
+  ).toStrictEqual(200);
   expect((await h.pull("learning-events", "", {})).status).toStrictEqual(401);
-  expect((await h.pull("learning-events", "", h.bearer(WRITER_ONLY))).status).toStrictEqual(403);
-  expect((await h.pull("learning-events", "", h.bearer(READER_ONLY))).status).toStrictEqual(200);
+  expect(
+    (await h.pull("learning-events", "", h.bearer(WRITER_ONLY))).status,
+  ).toStrictEqual(403);
+  expect(
+    (await h.pull("learning-events", "", h.bearer(READER_ONLY))).status,
+  ).toStrictEqual(200);
   expect((await h.pull("learning-events")).status).toStrictEqual(200);
   const foreign = await h.push("learning-events", [], {
     ...h.cookie,
@@ -242,10 +254,12 @@ test("repeated upload of the same events is accepted once and returns success ea
       conceptId: lesson.concepts[0].id,
     }),
   ]);
-  expect(await readJson<PushReply>(partial).then((body) => [
+  expect(
+    await readJson<PushReply>(partial).then((body) => [
       body.accepted,
       body.duplicates,
-    ])).toStrictEqual([1, 1]);
+    ]),
+  ).toStrictEqual([1, 1]);
   const stored = await h.pullAll("learning-events");
   expect(stored.length).toStrictEqual(3);
   expect(new Set(stored.map((stored) => stored.id)).size).toStrictEqual(3);
@@ -255,61 +269,81 @@ test("events arriving out of order produce the same progress and checkpoint as i
   const h = await harness();
   const concept = lesson.concepts[0];
   const cards = concept.cards.map((card) =>
-    event("card_seen", { cardId: card.id, conceptId: concept.id })
+    event("card_seen", { cardId: card.id, conceptId: concept.id }),
   );
-  const reserved = lesson.questions.find((question) =>
-    question.conceptId === concept.id && question.reserved
+  const reserved = lesson.questions.find(
+    (question) => question.conceptId === concept.id && question.reserved,
   );
   assert(reserved, "the Concept reserves a Wrap-up Question");
-  const wrapUp = answered(
-    reserved,
-    correctAnswer(reserved),
-    true,
-    "wrap_up",
-  );
+  const wrapUp = answered(reserved, correctAnswer(reserved), true, "wrap_up");
   const learningEvents = [event("lesson_started"), ...cards, wrapUp];
   const early = checkpointed(
     learningEvents.slice(0, 2).map((made) => made.id),
     "early",
   );
-  const late = checkpointed(learningEvents.map((made) => made.id), "late");
+  const late = checkpointed(
+    learningEvents.map((made) => made.id),
+    "late",
+  );
   // The owner account receives everything in order; another account receives it reversed, in pieces.
-  expect((await h.push("learning-events", learningEvents)).status).toStrictEqual(200);
-  expect((await h.push("navigation-events", [early, late])).status).toStrictEqual(200);
-  expect((await h.push("navigation-events", [late], h.bearer(OTHER))).status).toStrictEqual(200);
-  expect((await h.push(
-      "learning-events",
-      [...learningEvents].reverse().slice(0, 3),
-      h.bearer(OTHER),
-    )).status).toStrictEqual(200);
-  expect((await h.push(
-      "learning-events",
-      [...learningEvents].reverse().slice(3),
-      h.bearer(OTHER),
-    )).status).toStrictEqual(200);
-  expect((await h.push("navigation-events", [early], h.bearer(OTHER))).status).toStrictEqual(200);
+  expect(
+    (await h.push("learning-events", learningEvents)).status,
+  ).toStrictEqual(200);
+  expect(
+    (await h.push("navigation-events", [early, late])).status,
+  ).toStrictEqual(200);
+  expect(
+    (await h.push("navigation-events", [late], h.bearer(OTHER))).status,
+  ).toStrictEqual(200);
+  expect(
+    (
+      await h.push(
+        "learning-events",
+        [...learningEvents].reverse().slice(0, 3),
+        h.bearer(OTHER),
+      )
+    ).status,
+  ).toStrictEqual(200);
+  expect(
+    (
+      await h.push(
+        "learning-events",
+        [...learningEvents].reverse().slice(3),
+        h.bearer(OTHER),
+      )
+    ).status,
+  ).toStrictEqual(200);
+  expect(
+    (await h.push("navigation-events", [early], h.bearer(OTHER))).status,
+  ).toStrictEqual(200);
   const ordered = await h.pullAll("learning-events");
   const reversed = await h.pullAll("learning-events", h.bearer(OTHER));
-  expect(new Set(ordered.map((made) => made.id))).toStrictEqual(new Set(reversed.map((made) => made.id)));
+  expect(new Set(ordered.map((made) => made.id))).toStrictEqual(
+    new Set(reversed.map((made) => made.id)),
+  );
   const a = reduceProgress(lesson, ordered);
   const b = reduceProgress(lesson, reversed);
-  expect([a.state, [...a.cardsSeen].sort(), [...a.learnedConcepts]]).toStrictEqual([
-    b.state,
-    [...b.cardsSeen].sort(),
-    [...b.learnedConcepts],
-  ]);
+  expect([
+    a.state,
+    [...a.cardsSeen].sort(),
+    [...a.learnedConcepts],
+  ]).toStrictEqual([b.state, [...b.cardsSeen].sort(), [...b.learnedConcepts]]);
   expect(a.conceptStates[0]).toStrictEqual({
     id: concept.id,
     seen: true,
     learned: true,
   });
   expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("late");
-  expect((await h.checkpoint(h.bearer(OTHER))).checkpoint?.marker).toStrictEqual("late");
+  expect(
+    (await h.checkpoint(h.bearer(OTHER))).checkpoint?.marker,
+  ).toStrictEqual("late");
 });
 
 test("events from an epoch older than the stream's current epoch are rejected with a structured error, on push and on pull", async () => {
   const h = await harness();
-  expect((await h.push("learning-events", [event("lesson_started")])).status).toStrictEqual(200);
+  expect(
+    (await h.push("learning-events", [event("lesson_started")])).status,
+  ).toStrictEqual(200);
   const advanced = await h.push(
     "learning-events",
     [event("lesson_started", {}, 2)],
@@ -319,7 +353,9 @@ test("events from an epoch older than the stream's current epoch are rejected wi
   expect((await readJson<PushReply>(advanced)).stream?.epoch).toStrictEqual(2);
   const stale = await h.push("learning-events", [event("lesson_started")]);
   expect(stale.status).toStrictEqual(409);
-  expect(stale.headers.get("content-type")).toStrictEqual("application/problem+json; charset=utf-8");
+  expect(stale.headers.get("content-type")).toStrictEqual(
+    "application/problem+json; charset=utf-8",
+  );
   const body = await readJson<StaleEpochReply>(stale);
   expect(body.code).toStrictEqual("epoch.stale");
   expect(body.stream).toStrictEqual({
@@ -351,19 +387,21 @@ test("events from an epoch older than the stream's current epoch are rejected wi
 
 test("short-answer text round-trips unchanged, and the shared evaluator decides correctness", async () => {
   const h = await harness();
-  const short = lesson.questions.find((question): question is ShortQuestion =>
-    question.type === "short"
+  const short = lesson.questions.find(
+    (question): question is ShortQuestion => question.type === "short",
   );
   assert(short, "the demo has a short-answer Question");
   const typed = "  If-None-Match\t\u00a0ünïcode « quotes » 🙂 \u2028 line";
   const sent = answered(short, typed, false);
-  const numeric = lesson.questions.find((
-    question,
-  ): question is NumericQuestion => question.type === "numeric");
+  const numeric = lesson.questions.find(
+    (question): question is NumericQuestion => question.type === "numeric",
+  );
   assert(numeric, "the demo has a numeric Question");
   const idk = answered(numeric, null, false);
   const right = answered(short, ` ${short.answer.toUpperCase()} `, true);
-  expect((await h.push("learning-events", [sent, idk, right])).status).toStrictEqual(200);
+  expect(
+    (await h.push("learning-events", [sent, idk, right])).status,
+  ).toStrictEqual(200);
   const stored = await h.pullAll("learning-events");
   expect(stored.find((made) => made.id === sent.id)).toStrictEqual(sent);
   expect(stored.find((made) => made.id === idk.id)).toStrictEqual(idk);
@@ -387,7 +425,9 @@ test("an unknown Lesson Revision, a Question outside its revision and a malforme
     "6f1c1c2a-3b1e-4b6f-9a1c-2f6d8e4b7a10",
   );
   expect(unknown.status).toStrictEqual(404);
-  expect((await readJson<Problem>(unknown)).code).toStrictEqual("revision.unknown");
+  expect((await readJson<Problem>(unknown)).code).toStrictEqual(
+    "revision.unknown",
+  );
   const unknownPull = await h.call(
     "/api/v1/progress/learning-events?revision=nope&epoch=0",
     { headers: h.cookie },
@@ -414,39 +454,52 @@ test("an unknown Lesson Revision, a Question outside its revision and a malforme
   expect(rejected.status).toStrictEqual(422);
   const body = await readJson<RejectedReply>(rejected);
   expect(body.code).toStrictEqual("events.rejected");
-  expect(body.rejections.map((entry) => [entry.index, entry.code, entry.path])).toStrictEqual([[1, "question.unknown", "/events/1/questionId"], [
-      2,
-      "question.concept",
-      "/events/2/conceptId",
-    ]]);
-  expect((await h.pullAll("learning-events")).length, "a batch with any rejection stores nothing").toStrictEqual(0);
-  const malformed = await h.push("learning-events", [{
-    id: "not-a-uuid",
-    type: "card_seen",
-    lessonRevisionId: REVISION,
-    epoch: 0,
-    occurredAt: "yesterday",
-  }, { ...event("lesson_started"), epoch: 4 }]);
-  const codes = (await readJson<RejectedReply>(malformed)).rejections.map((
-    entry,
-  ) => entry.code).sort();
-  expect(codes).toStrictEqual(["event.epoch", "event.id", "event.occurredAt"]);
-  const foreignCheckpoint = await h.push("navigation-events", [{
-    ...checkpointed([], "bad"),
-    checkpoint: {
-      conceptIndex: 9,
-      queue: ["nope"],
-      learningEventFrontier: ["x"],
+  expect(
+    body.rejections.map((entry) => [entry.index, entry.code, entry.path]),
+  ).toStrictEqual([
+    [1, "question.unknown", "/events/1/questionId"],
+    [2, "question.concept", "/events/2/conceptId"],
+  ]);
+  expect(
+    (await h.pullAll("learning-events")).length,
+    "a batch with any rejection stores nothing",
+  ).toStrictEqual(0);
+  const malformed = await h.push("learning-events", [
+    {
+      id: "not-a-uuid",
+      type: "card_seen",
+      lessonRevisionId: REVISION,
+      epoch: 0,
+      occurredAt: "yesterday",
     },
-  }]);
-  expect((await readJson<RejectedReply>(foreignCheckpoint)).rejections.map((entry) =>
-      entry.code
-    )).toStrictEqual(["checkpoint.frontier"]);
+    { ...event("lesson_started"), epoch: 4 },
+  ]);
+  const codes = (await readJson<RejectedReply>(malformed)).rejections
+    .map((entry) => entry.code)
+    .sort();
+  expect(codes).toStrictEqual(["event.epoch", "event.id", "event.occurredAt"]);
+  const foreignCheckpoint = await h.push("navigation-events", [
+    {
+      ...checkpointed([], "bad"),
+      checkpoint: {
+        conceptIndex: 9,
+        queue: ["nope"],
+        learningEventFrontier: ["x"],
+      },
+    },
+  ]);
+  expect(
+    (await readJson<RejectedReply>(foreignCheckpoint)).rejections.map(
+      (entry) => entry.code,
+    ),
+  ).toStrictEqual(["checkpoint.frontier"]);
   const tooMany = await h.push(
     "learning-events",
     Array.from({ length: MAX_BATCH_EVENTS + 1 }, () => event("lesson_started")),
   );
-  expect((await readJson<RejectedReply>(tooMany)).rejections[0].code).toStrictEqual("events.count");
+  expect(
+    (await readJson<RejectedReply>(tooMany)).rejections[0].code,
+  ).toStrictEqual("events.count");
   const notJson = await h.call("/api/v1/progress/learning-events", {
     method: "POST",
     headers: { ...h.cookie, "content-type": "application/json" },
@@ -462,17 +515,21 @@ test("incremental pull pages with an opaque cursor and never skips or repeats an
   const events = [
     event("lesson_started"),
     ...concept.cards.map((card) =>
-      event("card_seen", { cardId: card.id, conceptId: concept.id })
+      event("card_seen", { cardId: card.id, conceptId: concept.id }),
     ),
   ];
-  const drawable = lesson.questions.filter((question) =>
-    question.conceptId === concept.id && !question.reserved
+  const drawable = lesson.questions.filter(
+    (question) => question.conceptId === concept.id && !question.reserved,
   );
   for (const question of drawable) {
     events.push(answered(question, correctAnswer(question), true));
   }
-  expect((await h.push("learning-events", events.slice(0, 4))).status).toStrictEqual(200);
-  expect((await h.push("learning-events", events.slice(4))).status).toStrictEqual(200);
+  expect(
+    (await h.push("learning-events", events.slice(0, 4))).status,
+  ).toStrictEqual(200);
+  expect(
+    (await h.push("learning-events", events.slice(4))).status,
+  ).toStrictEqual(200);
   assert(events.length >= 6);
   const seen: string[] = [];
   let cursor = "";
@@ -496,16 +553,21 @@ test("incremental pull pages with an opaque cursor and never skips or repeats an
   expect(new Set(seen)).toStrictEqual(new Set(events.map((made) => made.id)));
   // A page after the last cursor is empty, and a later push appears after it.
   const tail = await h.pull("learning-events", `&cursor=${cursor}`);
-  expect(tail.body.events.map((made: Event) => made.id)).toStrictEqual(seen.slice(-1).length ? tail.body.events.map((made: Event) => made.id) : []);
-  const latest =
-    (await h.pull("learning-events", `&limit=500&cursor=${cursor}`)).body;
+  expect(tail.body.events.map((made: Event) => made.id)).toStrictEqual(
+    seen.slice(-1).length ? tail.body.events.map((made: Event) => made.id) : [],
+  );
+  const latest = (
+    await h.pull("learning-events", `&limit=500&cursor=${cursor}`)
+  ).body;
   const added = event("card_seen", {
     cardId: lesson.concepts[2].cards[0].id,
     conceptId: lesson.concepts[2].id,
   });
   await (await h.push("learning-events", [added])).body?.cancel();
   const next = await h.pull("learning-events", `&cursor=${latest.cursor}`);
-  expect(next.body.events.map((made: Event) => made.id)).toStrictEqual([added.id]);
+  expect(next.body.events.map((made: Event) => made.id)).toStrictEqual([
+    added.id,
+  ]);
   expect(next.body.hasMore).toStrictEqual(false);
   const bad = await h.pull<Problem>("learning-events", "&cursor=not-a-cursor!");
   expect(bad.status).toStrictEqual(400);
@@ -518,13 +580,15 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
   const evidence = [
     event("lesson_started"),
     ...concept.cards.map((card) =>
-      event("card_seen", { cardId: card.id, conceptId: concept.id })
+      event("card_seen", { cardId: card.id, conceptId: concept.id }),
     ),
   ];
   expect((await h.push("learning-events", evidence)).status).toStrictEqual(200);
   const ids = evidence.map((made) => made.id);
   const ahead = checkpointed(ids, "ahead", "2026-09-22T10:00:00.000Z");
-  expect((await h.push("navigation-events", [ahead])).status).toStrictEqual(200);
+  expect((await h.push("navigation-events", [ahead])).status).toStrictEqual(
+    200,
+  );
   expect((await h.checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
   // A stale checkpoint arriving later, with a later clock, depends on less accepted evidence.
   const stale = checkpointed(
@@ -532,7 +596,9 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
     "stale",
     "2026-09-22T12:00:00.000Z",
   );
-  expect((await h.push("navigation-events", [stale])).status).toStrictEqual(200);
+  expect((await h.push("navigation-events", [stale])).status).toStrictEqual(
+    200,
+  );
   const afterStale = await h.checkpoint();
   expect(afterStale.checkpoint?.marker).toStrictEqual("ahead");
   expect(afterStale.frontier).toStrictEqual(ids.length);
@@ -543,8 +609,13 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
     "2026-09-22T13:00:00.000Z",
   );
   const bluffFrontier = ids.length; // only accepted ids count, so this ties with "ahead" on evidence
-  expect((await h.push("navigation-events", [bluff])).status).toStrictEqual(200);
-  expect((await h.checkpoint()).checkpoint?.marker, "equal accepted frontier: the later client clock wins").toStrictEqual("bluff");
+  expect((await h.push("navigation-events", [bluff])).status).toStrictEqual(
+    200,
+  );
+  expect(
+    (await h.checkpoint()).checkpoint?.marker,
+    "equal accepted frontier: the later client clock wins",
+  ).toStrictEqual("bluff");
   expect((await h.checkpoint()).frontier).toStrictEqual(bluffFrontier);
   // Equal frontier and equal clock: the greater id wins, whichever arrived first.
   const low = checkpointed(
@@ -566,8 +637,12 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
   // Replaying the pulled streams through the shared rule reproduces the served checkpoint exactly.
   const navigation = await h.pullAll("navigation-events");
   const learning = await h.pullAll("learning-events");
-  expect(selectCheckpoint(navigation, learning)).toStrictEqual((await h.checkpoint()).checkpoint);
-  expect(selectCheckpoint([...navigation].reverse(), [...learning].reverse())).toStrictEqual((await h.checkpoint()).checkpoint);
+  expect(selectCheckpoint(navigation, learning)).toStrictEqual(
+    (await h.checkpoint()).checkpoint,
+  );
+  expect(
+    selectCheckpoint([...navigation].reverse(), [...learning].reverse()),
+  ).toStrictEqual((await h.checkpoint()).checkpoint);
   // More evidence moves the checkpoint forward again.
   const more = event("card_seen", {
     cardId: lesson.concepts[1].cards[0].id,
@@ -581,7 +656,10 @@ test("the checkpoint is rebuilt from the streams, a smaller frontier never repla
   );
   await (await h.push("navigation-events", [further])).body?.cancel();
   const final = await h.checkpoint();
-  expect(final.checkpoint?.marker, "a larger frontier wins even with an earlier client clock").toStrictEqual("further");
+  expect(
+    final.checkpoint?.marker,
+    "a larger frontier wins even with an earlier client clock",
+  ).toStrictEqual("further");
   expect(final.frontier).toStrictEqual(ids.length + 1);
   expect(JSON.stringify(final.stream)).toContain(REVISION);
 });

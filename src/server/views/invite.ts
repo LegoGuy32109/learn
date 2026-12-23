@@ -29,11 +29,11 @@ function shell(inner: string): string {
 export function invitePage(lookup: InviteLookup, token: string): string {
   if (lookup.state !== "valid") {
     const explanation = EXPLANATIONS[lookup.state];
-    const inner = `<div class="notice" role="alert"><span><strong>${
-      escapeHtml(explanation.title)
-    }.</strong> ${
-      escapeHtml(explanation.detail)
-    }</span></div><div class="actions"><a class="go quiet" href="/">Open learn</a></div>`;
+    const inner = `<div class="notice" role="alert"><span><strong>${escapeHtml(
+      explanation.title,
+    )}.</strong> ${escapeHtml(
+      explanation.detail,
+    )}</span></div><div class="actions"><a class="go quiet" href="/">Open learn</a></div>`;
     return document(shell(inner), { title: explanation.title });
   }
   const name = escapeHtml(lookup.account.displayName);
@@ -41,9 +41,10 @@ export function invitePage(lookup: InviteLookup, token: string): string {
     `<div class="notice"><span><strong>Invite for ${name}.</strong> Register a passkey on this phone to sign in here without typing a token. It uses Face ID, Touch ID or your fingerprint.</span></div>`,
     '<p id="invite-status" class="state" aria-live="polite"></p>',
     '<div class="actions"><button class="go" id="register-passkey" type="button">Register a passkey</button></div>',
-    `<script>window.__INVITE__=${
-      inlineJson({ token, displayName: lookup.account.displayName })
-    }</script>`,
+    `<script>window.__INVITE__=${inlineJson({
+      token,
+      displayName: lookup.account.displayName,
+    })}</script>`,
     '<script type="module" src="/js/invite.js"></script>',
   ].join("");
   return document(shell(inner), { title: "Sign in" });

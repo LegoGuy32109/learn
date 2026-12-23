@@ -66,9 +66,10 @@ export interface LessonRepository {
 }
 
 /** Concept and Question counts from a normalized lesson document. */
-function counts(
-  content: Pick<NormalizedLesson, "concepts" | "questions">,
-): { conceptCount: number; questionCount: number } {
+function counts(content: Pick<NormalizedLesson, "concepts" | "questions">): {
+  conceptCount: number;
+  questionCount: number;
+} {
   return {
     conceptCount: content.concepts.length,
     questionCount: content.questions.length,
@@ -90,10 +91,7 @@ function shelfLesson(stored: StoredRevision): ShelfLesson {
 /** What `content_json` holds: the lesson without the separately stored sources and provenance. */
 type StoredContent = Omit<NormalizedLesson, "sources" | "provenance">;
 
-function rowRevision(
-  row: Row,
-  sources: Source[] = [],
-): StoredRevision {
+function rowRevision(row: Row, sources: Source[] = []): StoredRevision {
   // Both columns are written by insert() below from a resolved lesson.
   const content = JSON.parse(String(row.content_json)) as StoredContent;
   const provenance = JSON.parse(
@@ -150,8 +148,7 @@ export class TursoLessonRepository implements LessonRepository {
     });
     if (!lesson.rows.length) throw new NotFoundError("Lesson not found");
     const count = await this.db.execute({
-      sql:
-        "SELECT COALESCE(MAX(revision_number), 0) AS revision_number FROM lesson_revisions WHERE lesson_id = ?",
+      sql: "SELECT COALESCE(MAX(revision_number), 0) AS revision_number FROM lesson_revisions WHERE lesson_id = ?",
       args: [lessonId],
     });
     return await this.insert(
@@ -169,8 +166,7 @@ export class TursoLessonRepository implements LessonRepository {
     revisionId: string,
   ): Promise<StoredRevision | null> {
     const result = await this.db.execute({
-      sql:
-        "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = ? AND r.lesson_id = ? AND l.owner_account_id = ?",
+      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = ? AND r.lesson_id = ? AND l.owner_account_id = ?",
       args: [revisionId, lessonId, accountId],
     });
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
@@ -181,8 +177,7 @@ export class TursoLessonRepository implements LessonRepository {
     lessonId: string,
   ): Promise<StoredRevision | null> {
     const result = await this.db.execute({
-      sql:
-        "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.lesson_id = ? AND l.owner_account_id = ? ORDER BY r.revision_number DESC LIMIT 1",
+      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.lesson_id = ? AND l.owner_account_id = ? ORDER BY r.revision_number DESC LIMIT 1",
       args: [lessonId, accountId],
     });
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
@@ -190,8 +185,7 @@ export class TursoLessonRepository implements LessonRepository {
 
   async shelf(accountId: string): Promise<ShelfLesson[]> {
     const result = await this.db.execute({
-      sql:
-        "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id WHERE l.owner_account_id = ? AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY r.created_at DESC, l.id",
+      sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.content_json, r.created_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id WHERE l.owner_account_id = ? AND r.revision_number = (SELECT MAX(revision_number) FROM lesson_revisions newest WHERE newest.lesson_id = l.id) ORDER BY r.created_at DESC, l.id",
       args: [accountId],
     });
     return result.rows.map((row) => ({
@@ -210,8 +204,7 @@ export class TursoLessonRepository implements LessonRepository {
     revisionId: string,
   ): Promise<StoredRevision | null> {
     const result = await this.db.execute({
-      sql:
-        "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = ? AND (r.status = 'published' OR l.owner_account_id = ?)",
+      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = ? AND (r.status = 'published' OR l.owner_account_id = ?)",
       args: [revisionId, accountId],
     });
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
@@ -219,8 +212,7 @@ export class TursoLessonRepository implements LessonRepository {
 
   async listMine(accountId: string): Promise<RevisionListing[]> {
     const result = await this.db.execute({
-      sql:
-        "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.fingerprint, r.created_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id WHERE l.owner_account_id = ? ORDER BY r.created_at DESC",
+      sql: "SELECT l.id AS lesson_id, r.id AS revision_id, r.revision_number, r.status, r.instructional_title, r.fingerprint, r.created_at FROM lessons l JOIN lesson_revisions r ON r.lesson_id = l.id WHERE l.owner_account_id = ? ORDER BY r.created_at DESC",
       args: [accountId],
     });
     return result.rows.map((row) => ({
@@ -239,8 +231,7 @@ export class TursoLessonRepository implements LessonRepository {
     fingerprint: string,
   ): Promise<StoredRevision | null> {
     const result = await this.db.execute({
-      sql:
-        "SELECT * FROM lesson_revisions WHERE author_account_id = ? AND fingerprint = ?",
+      sql: "SELECT * FROM lesson_revisions WHERE author_account_id = ? AND fingerprint = ?",
       args: [accountId, fingerprint],
     });
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
@@ -262,14 +253,12 @@ export class TursoLessonRepository implements LessonRepository {
     > = [];
     if (newLesson) {
       statements.push({
-        sql:
-          "INSERT INTO lessons(id, owner_account_id, created_at) VALUES (?, ?, ?)",
+        sql: "INSERT INTO lessons(id, owner_account_id, created_at) VALUES (?, ?, ?)",
         args: [lessonId, accountId, now],
       });
     }
     statements.push({
-      sql:
-        "INSERT INTO lesson_revisions(id, lesson_id, author_account_id, revision_number, status, schema_version, fingerprint, instructional_title, assumed_knowledge, content_json, provenance_json, created_at) VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT INTO lesson_revisions(id, lesson_id, author_account_id, revision_number, status, schema_version, fingerprint, instructional_title, assumed_knowledge, content_json, provenance_json, created_at) VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)",
       args: [
         revisionId,
         lessonId,
@@ -284,12 +273,9 @@ export class TursoLessonRepository implements LessonRepository {
         now,
       ],
     });
-    for (
-      const [index, source] of sources.entries()
-    ) {
+    for (const [index, source] of sources.entries()) {
       statements.push({
-        sql:
-          "INSERT INTO lesson_sources(id, lesson_revision_id, source_order, type, title, locator, captured_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        sql: "INSERT INTO lesson_sources(id, lesson_revision_id, source_order, type, title, locator, captured_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
         args: [
           crypto.randomUUID(),
           revisionId,
@@ -315,17 +301,15 @@ export class TursoLessonRepository implements LessonRepository {
 
   private async hydrate(row: Row): Promise<StoredRevision> {
     const result = await this.db.execute({
-      sql:
-        "SELECT type, title, locator, captured_text FROM lesson_sources WHERE lesson_revision_id = ? ORDER BY source_order",
+      sql: "SELECT type, title, locator, captured_text FROM lesson_sources WHERE lesson_revision_id = ? ORDER BY source_order",
       args: [String(row.id)],
     });
     const sources = result.rows.map((source) => ({
       type: String(source.type),
       title: String(source.title),
       locator: String(source.locator),
-      capturedText: source.captured_text == null
-        ? null
-        : String(source.captured_text),
+      capturedText:
+        source.captured_text == null ? null : String(source.captured_text),
     }));
     return rowRevision(row, sources);
   }
@@ -364,8 +348,8 @@ export class FixtureLessonRepository implements LessonRepository {
   }
 
   featured(): Promise<Lesson | null> {
-    const published = this.revisions.filter((revision) =>
-      revision.status === "published"
+    const published = this.revisions.filter(
+      (revision) => revision.status === "published",
     );
     return Promise.resolve(published.at(-1)?.content ?? null);
   }
@@ -391,9 +375,9 @@ export class FixtureLessonRepository implements LessonRepository {
     if (this.owners.get(lessonId) !== accountId) {
       return Promise.reject(new NotFoundError("Lesson not found"));
     }
-    const numbers = this.revisions.filter((revision) =>
-      revision.lessonId === lessonId
-    ).map((revision) => revision.revisionNumber);
+    const numbers = this.revisions
+      .filter((revision) => revision.lessonId === lessonId)
+      .map((revision) => revision.revisionNumber);
     return Promise.resolve(
       this.insert(lessonId, Math.max(0, ...numbers) + 1, resolved),
     );
@@ -406,8 +390,9 @@ export class FixtureLessonRepository implements LessonRepository {
   ): Promise<StoredRevision | null> {
     if (this.owners.get(lessonId) !== accountId) return Promise.resolve(null);
     return Promise.resolve(
-      this.revisions.find((revision) =>
-        revision.lessonId === lessonId && revision.revisionId === revisionId
+      this.revisions.find(
+        (revision) =>
+          revision.lessonId === lessonId && revision.revisionId === revisionId,
       ) ?? null,
     );
   }
@@ -424,8 +409,8 @@ export class FixtureLessonRepository implements LessonRepository {
     return Promise.resolve(
       this.owned(accountId)
         .sort((a, b) => b.createdAt - a.createdAt)
-        .map((
-          {
+        .map(
+          ({
             lessonId,
             revisionId,
             revisionNumber,
@@ -433,16 +418,16 @@ export class FixtureLessonRepository implements LessonRepository {
             content,
             fingerprint,
             createdAt,
-          },
-        ) => ({
-          lessonId,
-          revisionId,
-          revisionNumber,
-          status,
-          title: String(content.title),
-          fingerprint,
-          createdAt,
-        })),
+          }) => ({
+            lessonId,
+            revisionId,
+            revisionNumber,
+            status,
+            title: String(content.title),
+            fingerprint,
+            createdAt,
+          }),
+        ),
     );
   }
 
@@ -451,7 +436,8 @@ export class FixtureLessonRepository implements LessonRepository {
       ...new Set(this.owned(accountId).map((revision) => revision.lessonId)),
     ];
     return Promise.resolve(
-      lessonIds.map((lessonId) => shelfLesson(this.newest(lessonId)!))
+      lessonIds
+        .map((lessonId) => shelfLesson(this.newest(lessonId)!))
         .sort((a, b) => b.updatedAt - a.updatedAt),
     );
   }
@@ -460,26 +446,27 @@ export class FixtureLessonRepository implements LessonRepository {
     accountId: string,
     revisionId: string,
   ): Promise<StoredRevision | null> {
-    const revision = this.revisions.find((candidate) =>
-      candidate.revisionId === revisionId
+    const revision = this.revisions.find(
+      (candidate) => candidate.revisionId === revisionId,
     );
     if (!revision) return Promise.resolve(null);
     if (
       revision.status !== "published" &&
       this.owners.get(revision.lessonId) !== accountId
-    ) return Promise.resolve(null);
+    )
+      return Promise.resolve(null);
     return Promise.resolve(revision);
   }
 
   private owned(accountId: string): StoredRevision[] {
-    return this.revisions.filter((revision) =>
-      this.owners.get(revision.lessonId) === accountId
+    return this.revisions.filter(
+      (revision) => this.owners.get(revision.lessonId) === accountId,
     );
   }
 
   private newest(lessonId: string): StoredRevision | null {
-    const mine = this.revisions.filter((revision) =>
-      revision.lessonId === lessonId
+    const mine = this.revisions.filter(
+      (revision) => revision.lessonId === lessonId,
     );
     return mine.sort((a, b) => b.revisionNumber - a.revisionNumber)[0] ?? null;
   }
@@ -488,9 +475,11 @@ export class FixtureLessonRepository implements LessonRepository {
     accountId: string,
     fingerprint: string,
   ): StoredRevision | null {
-    return this.owned(accountId).find((revision) =>
-      revision.fingerprint === fingerprint
-    ) ?? null;
+    return (
+      this.owned(accountId).find(
+        (revision) => revision.fingerprint === fingerprint,
+      ) ?? null
+    );
   }
 
   private insert(

@@ -52,9 +52,8 @@ import { crc32 } from "../../src/server/plugin/zip.ts";
 
 const repo = new URL("../../", import.meta.url);
 const decoder = new TextDecoder();
-const addFormats =
-  ((addFormatsModule as unknown as { default?: unknown }).default ??
-    addFormatsModule) as (ajv: Ajv2020) => void;
+const addFormats = ((addFormatsModule as unknown as { default?: unknown })
+  .default ?? addFormatsModule) as (ajv: Ajv2020) => void;
 
 const generated = await pluginFiles();
 const tree = await pluginTree();
@@ -63,7 +62,10 @@ const text = (path: string) => decoder.decode(generated.files[path]);
 
 test("the committed plugin directory is exactly what the sources generate (run bun run plugin:generate)", async () => {
   const committed = await committedPluginFiles(repo);
-  expect(Object.keys(committed).sort(), "the set of files under public/plugin differs").toStrictEqual(Object.keys(generated.files).sort());
+  expect(
+    Object.keys(committed).sort(),
+    "the set of files under public/plugin differs",
+  ).toStrictEqual(Object.keys(generated.files).sort());
   for (const [path, bytes] of Object.entries(generated.files)) {
     expect(committed[path], `${path} is stale`).toStrictEqual(bytes);
   }
@@ -76,11 +78,9 @@ test("the public origin is one https value and every generated text that names a
     text(`${PLUGIN_ROOT}.claude-plugin/plugin.json`),
   );
   expect(manifest.homepage).toStrictEqual(`${PUBLIC_ORIGIN}/plugin`);
-  for (
-    const path of Object.keys(generated.files).filter((path) =>
-      /\.(md|json|mjs)$/.test(path)
-    )
-  ) {
+  for (const path of Object.keys(generated.files).filter((path) =>
+    /\.(md|json|mjs)$/.test(path),
+  )) {
     const urls = text(path).match(/https?:\/\/[^\s"'`)<>]+/g) ?? [];
     for (const url of urls) {
       assert(
@@ -101,7 +101,10 @@ test("generation is deterministic and the marketplace pins the archive it serves
     text(`${PLUGIN_ROOT}marketplace.json`),
   );
   expect(marketplace.name).toStrictEqual(MARKETPLACE_NAME);
-  expect(marketplace.plugins.length, "this marketplace lists the one plugin the site serves").toStrictEqual(1);
+  expect(
+    marketplace.plugins.length,
+    "this marketplace lists the one plugin the site serves",
+  ).toStrictEqual(1);
   expect(marketplace.plugins[0].name).toStrictEqual(PLUGIN_NAME);
   expect(marketplace.plugins[0].source).toStrictEqual({
     source: "archive",
@@ -112,9 +115,11 @@ test("generation is deterministic and the marketplace pins the archive it serves
     "SHA-256",
     generated.files[`${PLUGIN_ROOT}${ARCHIVE_FILE}`] as BufferSource,
   );
-  expect([...new Uint8Array(digest)].map((byte) =>
-      byte.toString(16).padStart(2, "0")
-    ).join("")).toStrictEqual(generated.archiveSha256);
+  expect(
+    [...new Uint8Array(digest)]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join(""),
+  ).toStrictEqual(generated.archiveSha256);
   const manifest = parseJson<ReturnType<typeof pluginManifest>>(
     text(`${PLUGIN_ROOT}.claude-plugin/plugin.json`),
   );
@@ -126,7 +131,10 @@ test("generation is deterministic and the marketplace pins the archive it serves
 function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const endOffset = bytes.length - 22;
-  expect(view.getUint32(endOffset, true), "end of central directory").toStrictEqual(0x06054b50);
+  expect(
+    view.getUint32(endOffset, true),
+    "end of central directory",
+  ).toStrictEqual(0x06054b50);
   const count = view.getUint16(endOffset + 10, true);
   let offset = view.getUint32(endOffset + 16, true);
   const entries = new Map<string, Uint8Array>();
@@ -175,19 +183,26 @@ test("git clone works against the served repository and yields the plugin direct
   const server = serve(app);
   const directory = await mkdtemp(join(tmpdir(), "learn-"));
   try {
-    const clone = await run("git", [
-      "clone",
-      "--quiet",
-      `${server.origin}/plugin/${REPOSITORY_DIR}`,
-      "plugin",
-    ], { cwd: directory });
+    const clone = await run(
+      "git",
+      [
+        "clone",
+        "--quiet",
+        `${server.origin}/plugin/${REPOSITORY_DIR}`,
+        "plugin",
+      ],
+      { cwd: directory },
+    );
     expect(clone.code, clone.stderr).toStrictEqual(0);
     const head = await run("git", ["rev-parse", "HEAD"], {
       cwd: `${directory}/plugin`,
     });
     expect(head.stdout.trim()).toStrictEqual(generated.commit);
     for (const [path, content] of Object.entries(tree)) {
-      expect(await Bun.file(`${directory}/plugin/${path}`).text(), path).toStrictEqual(content);
+      expect(
+        await Bun.file(`${directory}/plugin/${path}`).text(),
+        path,
+      ).toStrictEqual(content);
     }
     const fsck = await run("git", ["fsck", "--strict"], {
       cwd: `${directory}/plugin`,
@@ -202,11 +217,19 @@ test("git clone works against the served repository and yields the plugin direct
 test("the plugin routes serve the page, the manifests, the skill, the archive and the repository with the right media types", async () => {
   const page = await app(new Request("https://learn.example/plugin"));
   expect(page.status).toStrictEqual(200);
-  expect(page.headers.get("content-type")).toStrictEqual("text/html; charset=utf-8");
+  expect(page.headers.get("content-type")).toStrictEqual(
+    "text/html; charset=utf-8",
+  );
   const markup = await page.text();
-  expect(markup).toContain(`claude plugin marketplace add https://learn.example/plugin/marketplace.json`);
-  expect(markup).toContain(`claude plugin install ${PLUGIN_NAME}@${MARKETPLACE_NAME}`);
-  expect(markup).toContain(`git clone https://learn.example/plugin/${REPOSITORY_DIR}`);
+  expect(markup).toContain(
+    `claude plugin marketplace add https://learn.example/plugin/marketplace.json`,
+  );
+  expect(markup).toContain(
+    `claude plugin install ${PLUGIN_NAME}@${MARKETPLACE_NAME}`,
+  );
+  expect(markup).toContain(
+    `git clone https://learn.example/plugin/${REPOSITORY_DIR}`,
+  );
   expect(markup).toContain(`~/.claude/skills/${SKILL_NAME}`);
   expect(markup).toContain("LEARN_TOKEN");
   const expectations: Array<[string, string]> = [
@@ -224,7 +247,12 @@ test("the plugin routes serve the page, the manifests, the skill, the archive an
     const response = await app(new Request(`https://learn.example${path}`));
     expect(response.status, path).toStrictEqual(200);
     expect(response.headers.get("content-type"), path).toStrictEqual(type);
-    expect<Uint8Array>(new Uint8Array(await response.arrayBuffer()), path).toStrictEqual(generated.files[`${PLUGIN_ROOT}${path.slice("/plugin/".length)}`]);
+    expect<Uint8Array>(
+      new Uint8Array(await response.arrayBuffer()),
+      path,
+    ).toStrictEqual(
+      generated.files[`${PLUGIN_ROOT}${path.slice("/plugin/".length)}`],
+    );
   }
   const escape = await app(
     new Request("https://learn.example/plugin/../tools/lesson-validator.js"),
@@ -240,22 +268,22 @@ test("the capability document points at the plugin with absolute links that reso
   expect(body.links.plugin).toStrictEqual("https://learn.example/plugin");
   expect(body.plugin.name).toStrictEqual(PLUGIN_NAME);
   expect(body.plugin.tokenEnvironmentVariable).toStrictEqual("LEARN_TOKEN");
-  for (
-    const key of [
-      "page",
-      "marketplace",
-      "manifest",
-      "archive",
-      "skillDocument",
-    ] as const
-  ) {
+  for (const key of [
+    "page",
+    "marketplace",
+    "manifest",
+    "archive",
+    "skillDocument",
+  ] as const) {
     const href: string = body.plugin[key];
     assert(href.startsWith("https://learn.example/plugin"), `${key}: ${href}`);
     const response = await app(new Request(href));
     expect(response.status, key).toStrictEqual(200);
     await response.body?.cancel();
   }
-  expect(body.plugin.repository).toStrictEqual(`https://learn.example/plugin/${REPOSITORY_DIR}`);
+  expect(body.plugin.repository).toStrictEqual(
+    `https://learn.example/plugin/${REPOSITORY_DIR}`,
+  );
   const refs = await app(new Request(`${body.plugin.repository}/info/refs`));
   expect(refs.status).toStrictEqual(200);
   expect(await refs.text()).toContain(`${generated.commit}\trefs/heads/main`);
@@ -263,15 +291,13 @@ test("the capability document points at the plugin with absolute links that reso
     `claude plugin marketplace add ${body.plugin.marketplace}`,
     `claude plugin install ${PLUGIN_NAME}@${MARKETPLACE_NAME}`,
   ]);
-  for (
-    const href of [
-      body.plugin.marketplace,
-      body.plugin.archive,
-      body.plugin.repository,
-      body.plugin.skillDocument,
-      body.links.plugin,
-    ]
-  ) {
+  for (const href of [
+    body.plugin.marketplace,
+    body.plugin.archive,
+    body.plugin.repository,
+    body.plugin.skillDocument,
+    body.links.plugin,
+  ]) {
     assert(
       body.authentication.publicRoutes.includes(href),
       `${href} is public`,
@@ -282,95 +308,98 @@ test("the capability document points at the plugin with absolute links that reso
 test("the skill's texts are the plugin's texts adapted for lesson/v1 and carry the resolver's own numbers", async () => {
   const skillDocument = text(`${skill}SKILL.md`);
   expect(skillDocument).toMatch(/^---\nname: lesson\ndescription: .+\n---\n/);
-  for (
-    const step of [
-      "### 1. Establish the source",
-      "### 2. Read the authoring rules",
-      "### 3. Write lesson.json",
-      "### 3b. Attack your own draft",
-      "### 4. Validate",
-      "### 5. Submit",
-      "### 6. Report",
-    ]
-  ) expect(skillDocument).toContain(step);
+  for (const step of [
+    "### 1. Establish the source",
+    "### 2. Read the authoring rules",
+    "### 3. Write lesson.json",
+    "### 3b. Attack your own draft",
+    "### 4. Validate",
+    "### 5. Submit",
+    "### 6. Report",
+  ])
+    expect(skillDocument).toContain(step);
   assert(
     !/build\.mjs|renderer|show_widget|fragment\.html/.test(skillDocument),
     "the build-and-render steps are gone",
   );
-  for (
-    const required of [
-      `exactly ${OPTION_COUNT} options`,
-      `${CARD_WORDS_MIN} to\n${CARD_WORDS_MAX} words`,
-      `at least ${DRAWABLE_MIN} drawable`,
-      '"reserved": true',
-      "LEARN_TOKEN",
-      "unknown",
-      "client_version",
-      "session_reference",
-      `${PUBLIC_ORIGIN}/api/v1/lessons`,
-      `${PUBLIC_ORIGIN}/api/v1/capabilities`,
-      "/learn/<lessonId>",
-    ]
-  ) expect(skillDocument).toContain(required);
+  for (const required of [
+    `exactly ${OPTION_COUNT} options`,
+    `${CARD_WORDS_MIN} to\n${CARD_WORDS_MAX} words`,
+    `at least ${DRAWABLE_MIN} drawable`,
+    '"reserved": true',
+    "LEARN_TOKEN",
+    "unknown",
+    "client_version",
+    "session_reference",
+    `${PUBLIC_ORIGIN}/api/v1/lessons`,
+    `${PUBLIC_ORIGIN}/api/v1/capabilities`,
+    "/learn/<lessonId>",
+  ])
+    expect(skillDocument).toContain(required);
   assert(
     !skillDocument.includes("mastery.") ||
       skillDocument.includes("never the word mastery"),
   );
 
   const authoring = text(`${skill}references/authoring.md`);
-  for (
-    const required of [
-      "shared option set",
-      "Distractor provenance",
-      "correctingCardId",
-      "## Short-answer Questions",
-      "## Cards",
-      "paragraph",
-      "never the reserved instance",
-      `${OPTION_RATIO_MAX} times`,
-      `${CARD_WORDS_MIN} to ${CARD_WORDS_MAX} words`,
-      "| `card.words` |",
-      "| `pool.drawable.minimum` |",
-    ]
-  ) expect(authoring).toContain(required);
+  for (const required of [
+    "shared option set",
+    "Distractor provenance",
+    "correctingCardId",
+    "## Short-answer Questions",
+    "## Cards",
+    "paragraph",
+    "never the reserved instance",
+    `${OPTION_RATIO_MAX} times`,
+    `${CARD_WORDS_MIN} to ${CARD_WORDS_MAX} words`,
+    "| `card.words` |",
+    "| `pool.drawable.minimum` |",
+  ])
+    expect(authoring).toContain(required);
   assert(
     !/corrected_by|"X"|item's key/.test(authoring),
     "the quiz plugin's field names are adapted",
   );
 
   const schemaReference = text(`${skill}references/lesson-schema.md`);
-  for (
-    const definition of [
-      "### concept",
-      "### option",
-      "### misconception",
-      "### card",
-      "### mcq",
-      "### numeric",
-      "### short",
-      "### source",
-      "### provenance",
-    ]
-  ) expect(schemaReference).toContain(definition);
-  expect(schemaReference).toContain(`array of [option](#option) (min ${OPTION_COUNT}, max ${OPTION_COUNT})`);
+  for (const definition of [
+    "### concept",
+    "### option",
+    "### misconception",
+    "### card",
+    "### mcq",
+    "### numeric",
+    "### short",
+    "### source",
+    "### provenance",
+  ])
+    expect(schemaReference).toContain(definition);
+  expect(schemaReference).toContain(
+    `array of [option](#option) (min ${OPTION_COUNT}, max ${OPTION_COUNT})`,
+  );
 
   const diagnostics = text(`${skill}references/diagnostics.md`);
-  expect(diagnostics).toStrictEqual(await Bun.file(new URL("docs/diagnostics.md", repo)).text());
+  expect(diagnostics).toStrictEqual(
+    await Bun.file(new URL("docs/diagnostics.md", repo)).text(),
+  );
   const catalog = parseJson<typeof diagnosticsReference>(
     text(`${skill}references/diagnostics.json`),
   );
-  expect(catalog.diagnostics.map((entry) => entry.code)).toStrictEqual(DIAGNOSTIC_CODES);
+  expect(catalog.diagnostics.map((entry) => entry.code)).toStrictEqual(
+    DIAGNOSTIC_CODES,
+  );
 
-  expect(text(`${skill}scripts/lesson-validator.js`)).toStrictEqual(await Bun.file(new URL("public/tools/lesson-validator.js", repo)).text());
+  expect(text(`${skill}scripts/lesson-validator.js`)).toStrictEqual(
+    await Bun.file(new URL("public/tools/lesson-validator.js", repo)).text(),
+  );
   const readme = text(`${PLUGIN_ROOT}README.md`);
-  for (
-    const required of [
-      "claude plugin marketplace add",
-      "git clone",
-      `~/.claude/skills/${SKILL_NAME}`,
-      "LEARN_TOKEN",
-    ]
-  ) expect(readme).toContain(required);
+  for (const required of [
+    "claude plugin marketplace add",
+    "git clone",
+    `~/.claude/skills/${SKILL_NAME}`,
+    "LEARN_TOKEN",
+  ])
+    expect(readme).toContain(required);
 });
 
 test("the example in the schema reference passes the JSON Schema and fails the resolver only on Card length", async () => {
@@ -379,7 +408,9 @@ test("the example in the schema reference passes the JSON Schema and fails the r
   const validate = ajv.compile(lessonSchema);
   const example = exampleLesson();
   assert(validate(example), JSON.stringify(validate.errors));
-  expect(text(`${skill}references/lesson-schema.md`)).toContain(JSON.stringify(example, null, 2));
+  expect(text(`${skill}references/lesson-schema.md`)).toContain(
+    JSON.stringify(example, null, 2),
+  );
   const resolved = await resolveLesson(example);
   expect([
     ...new Set(resolved.diagnostics.map((diagnostic) => diagnostic.code)),
@@ -389,12 +420,16 @@ test("the example in the schema reference passes the JSON Schema and fails the r
 const scripts = new URL(`${skill}scripts/`, repo).pathname;
 
 test("validate.mjs runs the bundled resolver: exit 0 with OK on the demo lesson, exit 1 with codes and fixes on a broken one", async () => {
-  const good = await run("bun", [`${scripts}validate.mjs`,
+  const good = await run("bun", [
+    `${scripts}validate.mjs`,
     new URL("fixtures/lessons/browser-http-cache.json", repo).pathname,
   ]);
   expect(good.code, good.stderr).toStrictEqual(0);
-  expect(good.stdout).toMatch(/^OK: valid lesson\/v1, 0 warning\(s\), fingerprint sha256:[0-9a-f]{64}\n$/);
-  const bad = await run("bun", [`${scripts}validate.mjs`,
+  expect(good.stdout).toMatch(
+    /^OK: valid lesson\/v1, 0 warning\(s\), fingerprint sha256:[0-9a-f]{64}\n$/,
+  );
+  const bad = await run("bun", [
+    `${scripts}validate.mjs`,
     new URL("fixtures/authoring/invalid/demo-path-two-diagnostics.json", repo)
       .pathname,
   ]);
@@ -403,20 +438,29 @@ test("validate.mjs runs the bundled resolver: exit 0 with OK on the demo lesson,
   expect(bad.stdout).toContain("FAIL card.words at /concepts/0/cards/0/body:");
   expect(bad.stdout).toContain("fix: Write 80 to 200 words");
   expect(bad.stdout).toContain("FAILED: 2 error(s), 0 warning(s)");
-  const usage = await run("bun", [`${scripts}validate.mjs`,
-  ]);
+  const usage = await run("bun", [`${scripts}validate.mjs`]);
   expect(usage.code).toStrictEqual(2);
 });
 
 test("validate.mjs --remote agrees byte for byte with the resolution route", async () => {
   const server = serve(app);
   try {
-    const result = await run("bun", [`${scripts}validate.mjs`,
-      new URL("fixtures/lessons/browser-http-cache.json", repo).pathname,
-      "--remote",
-    ], { clearEnv: true, env: { PATH: process.env.PATH ?? "", LEARN_BASE_URL: server.origin } });
+    const result = await run(
+      "bun",
+      [
+        `${scripts}validate.mjs`,
+        new URL("fixtures/lessons/browser-http-cache.json", repo).pathname,
+        "--remote",
+      ],
+      {
+        clearEnv: true,
+        env: { PATH: process.env.PATH ?? "", LEARN_BASE_URL: server.origin },
+      },
+    );
     expect(result.code, result.stderr + result.stdout).toStrictEqual(0);
-    expect(result.stdout).toContain("remote 200 from " + server.origin + ": identical to the local result");
+    expect(result.stdout).toContain(
+      "remote 200 from " + server.origin + ": identical to the local result",
+    );
   } finally {
     await server.close();
   }
@@ -435,8 +479,8 @@ class MemoryLessons implements LessonRepository {
     _account: string,
     resolved: ResolvedLesson,
   ): Promise<StoredRevision> {
-    const existing = this.revisions.find((revision) =>
-      revision.fingerprint === resolved.fingerprint
+    const existing = this.revisions.find(
+      (revision) => revision.fingerprint === resolved.fingerprint,
     );
     if (existing) return Promise.resolve(existing);
     const lessonId = crypto.randomUUID();
@@ -453,11 +497,7 @@ class MemoryLessons implements LessonRepository {
     this.revisions.push(stored);
     return Promise.resolve(stored);
   }
-  createRevision(
-    account: string,
-    _lessonId: string,
-    resolved: ResolvedLesson,
-  ) {
+  createRevision(account: string, _lessonId: string, resolved: ResolvedLesson) {
     return Promise.resolve(this.createLesson(account, resolved));
   }
   getRevision() {
@@ -504,13 +544,10 @@ async function draftApp() {
 test("submit.mjs creates a draft, prints the learning URL, returns the same revision twice and never prints the token", async () => {
   const { application, lessons } = await draftApp();
   const server = serve(application);
-  const lesson =
-    new URL("fixtures/lessons/browser-http-cache.json", repo).pathname;
+  const lesson = new URL("fixtures/lessons/browser-http-cache.json", repo)
+    .pathname;
   const submit = (env: Record<string, string>, ...extra: string[]) =>
-    run("bun", [`${scripts}submit.mjs`,
-      lesson,
-      ...extra,
-    ], { env });
+    run("bun", [`${scripts}submit.mjs`, lesson, ...extra], { env });
   try {
     const first = await submit({
       LEARN_TOKEN: TOKEN,
@@ -522,14 +559,19 @@ test("submit.mjs creates a draft, prints the learning URL, returns the same revi
     expect(first.stdout).toContain("Created draft revision (201)");
     expect(first.stdout).toContain(`lessonId:    ${lessonId}`);
     expect(first.stdout).toContain(`revisionId:  ${revisionId}`);
-    expect(first.stdout).toContain(`learn:       ${server.origin}/learn/${lessonId}`);
+    expect(first.stdout).toContain(
+      `learn:       ${server.origin}/learn/${lessonId}`,
+    );
 
     const second = await submit({
       LEARN_TOKEN: TOKEN,
       LEARN_BASE_URL: server.origin,
     });
     expect(second.code).toStrictEqual(0);
-    expect(lessons.revisions.length, "the same document creates no second revision").toStrictEqual(1);
+    expect(
+      lessons.revisions.length,
+      "the same document creates no second revision",
+    ).toStrictEqual(1);
     expect(second.stdout).toContain(`revisionId:  ${revisionId}`);
 
     const wrong = await submit({
@@ -541,10 +583,13 @@ test("submit.mjs creates a draft, prints the learning URL, returns the same revi
     const missing = await submit({ LEARN_BASE_URL: server.origin });
     expect(missing.code).toStrictEqual(1);
     expect(missing.stderr).toContain("LEARN_TOKEN is not set");
-    const onCommandLine = await submit({
-      LEARN_TOKEN: TOKEN,
-      LEARN_BASE_URL: server.origin,
-    }, TOKEN);
+    const onCommandLine = await submit(
+      {
+        LEARN_TOKEN: TOKEN,
+        LEARN_BASE_URL: server.origin,
+      },
+      TOKEN,
+    );
     expect(onCommandLine.code).toStrictEqual(2);
 
     for (const output of [first, second, wrong, missing, onCommandLine]) {
@@ -578,14 +623,20 @@ test("the Claude Code plugin validator accepts the plugin and the marketplace ma
   const directory = await mkdtemp(join(tmpdir(), "learn-"));
   try {
     await mkdir(`${directory}/.claude-plugin`);
-    await Bun.write(`${directory}/.claude-plugin/marketplace.json`, generated.files[`${PLUGIN_ROOT}marketplace.json`]);
+    await Bun.write(
+      `${directory}/.claude-plugin/marketplace.json`,
+      generated.files[`${PLUGIN_ROOT}marketplace.json`],
+    );
     const marketplace = await run("claude", [
       "plugin",
       "validate",
       directory,
       "--strict",
     ]);
-    expect(marketplace.code, marketplace.stdout + marketplace.stderr).toStrictEqual(0);
+    expect(
+      marketplace.code,
+      marketplace.stdout + marketplace.stderr,
+    ).toStrictEqual(0);
   } finally {
     await rm(directory, { recursive: true });
   }

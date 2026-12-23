@@ -151,8 +151,9 @@ export function createApp(dependencies: Dependencies) {
     if (outdated) return outdated;
     try {
       const response = await dispatch(routes, request);
-      return response ??
-        problem(404, "Not found", "No route matches this request.");
+      return (
+        response ?? problem(404, "Not found", "No route matches this request.")
+      );
     } catch (error) {
       if (error instanceof NotFoundError) {
         return problem(404, "Not found", error.message);
@@ -186,7 +187,9 @@ export const FIXTURE_ACCOUNT = { id: FIXTURE_OWNER_ID, displayName: "Josh" };
 export async function fixtureDependencies(): Promise<Dependencies> {
   // The bundled demo fixture; tests/shared/learning_test.ts holds it to the Lesson shape.
   const fixture = JSON.parse(
-    await Bun.file(new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url)).text(),
+    await Bun.file(
+      new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url),
+    ).text(),
   ) as Lesson;
   return {
     lessons: new FixtureLessonRepository(fixture),

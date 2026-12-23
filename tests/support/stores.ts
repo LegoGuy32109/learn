@@ -16,8 +16,7 @@ export type NavigationEvent = CheckpointEvent<Flow> & {
 };
 
 export type DrillEvent =
-  | DrillAnswered
-  | (CheckpointEvent<DrillFlow> & { type: "drill_checkpointed" });
+  DrillAnswered | (CheckpointEvent<DrillFlow> & { type: "drill_checkpointed" });
 
 export interface Stores {
   lessons: { id: string; lesson: Lesson; cachedAt: string };

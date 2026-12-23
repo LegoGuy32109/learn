@@ -15,7 +15,10 @@ import { DB } from "./storage/repository.js";
  */
 export async function isOutdated(response) {
   if (response.status !== 409) return false;
-  const body = await response.clone().json().catch(() => null);
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null);
   return field(body, "code") === "client.outdated";
 }
 
@@ -26,8 +29,8 @@ export async function isOutdated(response) {
  */
 export async function resetDevice() {
   await fetch("/api/v1/session", { method: "DELETE" }).catch(() => {});
-  const registrations = await navigator.serviceWorker?.getRegistrations()
-    .catch(() => []) ?? [];
+  const registrations =
+    (await navigator.serviceWorker?.getRegistrations().catch(() => [])) ?? [];
   for (const registration of registrations) await registration.unregister();
   if (globalThis.caches) {
     for (const name of await caches.keys()) await caches.delete(name);
@@ -35,8 +38,10 @@ export async function resetDevice() {
   // An open connection blocks the deletion; it completes once the reload below closes them.
   await new Promise((resolve) => {
     const request = indexedDB.deleteDatabase(DB);
-    request.onsuccess = request.onerror = request.onblocked = () =>
-      resolve(undefined);
+    request.onsuccess =
+      request.onerror =
+      request.onblocked =
+        () => resolve(undefined);
   });
   location.replace("/");
 }

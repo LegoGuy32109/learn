@@ -51,9 +51,8 @@ interface Attack {
   note: string;
 }
 
-const addFormats =
-  ((addFormatsModule as unknown as { default?: unknown }).default ??
-    addFormatsModule) as (ajv: Ajv2020) => void;
+const addFormats = ((addFormatsModule as unknown as { default?: unknown })
+  .default ?? addFormatsModule) as (ajv: Ajv2020) => void;
 
 /**
  * Fixtures where the served diagnostics catalog's `schema` flag does not predict the independent
@@ -127,29 +126,28 @@ function sized(
 ): string {
   const document = structuredClone(base);
   document.sources[0].capturedText = "";
-  const overhead =
-    new TextEncoder().encode(JSON.stringify(document)).byteLength;
+  const overhead = new TextEncoder().encode(
+    JSON.stringify(document),
+  ).byteLength;
   document.sources[0].capturedText = "x".repeat(bytes - overhead);
   return JSON.stringify(document);
 }
 
 test("audit: contract attacks against the deployed API, the downloaded validator and the resolver", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "learn-audit-"));
-    try {
-      await runAudit(directory);
-    } finally {
-      await rm(directory, { recursive: true });
-      const text = report("Contract attacks");
-      await Bun.write(REPORT_PATH, text + "\n");
-      console.log("\n" + text + "\n");
-    }
-    const failed = results.filter((result) => !result.ok);
-    if (failed.length) {
-      throw new Error(
-        `${failed.length} audit checks failed; see ${REPORT_PATH}`,
-      );
-    }
-  });
+  const directory = await mkdtemp(join(tmpdir(), "learn-audit-"));
+  try {
+    await runAudit(directory);
+  } finally {
+    await rm(directory, { recursive: true });
+    const text = report("Contract attacks");
+    await Bun.write(REPORT_PATH, text + "\n");
+    console.log("\n" + text + "\n");
+  }
+  const failed = results.filter((result) => !result.ok);
+  if (failed.length) {
+    throw new Error(`${failed.length} audit checks failed; see ${REPORT_PATH}`);
+  }
+});
 
 async function runAudit(directory: string) {
   // ---- The discovery artifacts, downloaded exactly as a stranger would -------------------------
@@ -175,13 +173,14 @@ async function runAudit(directory: string) {
   await check(
     "download · GET /api/v1/schemas/lesson/v1 is draft 2020-12",
     () => {
-      equal([
-        servedSchema.status,
-        parseJson<{ $schema?: string }>(servedSchema.body).$schema,
-      ], [
-        200,
-        "https://json-schema.org/draft/2020-12/schema",
-      ], "served schema");
+      equal(
+        [
+          servedSchema.status,
+          parseJson<{ $schema?: string }>(servedSchema.body).$schema,
+        ],
+        [200, "https://json-schema.org/draft/2020-12/schema"],
+        "served schema",
+      );
     },
   );
   await check(
@@ -205,10 +204,12 @@ async function runAudit(directory: string) {
 
   const schema = parseJson<Record<string, unknown>>(servedSchema.body);
   const catalogByCode = new Map<string, { schema: boolean; severity: string }>(
-    parseJson<{ diagnostics: CatalogEntry[] }>(servedCatalog.body)
-      .diagnostics.map((
-        entry,
-      ) => [entry.code, { schema: entry.schema, severity: entry.severity }]),
+    parseJson<{ diagnostics: CatalogEntry[] }>(
+      servedCatalog.body,
+    ).diagnostics.map((entry) => [
+      entry.code,
+      { schema: entry.schema, severity: entry.severity },
+    ]),
   );
   const ajv = new Ajv2020({ strict: true, allErrors: true });
   addFormats(ajv);
@@ -229,9 +230,9 @@ async function runAudit(directory: string) {
   const generated: Record<string, string> = {
     "generated-size-limit-plus-one.json": sized(base, 1_000_001),
     "generated-size-limit-exact.json": sized(base, 1_000_000),
-    "generated-nesting-200-bare.json": `{"schema":"lesson/v1","deep":${
-      "[".repeat(200)
-    }${"]".repeat(200)}}`,
+    "generated-nesting-200-bare.json": `{"schema":"lesson/v1","deep":${"[".repeat(
+      200,
+    )}${"]".repeat(200)}}`,
   };
   for (const [name, content] of Object.entries(generated)) {
     const path = `${directory}/${name}`;
@@ -240,10 +241,11 @@ async function runAudit(directory: string) {
   }
 
   const started = performance.now();
-  const output = await run(process.execPath, [
-    `${directory}/run.js`,
-    ...files,
-  ], { cwd: directory });
+  const output = await run(
+    process.execPath,
+    [`${directory}/run.js`, ...files],
+    { cwd: directory },
+  );
   const elapsed = performance.now() - started;
   await check(
     "validator · the downloaded validator runs offline, from a temporary directory, without hanging",
@@ -259,18 +261,16 @@ async function runAudit(directory: string) {
       );
     },
   );
-  const validatorLines = output.stdout.trimEnd()
-    .split("\n");
-  await check(
-    "validator · one result per document, in order",
-    () => equal(validatorLines.length, files.length, "validator output lines"),
+  const validatorLines = output.stdout.trimEnd().split("\n");
+  await check("validator · one result per document, in order", () =>
+    equal(validatorLines.length, files.length, "validator output lines"),
   );
 
   const byName = new Map<string, string>(
-    files.map((
-      path,
-      index,
-    ) => [path.slice(directory.length + 1), validatorLines[index] ?? ""]),
+    files.map((path, index) => [
+      path.slice(directory.length + 1),
+      validatorLines[index] ?? "",
+    ]),
   );
 
   for (const attack of manifest) {
@@ -286,15 +286,17 @@ async function runAudit(directory: string) {
       () => {
         assert(
           validator === local,
-          `the downloaded validator differs from the resolver\n  validator: ${
-            validator.slice(0, 400)
-          }\n  resolver:  ${local.slice(0, 400)}`,
+          `the downloaded validator differs from the resolver\n  validator: ${validator.slice(
+            0,
+            400,
+          )}\n  resolver:  ${local.slice(0, 400)}`,
         );
         assert(
           remote.body === local,
-          `the deployed API differs from the resolver\n  api:      ${
-            remote.body.slice(0, 400)
-          }\n  resolver: ${local.slice(0, 400)}`,
+          `the deployed API differs from the resolver\n  api:      ${remote.body.slice(
+            0,
+            400,
+          )}\n  resolver: ${local.slice(0, 400)}`,
         );
       },
     );
@@ -306,8 +308,8 @@ async function runAudit(directory: string) {
     );
 
     const parsed = parseJson<Resolution>(local);
-    const codes: string[] = parsed.diagnostics.map((diagnostic) =>
-      diagnostic.code
+    const codes: string[] = parsed.diagnostics.map(
+      (diagnostic) => diagnostic.code,
     );
     await check(
       `${attack.group} · ${attack.file} · diagnostics match the committed expectation`,
@@ -316,9 +318,9 @@ async function runAudit(directory: string) {
         for (const code of attack.codes) {
           assert(
             codes.includes(code),
-            `${attack.file} must report ${code}; reported ${
-              JSON.stringify(codes)
-            }`,
+            `${attack.file} must report ${code}; reported ${JSON.stringify(
+              codes,
+            )}`,
           );
         }
         if (attack.exact) {
@@ -340,10 +342,11 @@ async function runAudit(directory: string) {
     // The independent schema validator has to agree: it rejects when a code the served catalog
     // marks `schema: true` fired, or when the document carries properties outside the contract.
     const accepted = validateBySchema(document) as boolean;
-    const errorCodes = codes.filter((code) =>
-      catalogByCode.get(code)?.severity === "error"
+    const errorCodes = codes.filter(
+      (code) => catalogByCode.get(code)?.severity === "error",
     );
-    const schemaShouldReject = attack.unknownProperties === true ||
+    const schemaShouldReject =
+      attack.unknownProperties === true ||
       errorCodes.some((code) => catalogByCode.get(code)?.schema === true);
     const knownMismatch = KNOWN_SCHEMA_CATALOG_MISMATCHES[attack.file];
     if (knownMismatch) {
@@ -370,17 +373,17 @@ async function runAudit(directory: string) {
           if (schemaShouldReject) {
             assert(
               !accepted,
-              `the JSON Schema accepted a document the catalog says it catches (${
-                JSON.stringify(errorCodes)
-              }, unknownProperties=${attack.unknownProperties === true})`,
+              `the JSON Schema accepted a document the catalog says it catches (${JSON.stringify(
+                errorCodes,
+              )}, unknownProperties=${attack.unknownProperties === true})`,
             );
             return;
           }
           assert(
             accepted,
-            `the JSON Schema rejected a document no schema-caught code applies to (${
-              JSON.stringify(errorCodes)
-            }): ${JSON.stringify(validateBySchema.errors?.slice(0, 4))}`,
+            `the JSON Schema rejected a document no schema-caught code applies to (${JSON.stringify(
+              errorCodes,
+            )}): ${JSON.stringify(validateBySchema.errors?.slice(0, 4))}`,
           );
         },
       );
@@ -410,10 +413,7 @@ async function runAudit(directory: string) {
         byName.get("generated-size-limit-plus-one.json") ?? "{}",
       );
       equal(
-        [
-          parsed.valid,
-          parsed.diagnostics.map((diagnostic) => diagnostic.code),
-        ],
+        [parsed.valid, parsed.diagnostics.map((diagnostic) => diagnostic.code)],
         [false, ["document.size"]],
         "oversized validator result",
       );
@@ -472,9 +472,11 @@ async function runAudit(directory: string) {
       const parsed = parseJson<Resolution>(
         byName.get("generated-nesting-200-bare.json") ?? "{}",
       );
-      equal(parsed.diagnostics.map((diagnostic) => diagnostic.code), [
-        "document.nesting",
-      ], "deep validator result");
+      equal(
+        parsed.diagnostics.map((diagnostic) => diagnostic.code),
+        ["document.nesting"],
+        "deep validator result",
+      );
       equal(deepRemote.status, 422, "deep status");
       assert(
         deepRemote.body === JSON.stringify(parsed),
@@ -483,23 +485,21 @@ async function runAudit(directory: string) {
     },
   );
 
-  for (
-    const [name, body] of [
-      ["array", "[]"],
-      ["string", '"lesson"'],
-      ["number", "7"],
-      ["null", "null"],
-      ["boolean", "true"],
-    ]
-  ) {
+  for (const [name, body] of [
+    ["array", "[]"],
+    ["string", '"lesson"'],
+    ["number", "7"],
+    ["null", "null"],
+    ["boolean", "true"],
+  ]) {
     const remote = await resolveRemote(body);
     const local = JSON.stringify(await resolveLesson(JSON.parse(body)));
     await check(
       `hostile-document · a JSON ${name} body is document.object alone, identically`,
       () => {
         equal(
-          (JSON.parse(local) as Resolution).diagnostics.map((diagnostic) =>
-            diagnostic.code
+          (JSON.parse(local) as Resolution).diagnostics.map(
+            (diagnostic) => diagnostic.code,
           ),
           ["document.object"],
           `${name} codes`,
@@ -570,17 +570,13 @@ async function openapiCoverage() {
       );
     },
   );
-  const document = parseJson<
-    { paths: Record<string, Record<string, unknown>> }
-  >(
-    served.body,
-  );
+  const document = parseJson<{
+    paths: Record<string, Record<string, unknown>>;
+  }>(served.body);
 
   // Every documented route must answer something other than 404-with-no-route.
   const sample = "6f1c1c2a-3b1e-4b6f-9a1c-2f6d8e4b7a10";
-  for (
-    const [path, item] of Object.entries(document.paths)
-  ) {
+  for (const [path, item] of Object.entries(document.paths)) {
     for (const method of ["get", "post", "put", "patch", "delete"]) {
       if (!(method in item)) continue;
       const concrete = path.replaceAll(/\{[^}]+\}/g, sample);
@@ -589,9 +585,10 @@ async function openapiCoverage() {
         async () => {
           const response = await fetch(ORIGIN + concrete, {
             method: method.toUpperCase(),
-            headers: method === "get" || method === "delete"
-              ? {}
-              : { "content-type": "application/json" },
+            headers:
+              method === "get" || method === "delete"
+                ? {}
+                : { "content-type": "application/json" },
             body: method === "get" || method === "delete" ? undefined : "{}",
           });
           const body = await response.text();
@@ -620,15 +617,14 @@ async function openapiCoverage() {
   const localDocument = openapiDocument("https://learn.joshhale.me");
   const routes = composeRoutes(await fixtureDependencies());
   const documented = new Set<string>();
-  for (
-    const [path, item] of Object.entries(localDocument.paths)
-  ) {
+  for (const [path, item] of Object.entries(localDocument.paths)) {
     for (const method of ["get", "post", "put", "patch", "delete"]) {
       if (!(method in item)) continue;
       const concrete = path.replaceAll(/\{[^}]+\}/g, sample);
-      const match = routes.find((route) =>
-        route.method === method.toUpperCase() &&
-        route.pattern.test(`https://learn.joshhale.me${concrete}`)
+      const match = routes.find(
+        (route) =>
+          route.method === method.toUpperCase() &&
+          route.pattern.test(`https://learn.joshhale.me${concrete}`),
       );
       await check(
         `openapi (local) · ${method.toUpperCase()} ${path} matches a composed route`,
@@ -657,15 +653,15 @@ async function openapiCoverage() {
 
   const productionPaths = new Set(Object.keys(document.paths));
   const localPaths = new Set(Object.keys(localDocument.paths));
-  const aheadInProduction = [...productionPaths].filter((path) =>
-    !localPaths.has(path)
+  const aheadInProduction = [...productionPaths].filter(
+    (path) => !localPaths.has(path),
   );
   if (aheadInProduction.length) {
     observe(
       "openapi drift",
-      `production documents ${aheadInProduction.length} path(s) this worktree's checkout does not (${
-        aheadInProduction.join(", ")
-      }); ` +
+      `production documents ${aheadInProduction.length} path(s) this worktree's checkout does not (${aheadInProduction.join(
+        ", ",
+      )}); ` +
         "expected under the per-ticket worktree model, since this branch point predates a later ticket's merge to main, not a contract defect.",
     );
   }
@@ -694,16 +690,16 @@ async function openapiCoverage() {
   }
 
   // Routes the plugin page and the capability document advertise, which the document must cover.
-  const capabilities = parseJson<
-    { authentication: { publicRoutes: string[] } }
-  >((await fetchText("/api/v1/capabilities")).body);
+  const capabilities = parseJson<{
+    authentication: { publicRoutes: string[] };
+  }>((await fetchText("/api/v1/capabilities")).body);
   for (const url of capabilities.authentication.publicRoutes) {
     const path = new URL(url).pathname;
     await check(
       `openapi · the capability document's public route ${path} is in the OpenAPI document`,
       () => {
-        const documentedPath = path in document.paths ||
-          `${path}/info/refs` in document.paths;
+        const documentedPath =
+          path in document.paths || `${path}/info/refs` in document.paths;
         assert(
           documentedPath,
           `${path} is advertised as a public route but is not in the OpenAPI document`,
@@ -715,8 +711,7 @@ async function openapiCoverage() {
 
 /** The duplicate-draft and cross-account attacks. */
 async function draftAttacks() {
-  const token = process.env.LEARN_TOKEN ??
-    process.env.LEARN_OWNER_TOKEN;
+  const token = process.env.LEARN_TOKEN ?? process.env.LEARN_OWNER_TOKEN;
   const valid = parseJson<AuthoredLesson>(
     await Bun.file(new URL("fixtures/valid-audit-lesson.json", here)).text(),
   );
@@ -745,10 +740,11 @@ async function draftAttacks() {
         const second = await post(valid);
         const repeated = await readJson<RevisionReply>(second);
         equal(second.status, 201, "second submission status");
-        equal([repeated.lessonId, repeated.revisionId], [
-          created.lessonId,
-          created.revisionId,
-        ], "the retry must return the existing revision");
+        equal(
+          [repeated.lessonId, repeated.revisionId],
+          [created.lessonId, created.revisionId],
+          "the retry must return the existing revision",
+        );
         observe(
           "drafts",
           `The audit lesson resolves to ${created.fingerprint} and lives at revision ${created.revisionId} of lesson ${created.lessonId}.`,

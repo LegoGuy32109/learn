@@ -38,7 +38,11 @@ type Transports = NonNullable<
 
 /** A ceremony or invite failure the route maps to one problem response. Never carries a secret. */
 export class PasskeyError extends Error {
-  constructor(public status: number, public title: string, message: string) {
+  constructor(
+    public status: number,
+    public title: string,
+    message: string,
+  ) {
     super(message);
     this.name = "PasskeyError";
   }
@@ -199,9 +203,11 @@ export class PasskeyService {
     const { invite, account } = await this.requireInvite(inviteToken);
     const response = credential as RegistrationResponse;
     if (
-      !response || typeof response !== "object" ||
+      !response ||
+      typeof response !== "object" ||
       typeof response.id !== "string"
-    ) throw malformed("registration");
+    )
+      throw malformed("registration");
     const challenge = decodeClientDataChallenge(
       response.response?.clientDataJSON,
     );
@@ -243,7 +249,7 @@ export class PasskeyService {
         "The passkey could not be verified.",
       );
     }
-    if (!await this.repository.consumeInvite(invite.id, now)) {
+    if (!(await this.repository.consumeInvite(invite.id, now))) {
       throw new PasskeyError(
         410,
         "Invite already used",
@@ -281,9 +287,11 @@ export class PasskeyService {
   async authenticate(rp: RelyingParty, credential: unknown): Promise<SignedIn> {
     const response = credential as AuthenticationResponse;
     if (
-      !response || typeof response !== "object" ||
+      !response ||
+      typeof response !== "object" ||
       typeof response.id !== "string"
-    ) throw malformed("sign-in");
+    )
+      throw malformed("sign-in");
     const challenge = decodeClientDataChallenge(
       response.response?.clientDataJSON,
     );

@@ -14,16 +14,17 @@ const call = (path: string, revision?: string, method = "GET") =>
   app(
     new Request(`http://local${path}`, {
       method,
-      headers: revision === undefined
-        ? {}
-        : { [API_REVISION_HEADER]: revision },
+      headers:
+        revision === undefined ? {} : { [API_REVISION_HEADER]: revision },
     }),
   );
 
 test("an older API revision, or one that is not a number, is refused as outdated", async () => {
   for (const sent of [String(API_REVISION - 1), "0", "soon", ""]) {
     const response = await call("/api/v1/session", sent);
-    expect(response.status, `revision ${JSON.stringify(sent)}`).toStrictEqual(409);
+    expect(response.status, `revision ${JSON.stringify(sent)}`).toStrictEqual(
+      409,
+    );
     const body = await readJson<OutdatedClientReply>(response);
     expect(body.code).toStrictEqual("client.outdated");
     expect(body.revision).toStrictEqual(API_REVISION);

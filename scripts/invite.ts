@@ -71,8 +71,10 @@ export async function mintInvite(
     );
   }
   if (
-    !isRecord(body) || typeof body.url !== "string" ||
-    typeof body.path !== "string" || typeof body.expiresAt !== "number"
+    !isRecord(body) ||
+    typeof body.url !== "string" ||
+    typeof body.path !== "string" ||
+    typeof body.expiresAt !== "number"
   ) {
     throw new Error("The site answered without a url, path and expiresAt");
   }

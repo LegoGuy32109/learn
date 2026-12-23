@@ -25,13 +25,19 @@ test("a stored theme keeps known names and falls back per field on anything else
     mode: "device",
   });
   for (const junk of [null, 3, "olive", [], { accent: ["olive"] }]) {
-    expect(parseTheme(junk)).toStrictEqual({ accent: "bronze", mode: "device" });
+    expect(parseTheme(junk)).toStrictEqual({
+      accent: "bronze",
+      mode: "device",
+    });
   }
 });
 
 test("the theme round-trips through storage, and unreadable or blocked storage reads as the default", () => {
   const storage = memoryStorage();
-  expect(readTheme(storage)).toStrictEqual({ accent: "bronze", mode: "device" });
+  expect(readTheme(storage)).toStrictEqual({
+    accent: "bronze",
+    mode: "device",
+  });
   saveTheme({ accent: "olive", mode: "light" }, storage);
   expect(readTheme(storage)).toStrictEqual({ accent: "olive", mode: "light" });
 
@@ -47,6 +53,9 @@ test("the theme round-trips through storage, and unreadable or blocked storage r
       throw new DOMException("denied", "SecurityError");
     },
   };
-  expect(readTheme(blocked)).toStrictEqual({ accent: "bronze", mode: "device" });
+  expect(readTheme(blocked)).toStrictEqual({
+    accent: "bronze",
+    mode: "device",
+  });
   saveTheme({ accent: "ink", mode: "dark" }, blocked);
 });

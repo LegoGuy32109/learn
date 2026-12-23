@@ -13,10 +13,7 @@ export function stubAuthenticator(
   tokens: Record<string, StubToken>,
 ): Authenticator {
   return {
-    authenticate(
-      request: Request,
-      requiredScope: string,
-    ): Promise<AuthResult> {
+    authenticate(request: Request, requiredScope: string): Promise<AuthResult> {
       const header = request.headers.get("authorization") ?? "";
       const token = header.startsWith("Bearer ")
         ? tokens[header.slice(7).trim()]

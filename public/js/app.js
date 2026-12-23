@@ -42,8 +42,7 @@ const page =
   );
 
 /** @type {{ signedIn: boolean, displayName: string | null, message?: string }} */
-let account = page.__SESSION__ ??
-  { signedIn: false, displayName: null };
+let account = page.__SESSION__ ?? { signedIn: false, displayName: null };
 const root = /** @type {HTMLElement} */ (document.querySelector("#app"));
 
 /**
@@ -99,9 +98,9 @@ async function rebuildShelf() {
     learningEvents,
   });
   if (state.entry) {
-    state.entry = state.shelf.find((entry) =>
-      entry.lessonId === state.entry?.lessonId
-    ) ?? state.entry;
+    state.entry =
+      state.shelf.find((entry) => entry.lessonId === state.entry?.lessonId) ??
+      state.entry;
   }
 }
 
@@ -172,11 +171,14 @@ async function openEntry(entry) {
   state.entry = entry;
   state.session = session;
   state.confirmingDiscard = false;
-  sync.attach({
-    lessonId: entry.lessonId,
-    lessonRevisionId: entry.revisionId,
-    epoch: stream.epoch,
-  }, mergeRemoteEvidence);
+  sync.attach(
+    {
+      lessonId: entry.lessonId,
+      lessonRevisionId: entry.revisionId,
+      epoch: stream.epoch,
+    },
+    mergeRemoteEvidence,
+  );
   return null;
 }
 
@@ -248,9 +250,8 @@ const nav = {
   async show(surface, path, { replace = false } = {}) {
     state.surface = surface;
     if (state.session) {
-      state.session.surface = surface === "prompt" || surface === "settings"
-        ? "shelf"
-        : surface;
+      state.session.surface =
+        surface === "prompt" || surface === "settings" ? "shelf" : surface;
     }
     if (surface === "shelf" || surface === "settings") {
       state.session = null;
@@ -275,8 +276,8 @@ const nav = {
    * @param {string} lessonId
    */
   async open(lessonId) {
-    const entry = state.shelf.find((candidate) =>
-      candidate.lessonId === lessonId
+    const entry = state.shelf.find(
+      (candidate) => candidate.lessonId === lessonId,
     );
     if (!entry) {
       if (state.surface !== "prompt") return;
@@ -298,9 +299,8 @@ const nav = {
    */
   async discardAndStart() {
     const entry = state.entry;
-    if (
-      !entry?.latestRevisionId || entry.latestRevisionId === entry.revisionId
-    ) return;
+    if (!entry?.latestRevisionId || entry.latestRevisionId === entry.revisionId)
+      return;
     /** @type {ShelfEntry} */
     const next = { ...entry, revisionId: entry.latestRevisionId, lesson: null };
     const failure = await ensureCached(next);
@@ -309,18 +309,18 @@ const nav = {
       return render();
     }
     const streams = await localRepository.streams();
-    const current =
-      streams.find((candidate) => candidate.id === entry.lessonId) ??
-        {
-          id: entry.lessonId,
-          revisionId: entry.revisionId,
-          epoch: entry.epoch,
-        };
+    const current = streams.find(
+      (candidate) => candidate.id === entry.lessonId,
+    ) ?? {
+      id: entry.lessonId,
+      revisionId: entry.revisionId,
+      epoch: entry.epoch,
+    };
     const discarded = discardTo(current, next.revisionId);
     await localRepository.saveStream(discarded);
     await rebuildShelf();
-    const reopened = state.shelf.find((candidate) =>
-      candidate.lessonId === entry.lessonId
+    const reopened = state.shelf.find(
+      (candidate) => candidate.lessonId === entry.lessonId,
     );
     if (reopened) await openEntry(reopened);
     state.notice = null;
@@ -337,12 +337,14 @@ const nav = {
 
 const pwa = installPwa({
   canInterrupt: () => {
-    const surface = state.surface === "prompt" || state.surface === "settings"
-      ? "shelf"
-      : state.surface;
-    const flow = state.surface === "drill"
-      ? state.session?.drillFlow
-      : state.session?.flow;
+    const surface =
+      state.surface === "prompt" || state.surface === "settings"
+        ? "shelf"
+        : state.surface;
+    const flow =
+      state.surface === "drill"
+        ? state.session?.drillFlow
+        : state.session?.flow;
     return canInterrupt(surface, flow ?? null);
   },
 });
@@ -369,9 +371,8 @@ async function render() {
 
 /** Browser Back or Forward: the entry we land on says which surface it showed. */
 globalThis.addEventListener("popstate", async (event) => {
-  const surface = event instanceof PopStateEvent
-    ? field(event.state, "surface")
-    : undefined;
+  const surface =
+    event instanceof PopStateEvent ? field(event.state, "surface") : undefined;
   await restoreFromLocation(typeof surface === "string" ? surface : undefined);
   await render();
 });
@@ -407,8 +408,8 @@ async function restoreFromLocation(recorded) {
  * @param {string|undefined} recorded  The surface the history entry recorded, if any
  */
 async function openFromUrl(lessonId, recorded) {
-  const entry = state.shelf.find((candidate) =>
-    candidate.lessonId === lessonId
+  const entry = state.shelf.find(
+    (candidate) => candidate.lessonId === lessonId,
   );
   if (!entry) {
     state.promptReason = nav.account.signedIn
@@ -427,8 +428,9 @@ async function openFromUrl(lessonId, recorded) {
     }
   }
   const session =
-    /** @type {import("../../src/client/learning/session.js").Session} */ (state
-      .session);
+    /** @type {import("../../src/client/learning/session.js").Session} */ (
+      state.session
+    );
   state.confirmingDiscard = false;
   session.flow = null;
   session.drillFlow = null;

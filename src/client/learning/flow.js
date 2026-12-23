@@ -83,8 +83,9 @@ export function isCardScreen(flow) {
 
 /** @param {Flow} flow */
 export function atFirstCard(flow) {
-  return flow.screen === "card" && flow.conceptIndex === 0 &&
-    flow.cardIndex === 0;
+  return (
+    flow.screen === "card" && flow.conceptIndex === 0 && flow.cardIndex === 0
+  );
 }
 
 /**
@@ -136,8 +137,8 @@ export function activeConcept(lesson, flow) {
   const item = current(lesson, flow);
   let concept;
   if (!isCardScreen(flow) && item && "conceptId" in item) {
-    concept = lesson.concepts.find((candidate) =>
-      candidate.id === item.conceptId
+    concept = lesson.concepts.find(
+      (candidate) => candidate.id === item.conceptId,
     );
   } else {
     concept = lesson.concepts[flow.conceptIndex];
@@ -203,7 +204,7 @@ export function wrapUpQuestionId(lesson, concept, seed) {
  */
 export function startWrapUp(lesson, attempt) {
   const queue = lesson.concepts.map((concept, index) =>
-    wrapUpQuestionId(lesson, concept, attempt.seed + index)
+    wrapUpQuestionId(lesson, concept, attempt.seed + index),
   );
   const position = { conceptIndex: lesson.concepts.length - 1, cardIndex: 0 };
   const attemptFields = {
@@ -268,8 +269,10 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
   if (question.type !== "mcq") {
     const text = idk
       ? `The answer is ${question.answer}${
-        question.type === "numeric" && question.unit ? ` ${question.unit}` : ""
-      }. ${question.feedback}`
+          question.type === "numeric" && question.unit
+            ? ` ${question.unit}`
+            : ""
+        }. ${question.feedback}`
       : question.feedback;
     return {
       correct,
@@ -301,8 +304,8 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
   const misconceptionId = Object.hasOwn(question.map, chosen)
     ? question.map[chosen]
     : null;
-  const misconception = concept.misconceptions.find((candidate) =>
-    candidate.id === misconceptionId
+  const misconception = concept.misconceptions.find(
+    (candidate) => candidate.id === misconceptionId,
   );
   return {
     correct: false,
@@ -371,7 +374,7 @@ export function enterCorrective(lesson, flow) {
   const cardId = flow.feedback?.cardId ?? question.correctingCardId;
   const owns = (/** @type {Card} */ card) => card.id === cardId;
   const conceptIndex = lesson.concepts.findIndex((concept) =>
-    concept.cards.some(owns)
+    concept.cards.some(owns),
   );
   const cardIndex = lesson.concepts[conceptIndex].cards.findIndex(owns);
   return {

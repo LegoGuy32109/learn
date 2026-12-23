@@ -29,8 +29,9 @@ import { pendingProductionMigrations } from "./production-migrations.ts";
 const REVISION_HEADER = "x-learn-revision";
 const BODY_LIMIT = 2000;
 
-const base = (process.env.LEARN_BASE_URL ??
-  "https://learn.joshhale.me").replace(/\/$/, "");
+const base = (
+  process.env.LEARN_BASE_URL ?? "https://learn.joshhale.me"
+).replace(/\/$/, "");
 if (!base.startsWith("https://")) {
   throw new Error(`LEARN_BASE_URL must use https, got ${base}`);
 }
@@ -53,7 +54,9 @@ if (
 
 // The bundled demo fixture; tests/shared/learning_test.ts holds it to the Lesson shape.
 const fixture = JSON.parse(
-  await Bun.file(new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url)).text(),
+  await Bun.file(
+    new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url),
+  ).text(),
 ) as Lesson;
 const failures: string[] = [];
 const revisions = new Set<string>();
@@ -65,11 +68,12 @@ function report(name: string, ok: boolean, detail: string): void {
 
 /** Everything the next person needs to see about a failed response, with any token removed. */
 function describe(response: Response, text: string): string {
-  const revision = response.headers.get(REVISION_HEADER) ??
-    "(no revision header)";
-  const body = text.length > BODY_LIMIT
-    ? `${text.slice(0, BODY_LIMIT)}… (${text.length} bytes)`
-    : text;
+  const revision =
+    response.headers.get(REVISION_HEADER) ?? "(no revision header)";
+  const body =
+    text.length > BODY_LIMIT
+      ? `${text.slice(0, BODY_LIMIT)}… (${text.length} bytes)`
+      : text;
   return redactBearerTokens(
     `\n  status ${response.status}\n  revision ${revision}\n  body ${body}`,
   );
@@ -183,7 +187,7 @@ await check("capabilities", "/api/v1/capabilities", {}, (response, text) => {
   if (hsts(response)) return hsts(response);
   const body = JSON.parse(text);
   return field(body, "apiVersion") === "v1" &&
-      field(field(body, "links"), "validator")
+    field(field(body, "links"), "validator")
     ? null
     : "capability document is incomplete";
 });
@@ -203,29 +207,41 @@ await check("validator", "/tools/lesson-validator.js", {}, (response, text) => {
   return text.length > 1000 ? null : "validator body is too short";
 });
 
-await check("resolve", "/api/v1/lesson-resolutions", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(fixture),
-}, (response, text) => {
-  if (status(200, response)) return status(200, response);
-  const body = JSON.parse(text);
-  return field(body, "valid") === true &&
+await check(
+  "resolve",
+  "/api/v1/lesson-resolutions",
+  {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(fixture),
+  },
+  (response, text) => {
+    if (status(200, response)) return status(200, response);
+    const body = JSON.parse(text);
+    return field(body, "valid") === true &&
       typeof field(body, "fingerprint") === "string"
-    ? null
-    : "demo fixture did not resolve as valid";
-});
+      ? null
+      : "demo fixture did not resolve as valid";
+  },
+);
 
-await check("list lessons", "/api/v1/lessons", {
-  headers: { authorization: `Bearer ${ownerToken}` },
-}, (response, text) => {
-  if (status(200, response)) return status(200, response);
-  const revisions = field(JSON.parse(text), "revisions");
-  if (!Array.isArray(revisions)) return "list has no revisions array";
-  return revisions.some((revision) => field(revision, "status") === "published")
-    ? null
-    : "no published demo revision is listed";
-});
+await check(
+  "list lessons",
+  "/api/v1/lessons",
+  {
+    headers: { authorization: `Bearer ${ownerToken}` },
+  },
+  (response, text) => {
+    if (status(200, response)) return status(200, response);
+    const revisions = field(JSON.parse(text), "revisions");
+    if (!Array.isArray(revisions)) return "list has no revisions array";
+    return revisions.some(
+      (revision) => field(revision, "status") === "published",
+    )
+      ? null
+      : "no published demo revision is listed";
+  },
+);
 
 const served = revisions.size
   ? [...revisions].join(", ")

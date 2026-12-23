@@ -9,9 +9,11 @@ import { isRecord } from "../../shared/json.js";
 
 /** @returns {boolean} */
 export function isPasskeySupported() {
-  return typeof PublicKeyCredential !== "undefined" &&
+  return (
+    typeof PublicKeyCredential !== "undefined" &&
     typeof navigator.credentials?.create === "function" &&
-    typeof navigator.credentials?.get === "function";
+    typeof navigator.credentials?.get === "function"
+  );
 }
 
 /** @param {string} value @returns {ArrayBuffer} */
@@ -26,10 +28,10 @@ function bufferToBase64Url(value) {
   const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(
-    /=+$/,
-    "",
-  );
+  return btoa(binary)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
 }
 
 /**
@@ -41,18 +43,20 @@ function parseCreationOptions(optionsJson) {
   if (typeof PublicKeyCredential.parseCreationOptionsFromJSON === "function") {
     return PublicKeyCredential.parseCreationOptionsFromJSON(optionsJson);
   }
-  return /** @type {PublicKeyCredentialCreationOptions} */ (/** @type {unknown} */ ({
-    ...optionsJson,
-    challenge: base64UrlToBuffer(optionsJson.challenge),
-    user: { ...optionsJson.user, id: base64UrlToBuffer(optionsJson.user.id) },
-    excludeCredentials: (optionsJson.excludeCredentials ?? []).map((
-      credential,
-    ) => ({
-      id: base64UrlToBuffer(credential.id),
-      type: "public-key",
-      transports: credential.transports,
-    })),
-  }));
+  return /** @type {PublicKeyCredentialCreationOptions} */ (
+    /** @type {unknown} */ ({
+      ...optionsJson,
+      challenge: base64UrlToBuffer(optionsJson.challenge),
+      user: { ...optionsJson.user, id: base64UrlToBuffer(optionsJson.user.id) },
+      excludeCredentials: (optionsJson.excludeCredentials ?? []).map(
+        (credential) => ({
+          id: base64UrlToBuffer(credential.id),
+          type: "public-key",
+          transports: credential.transports,
+        }),
+      ),
+    })
+  );
 }
 
 /**
@@ -63,17 +67,19 @@ function parseRequestOptions(optionsJson) {
   if (typeof PublicKeyCredential.parseRequestOptionsFromJSON === "function") {
     return PublicKeyCredential.parseRequestOptionsFromJSON(optionsJson);
   }
-  return /** @type {PublicKeyCredentialRequestOptions} */ (/** @type {unknown} */ ({
-    ...optionsJson,
-    challenge: base64UrlToBuffer(optionsJson.challenge),
-    allowCredentials: (optionsJson.allowCredentials ?? []).map((
-      credential,
-    ) => ({
-      id: base64UrlToBuffer(credential.id),
-      type: "public-key",
-      transports: credential.transports,
-    })),
-  }));
+  return /** @type {PublicKeyCredentialRequestOptions} */ (
+    /** @type {unknown} */ ({
+      ...optionsJson,
+      challenge: base64UrlToBuffer(optionsJson.challenge),
+      allowCredentials: (optionsJson.allowCredentials ?? []).map(
+        (credential) => ({
+          id: base64UrlToBuffer(credential.id),
+          type: "public-key",
+          transports: credential.transports,
+        }),
+      ),
+    })
+  );
 }
 
 /**
@@ -82,8 +88,9 @@ function parseRequestOptions(optionsJson) {
  * @returns {unknown}
  */
 function encodeCredential(credential) {
-  const native =
-    /** @type {{ toJSON?: () => unknown }} */ (/** @type {unknown} */ (credential));
+  const native = /** @type {{ toJSON?: () => unknown }} */ (
+    /** @type {unknown} */ (credential)
+  );
   if (typeof native.toJSON === "function") return native.toJSON();
   // A registration carries an attestation response and a sign-in an assertion response; the
   // fields below are read only when present.

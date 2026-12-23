@@ -1,23 +1,19 @@
 // jsdoc-no-any: every `any` inside a JSDoc type is reported at its own position, and nothing
 // outside a type is.
 import { expect, test } from "bun:test";
-import {
-  findJsdocAny,
-  lintSource,
-  position,
-} from "../../lint/jsdoc-no-any.ts";
+import { findJsdocAny, lintSource, position } from "../../lint/jsdoc-no-any.ts";
 
 /** The source text each finding points at, in order. */
 function reported(source: string): string[] {
   return lintSource("sample.js", source).map(({ start, end }) =>
-    source.slice(start, end)
+    source.slice(start, end),
   );
 }
 
 /** Finding positions as 1-based `line:column`. */
 function positions(source: string): string[] {
   return lintSource("sample.js", source).map(({ start }) =>
-    position(source, start)
+    position(source, start),
   );
 }
 
@@ -57,15 +53,19 @@ test("any is reported in every type-bearing tag, at its own position", () => {
 });
 
 test("the JSDoc wildcard * is reported where it stands for a whole type", () => {
-  expect(findJsdocAny("* @type {*} ")).toStrictEqual([{
-    start: 9,
-    end: 10,
-    token: "*",
-  }]);
-  expect(findJsdocAny("* @param {Array<*>} x").map((f) => f.token)).toStrictEqual([
+  expect(findJsdocAny("* @type {*} ")).toStrictEqual([
+    {
+      start: 9,
+      end: 10,
+      token: "*",
+    },
+  ]);
+  expect(
+    findJsdocAny("* @param {Array<*>} x").map((f) => f.token),
+  ).toStrictEqual(["*"]);
+  expect(findJsdocAny("* @param {*[]} x").map((f) => f.token)).toStrictEqual([
     "*",
   ]);
-  expect(findJsdocAny("* @param {*[]} x").map((f) => f.token)).toStrictEqual(["*"]);
 });
 
 test("a multi-line type is read across its continuation lines without flagging their *", () => {
@@ -77,7 +77,9 @@ test("a multi-line type is read across its continuation lines without flagging t
     " *   detail: any }} Rejected",
     " ",
   ].join("\n");
-  expect(findJsdocAny(text).map((finding) => finding.token)).toStrictEqual(["any"]);
+  expect(findJsdocAny(text).map((finding) => finding.token)).toStrictEqual([
+    "any",
+  ]);
 });
 
 test("prose, names containing any, string literal types and plain comments are not reported", () => {

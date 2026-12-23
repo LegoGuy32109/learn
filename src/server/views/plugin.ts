@@ -55,12 +55,13 @@ export function pluginPage(origin: string): string {
       "export LEARN_TOKEN=learn_pat_...   # in the shell, never in the chat",
     ),
     "</section>",
-    `<section><h2>Generated from the contract</h2><p>Every text in the plugin is generated from this site's resolver, JSON Schema and diagnostics catalog, so the plugin cannot disagree with the server. The machine-readable entry point is ${
-      link(capabilities)
-    }. Plugin version ${escapeHtml(PLUGIN_VERSION)}.</p></section>`,
-    `<footer>${link(new URL("/", origin).href, "Shelf")} · ${
-      link(new URL("/docs/api-v1.md", origin).href, "API docs")
-    }</footer>`,
+    `<section><h2>Generated from the contract</h2><p>Every text in the plugin is generated from this site's resolver, JSON Schema and diagnostics catalog, so the plugin cannot disagree with the server. The machine-readable entry point is ${link(
+      capabilities,
+    )}. Plugin version ${escapeHtml(PLUGIN_VERSION)}.</p></section>`,
+    `<footer>${link(new URL("/", origin).href, "Shelf")} · ${link(
+      new URL("/docs/api-v1.md", origin).href,
+      "API docs",
+    )}</footer>`,
     "</main>",
   ].join("");
   return document(STYLE + body, { title: "Agent plugin" });

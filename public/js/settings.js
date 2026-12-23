@@ -30,8 +30,7 @@ function scheme(mode) {
 }
 
 const MODE_SWATCH = {
-  device:
-    `linear-gradient(135deg, ${THEME_COLORS.light} 50%, ${THEME_COLORS.dark} 50%)`,
+  device: `linear-gradient(135deg, ${THEME_COLORS.light} 50%, ${THEME_COLORS.dark} 50%)`,
   light: THEME_COLORS.light,
   dark: THEME_COLORS.dark,
 };
@@ -65,7 +64,7 @@ export function renderSettings(root, nav) {
       titleCase(accent),
       ACCENT_SWATCH[accent][scheme(theme.mode)],
       theme.accent === accent,
-    )
+    ),
   ).join("");
   const modes = MODES.map((mode) =>
     swatch(
@@ -73,18 +72,21 @@ export function renderSettings(root, nav) {
       MODE_NAMES[mode],
       MODE_SWATCH[mode],
       theme.mode === mode,
-    )
+    ),
   ).join("");
   const intro =
     '<div><p class="eyebrow">Settings</p><h1>Appearance</h1><p>Kept on this device only.</p></div>';
-  const accentGroup =
-    `<div role="group" aria-labelledby="accent-label"><h2 id="accent-label">Accent</h2><div class="themeshelf">${accents}</div></div>`;
-  const modeGroup =
-    `<div role="group" aria-labelledby="mode-label"><h2 id="mode-label">Mode</h2><p>Device follows this phone's light or dark setting.</p><div class="themeshelf">${modes}</div></div>`;
-  root.innerHTML = `<section class="page overview settings">${
-    backButton("shelf", "Back to shelf")
-  }${intro}${accentGroup}${modeGroup}</section>`;
-  bind(root, (action) => handle(action, root, nav), () => {});
+  const accentGroup = `<div role="group" aria-labelledby="accent-label"><h2 id="accent-label">Accent</h2><div class="themeshelf">${accents}</div></div>`;
+  const modeGroup = `<div role="group" aria-labelledby="mode-label"><h2 id="mode-label">Mode</h2><p>Device follows this phone's light or dark setting.</p><div class="themeshelf">${modes}</div></div>`;
+  root.innerHTML = `<section class="page overview settings">${backButton(
+    "shelf",
+    "Back to shelf",
+  )}${intro}${accentGroup}${modeGroup}</section>`;
+  bind(
+    root,
+    (action) => handle(action, root, nav),
+    () => {},
+  );
 }
 
 /**

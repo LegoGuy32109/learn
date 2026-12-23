@@ -24,9 +24,8 @@ async function sha256(text: string): Promise<string> {
     "SHA-256",
     new TextEncoder().encode(text),
   );
-  return Array.from(
-    new Uint8Array(digest),
-    (byte) => byte.toString(16).padStart(2, "0"),
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
   ).join("");
 }
 
@@ -97,14 +96,16 @@ export async function migrateDatabase(db: Client): Promise<string[]> {
     await appliedLedger(db),
   );
   for (const migration of pending) {
-    await db.batch([
-      ...splitStatements(migration.sql),
-      {
-        sql:
-          "INSERT INTO schema_migrations(version, checksum, applied_at) VALUES (?, ?, ?)",
-        args: [migration.version, migration.checksum, Date.now()],
-      },
-    ], "immediate");
+    await db.batch(
+      [
+        ...splitStatements(migration.sql),
+        {
+          sql: "INSERT INTO schema_migrations(version, checksum, applied_at) VALUES (?, ?, ?)",
+          args: [migration.version, migration.checksum, Date.now()],
+        },
+      ],
+      "immediate",
+    );
   }
   return pending.map((migration) => migration.version);
 }

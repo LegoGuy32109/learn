@@ -7,7 +7,7 @@ import { createApp, fixtureDependencies } from "../../src/app.ts";
 import { FixtureLessonRepository } from "../../src/server/repositories/lessons.ts";
 
 const app = createApp({
-  ...await fixtureDependencies(),
+  ...(await fixtureDependencies()),
   lessons: new FixtureLessonRepository(lesson),
   auth: {
     authenticate() {
@@ -24,8 +24,10 @@ test("capability discovery is public", async () => {
     new Request("http://local/.well-known/learn-joshhale.json"),
   );
   expect(response.status).toStrictEqual(200);
-  expect((await readJson<ReturnType<typeof capabilitiesFor>>(response))
-      .invokesModels).toStrictEqual(false);
+  expect(
+    (await readJson<ReturnType<typeof capabilitiesFor>>(response))
+      .invokesModels,
+  ).toStrictEqual(false);
 });
 
 test("resolver reports diagnostics without authentication", async () => {
@@ -51,7 +53,9 @@ async function resolve(body: BodyInit, headers: Record<string, string> = {}) {
 }
 
 async function fixture(file: string) {
-  return await Bun.file(new URL(`../../fixtures/${file}`, import.meta.url)).text();
+  return await Bun.file(
+    new URL(`../../fixtures/${file}`, import.meta.url),
+  ).text();
 }
 
 test("the demo path: a Card under the word floor and an always-longest key return 422 with two diagnostics", async () => {
@@ -62,12 +66,16 @@ test("the demo path: a Card under the word floor and an always-longest key retur
   const body = await readJson<Resolution>(response);
   expect(body.valid).toStrictEqual(false);
   expect(body.fingerprint).toStrictEqual(null);
-  expect(body.diagnostics.map((
-      diagnostic,
-    ) => [diagnostic.severity, diagnostic.code, diagnostic.path])).toStrictEqual([
-      ["error", "lesson.key.longest", "/concepts"],
-      ["error", "card.words", "/concepts/0/cards/0/body"],
-    ]);
+  expect(
+    body.diagnostics.map((diagnostic) => [
+      diagnostic.severity,
+      diagnostic.code,
+      diagnostic.path,
+    ]),
+  ).toStrictEqual([
+    ["error", "lesson.key.longest", "/concepts"],
+    ["error", "card.words", "/concepts/0/cards/0/body"],
+  ]);
 });
 
 test("a lesson with only warnings resolves 200 and includes them", async () => {
@@ -77,9 +85,9 @@ test("a lesson with only warnings resolves 200 and includes them", async () => {
   expect(response.status).toStrictEqual(200);
   const body = await readJson<Resolution>(response);
   expect(body.valid).toStrictEqual(true);
-  expect(body.diagnostics.map((diagnostic) => diagnostic.severity)).toStrictEqual([
-    "warning",
-  ]);
+  expect(
+    body.diagnostics.map((diagnostic) => diagnostic.severity),
+  ).toStrictEqual(["warning"]);
 });
 
 test("every authoring fixture gets the status its validity implies", async () => {
@@ -97,15 +105,19 @@ test("every authoring fixture gets the status its validity implies", async () =>
 test("oversized, deeply nested and malformed bodies are rejected without a crash", async () => {
   const oversized = await resolve("x".repeat(1_000_001));
   expect(oversized.status).toStrictEqual(413);
-  expect(oversized.headers.get("content-type")).toStrictEqual("application/problem+json; charset=utf-8");
+  expect(oversized.headers.get("content-type")).toStrictEqual(
+    "application/problem+json; charset=utf-8",
+  );
 
   const deep = await resolve(
     `{"schema":"lesson/v1","extra":${"[".repeat(50_000)}${"]".repeat(50_000)}}`,
   );
   expect(deep.status).toStrictEqual(422);
-  expect((await readJson<Resolution>(deep)).diagnostics.map((diagnostic) =>
-      diagnostic.code
-    )).toStrictEqual(["document.nesting"]);
+  expect(
+    (await readJson<Resolution>(deep)).diagnostics.map(
+      (diagnostic) => diagnostic.code,
+    ),
+  ).toStrictEqual(["document.nesting"]);
 
   const malformed = await resolve("{not json");
   expect(malformed.status).toStrictEqual(400);
@@ -125,5 +137,7 @@ test("draft persistence requires a bearer token", async () => {
     }),
   );
   expect(response.status).toStrictEqual(401);
-  expect(response.headers.get("content-type")).toStrictEqual("application/problem+json; charset=utf-8");
+  expect(response.headers.get("content-type")).toStrictEqual(
+    "application/problem+json; charset=utf-8",
+  );
 });

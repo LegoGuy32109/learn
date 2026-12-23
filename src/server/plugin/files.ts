@@ -37,9 +37,9 @@ function pretty(value: unknown): string {
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
-  return [...new Uint8Array(digest)].map((byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 /** The plugin directory proper: what the archive and the repository contain. Paths are relative to the plugin root. */
@@ -107,13 +107,16 @@ export async function committedPluginFiles(
       const path = `${prefix}${entry.name}`;
       if (entry.isDirectory()) {
         await walk(new URL(`${entry.name}/`, directory), `${path}/`);
-      } else files[path] = await Bun.file(new URL(entry.name, directory)).bytes();
+      } else
+        files[path] = await Bun.file(new URL(entry.name, directory)).bytes();
     }
   }
   try {
     await walk(new URL(PLUGIN_ROOT, repo), PLUGIN_ROOT);
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+    if (
+      !(error instanceof Error && "code" in error && error.code === "ENOENT")
+    ) {
       throw error;
     }
   }

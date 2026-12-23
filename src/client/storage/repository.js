@@ -127,17 +127,17 @@ export const localRepository = {
   /** Every cached Lesson Revision, for a launch with no network and no inlined lesson. @returns {Promise<Lesson[]>} */
   async lessons() {
     const db = await open();
-    const records = /** @type {unknown[]} */ (await done(
-      objectStore(db, "lessons", "readonly").getAll(),
-    ));
+    const records = /** @type {unknown[]} */ (
+      await done(objectStore(db, "lessons", "readonly").getAll())
+    );
     return records.filter(isLessonRecord).map((record) => record.lesson);
   },
   /** Every cached Lesson Revision with when this device stored it. @returns {Promise<CachedRevision[]>} */
   async revisions() {
     const db = await open();
-    const records = /** @type {unknown[]} */ (await done(
-      objectStore(db, "lessons", "readonly").getAll(),
-    ));
+    const records = /** @type {unknown[]} */ (
+      await done(objectStore(db, "lessons", "readonly").getAll())
+    );
     return records.filter(isLessonRecord).map((record) => ({
       lesson: record.lesson,
       cachedAt: record.cachedAt ?? "",
@@ -152,9 +152,9 @@ export const localRepository = {
   /** @param {string} store @returns {Promise<RecordedEvent[]>} */
   async events(store) {
     const db = await open();
-    const records = /** @type {unknown[]} */ (await done(
-      objectStore(db, store, "readonly").getAll(),
-    ));
+    const records = /** @type {unknown[]} */ (
+      await done(objectStore(db, store, "readonly").getAll())
+    );
     return readable(records, upcastEvent, store);
   },
   /** @param {string} store @param {RecordedEvent} event */
@@ -195,11 +195,11 @@ export const localRepository = {
   /** Every event awaiting upload, oldest first. @returns {Promise<OutboxEntry[]>} */
   async outbox() {
     const db = await open();
-    const records = /** @type {unknown[]} */ (await done(
-      objectStore(db, "outbox", "readonly").getAll(),
-    ));
+    const records = /** @type {unknown[]} */ (
+      await done(objectStore(db, "outbox", "readonly").getAll())
+    );
     return readable(records, upcastOutboxEntry, "outbox").sort((a, b) =>
-      a.queuedAt.localeCompare(b.queuedAt)
+      a.queuedAt.localeCompare(b.queuedAt),
     );
   },
   /** Leave the outbox once the server acknowledged the events. @param {string[]} ids */
@@ -214,10 +214,9 @@ export const localRepository = {
   /** The server cursor a pull left off at, or an empty string for the first page. @param {string} key */
   async cursor(key) {
     const db = await open();
-    const record =
-      /** @type {{ id: string, cursor: unknown } | undefined} */ (await done(
-        objectStore(db, "sync_cursors", "readonly").get(key),
-      ));
+    const record = /** @type {{ id: string, cursor: unknown } | undefined} */ (
+      await done(objectStore(db, "sync_cursors", "readonly").get(key))
+    );
     return typeof record?.cursor === "string" ? record.cursor : "";
   },
   /** @param {string} key @param {string} cursor */
@@ -260,9 +259,9 @@ export const localRepository = {
   /** Every Lesson's pinned revision and epoch. @returns {Promise<ProgressStream[]>} */
   async streams() {
     const db = await open();
-    const records = /** @type {unknown[]} */ (await done(
-      objectStore(db, "progress_streams", "readonly").getAll(),
-    ));
+    const records = /** @type {unknown[]} */ (
+      await done(objectStore(db, "progress_streams", "readonly").getAll())
+    );
     return records.filter(isProgressStream);
   },
   /** Pin a Lesson to a revision and epoch. Discarding progress writes a higher epoch here. @param {ProgressStream} stream */

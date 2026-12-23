@@ -19,11 +19,14 @@ import {
 } from "../../src/server/migrations.ts";
 
 test("pendingAgainst lists a migration with no applied entry, in file order", () => {
-  const history = [{ version: "001_a.sql", sql: "", checksum: "aaa" }, {
-    version: "002_b.sql",
-    sql: "",
-    checksum: "bbb",
-  }];
+  const history = [
+    { version: "001_a.sql", sql: "", checksum: "aaa" },
+    {
+      version: "002_b.sql",
+      sql: "",
+      checksum: "bbb",
+    },
+  ];
   const pending = pendingAgainst(history, new Map());
   expect(pending.map((migration) => migration.version)).toStrictEqual([
     "001_a.sql",
@@ -32,29 +35,42 @@ test("pendingAgainst lists a migration with no applied entry, in file order", ()
 });
 
 test("pendingAgainst omits a migration whose checksum matches what is applied", () => {
-  const history = [{ version: "001_a.sql", sql: "", checksum: "aaa" }, {
-    version: "002_b.sql",
-    sql: "",
-    checksum: "bbb",
-  }];
+  const history = [
+    { version: "001_a.sql", sql: "", checksum: "aaa" },
+    {
+      version: "002_b.sql",
+      sql: "",
+      checksum: "bbb",
+    },
+  ];
   const pending = pendingAgainst(history, new Map([["001_a.sql", "aaa"]]));
-  expect(pending.map((migration) => migration.version)).toStrictEqual(["002_b.sql"]);
+  expect(pending.map((migration) => migration.version)).toStrictEqual([
+    "002_b.sql",
+  ]);
 });
 
 test("pendingAgainst throws when an applied migration's checksum no longer matches the file", () => {
   const history = [{ version: "001_a.sql", sql: "", checksum: "aaa" }];
-  expect(() => pendingAgainst(history, new Map([["001_a.sql", "changed"]]))).toThrow("001_a.sql changed after application");
+  expect(() =>
+    pendingAgainst(history, new Map([["001_a.sql", "changed"]])),
+  ).toThrow("001_a.sql changed after application");
 });
 
 test("pendingAgainst is empty once every history entry is applied", () => {
-  const history = [{ version: "001_a.sql", sql: "", checksum: "aaa" }, {
-    version: "002_b.sql",
-    sql: "",
-    checksum: "bbb",
-  }];
+  const history = [
+    { version: "001_a.sql", sql: "", checksum: "aaa" },
+    {
+      version: "002_b.sql",
+      sql: "",
+      checksum: "bbb",
+    },
+  ];
   const pending = pendingAgainst(
     history,
-    new Map([["001_a.sql", "aaa"], ["002_b.sql", "bbb"]]),
+    new Map([
+      ["001_a.sql", "aaa"],
+      ["002_b.sql", "bbb"],
+    ]),
   );
   expect(pending).toStrictEqual([]);
 });
@@ -64,7 +80,10 @@ test("pendingAgainst ignores a version the database has that this checkout's his
   const history = [{ version: "001_a.sql", sql: "", checksum: "aaa" }];
   const pending = pendingAgainst(
     history,
-    new Map([["001_a.sql", "aaa"], ["999_future.sql", "zzz"]]),
+    new Map([
+      ["001_a.sql", "aaa"],
+      ["999_future.sql", "zzz"],
+    ]),
   );
   expect(pending).toStrictEqual([]);
 });

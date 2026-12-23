@@ -30,8 +30,9 @@ export const PROJECTION_VERSION = 1;
 
 /** @param {unknown} value @returns {value is string[]} */
 function strings(value) {
-  return Array.isArray(value) &&
-    value.every((item) => typeof item === "string");
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
 }
 
 /** @param {unknown} value @returns {value is number} */
@@ -47,9 +48,14 @@ function stringOrNull(value) {
 /** @param {unknown} value @returns {value is Feedback | null} */
 function feedback(value) {
   if (value === null) return true;
-  return isRecord(value) && typeof value.correct === "boolean" &&
-    typeof value.idk === "boolean" && typeof value.text === "string" &&
-    stringOrNull(value.belief) && stringOrNull(value.cardId);
+  return (
+    isRecord(value) &&
+    typeof value.correct === "boolean" &&
+    typeof value.idk === "boolean" &&
+    typeof value.text === "string" &&
+    stringOrNull(value.belief) &&
+    stringOrNull(value.cardId)
+  );
 }
 
 const FLOW_SCREENS = new Set(["card", "question", "corrective", "summary"]);
@@ -57,39 +63,56 @@ const FLOW_KINDS = new Set(["cards", "check", "wrap_up"]);
 
 /** @param {unknown} value @returns {value is Flow} */
 export function isFlow(value) {
-  return isRecord(value) && typeof value.screen === "string" &&
-    FLOW_SCREENS.has(value.screen) && typeof value.flowKind === "string" &&
-    FLOW_KINDS.has(value.flowKind) && index(value.conceptIndex) &&
-    index(value.cardIndex) && typeof value.seed === "number" &&
-    typeof value.attemptId === "string" && strings(value.queue) &&
+  return (
+    isRecord(value) &&
+    typeof value.screen === "string" &&
+    FLOW_SCREENS.has(value.screen) &&
+    typeof value.flowKind === "string" &&
+    FLOW_KINDS.has(value.flowKind) &&
+    index(value.conceptIndex) &&
+    index(value.cardIndex) &&
+    typeof value.seed === "number" &&
+    typeof value.attemptId === "string" &&
+    strings(value.queue) &&
     (value.wrapTotal === undefined || index(value.wrapTotal)) &&
     feedback(value.feedback) &&
-    (value.detour === null || isFlow(value.detour));
+    (value.detour === null || isFlow(value.detour))
+  );
 }
 
 /** @param {unknown} value @returns {value is Checkpoint} */
 export function isCheckpoint(value) {
-  return isFlow(value) && isRecord(value) &&
-    strings(value.learningEventFrontier);
+  return (
+    isFlow(value) && isRecord(value) && strings(value.learningEventFrontier)
+  );
 }
 
 const DRILL_SCREENS = new Set(["question", "corrective", "summary"]);
 
 /** @param {unknown} value @returns {value is DrillFlow} */
 export function isDrillFlow(value) {
-  return isRecord(value) && typeof value.screen === "string" &&
-    DRILL_SCREENS.has(value.screen) && value.flowKind === "drill" &&
-    typeof value.runId === "string" && typeof value.seed === "number" &&
-    typeof value.attemptId === "string" && strings(value.queue) &&
-    index(value.total) && index(value.conceptIndex) &&
-    index(value.cardIndex) && feedback(value.feedback) &&
-    (value.detour === null || isDrillFlow(value.detour));
+  return (
+    isRecord(value) &&
+    typeof value.screen === "string" &&
+    DRILL_SCREENS.has(value.screen) &&
+    value.flowKind === "drill" &&
+    typeof value.runId === "string" &&
+    typeof value.seed === "number" &&
+    typeof value.attemptId === "string" &&
+    strings(value.queue) &&
+    index(value.total) &&
+    index(value.conceptIndex) &&
+    index(value.cardIndex) &&
+    feedback(value.feedback) &&
+    (value.detour === null || isDrillFlow(value.detour))
+  );
 }
 
 /** @param {unknown} value @returns {value is DrillCheckpoint} */
 export function isDrillCheckpoint(value) {
-  return isDrillFlow(value) && isRecord(value) &&
-    strings(value.drillEventFrontier);
+  return (
+    isDrillFlow(value) && isRecord(value) && strings(value.drillEventFrontier)
+  );
 }
 
 /**
@@ -100,11 +123,13 @@ export function isDrillCheckpoint(value) {
  */
 export function upcastEvent(value) {
   if (
-    !isRecord(value) || typeof value.id !== "string" ||
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
     typeof value.type !== "string" ||
     typeof value.lessonRevisionId !== "string" ||
     typeof value.occurredAt !== "string"
-  ) return null;
+  )
+    return null;
   const epoch = value.epoch ?? 0;
   if (!index(epoch)) return null;
   return {
@@ -125,16 +150,25 @@ export function upcastEvent(value) {
  */
 export function isLessonRecord(value) {
   const lesson = isRecord(value) ? value.lesson : undefined;
-  return isRecord(value) && typeof value.id === "string" &&
-    isRecord(lesson) && typeof lesson.lessonId === "string" &&
-    typeof lesson.revisionId === "string" && Array.isArray(lesson.concepts) &&
-    Array.isArray(lesson.questions);
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    isRecord(lesson) &&
+    typeof lesson.lessonId === "string" &&
+    typeof lesson.revisionId === "string" &&
+    Array.isArray(lesson.concepts) &&
+    Array.isArray(lesson.questions)
+  );
 }
 
 /** @param {unknown} value @returns {value is ProgressStream} */
 export function isProgressStream(value) {
-  return isRecord(value) && typeof value.id === "string" &&
-    typeof value.revisionId === "string" && index(value.epoch);
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.revisionId === "string" &&
+    index(value.epoch)
+  );
 }
 
 /**
@@ -144,9 +178,12 @@ export function isProgressStream(value) {
  */
 export function upcastOutboxEntry(value) {
   if (
-    !isRecord(value) || typeof value.id !== "string" ||
-    typeof value.store !== "string" || typeof value.queuedAt !== "string"
-  ) return null;
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.store !== "string" ||
+    typeof value.queuedAt !== "string"
+  )
+    return null;
   const event = upcastEvent(value.event);
   return event
     ? { id: value.id, store: value.store, event, queuedAt: value.queuedAt }

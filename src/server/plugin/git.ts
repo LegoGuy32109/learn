@@ -48,9 +48,9 @@ export function zlibStored(bytes: Uint8Array): Uint8Array {
 
 async function sha1Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-1", bytes as BufferSource);
-  return [...new Uint8Array(digest)].map((byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 function hexToBytes(hex: string): Uint8Array {
@@ -109,8 +109,8 @@ async function writeTree(
   const entries: Uint8Array[] = [];
   const names: [string, boolean][] = [
     ...[...node.files.keys()].map((name) => [name, false] as [string, boolean]),
-    ...[...node.directories.keys()].map((name) =>
-      [name, true] as [string, boolean]
+    ...[...node.directories.keys()].map(
+      (name) => [name, true] as [string, boolean],
     ),
   ];
   names.sort(compareEntries);
@@ -163,11 +163,9 @@ export async function bareRepository(
     [`refs/heads/${BRANCH}`]: encoder.encode(`${commit.hash}\n`),
     "objects/info/packs": encoder.encode("\n"),
   };
-  for (
-    const [hash, loose] of [...objects.entries()].sort((
-      [a],
-      [b],
-    ) => (a < b ? -1 : 1))
-  ) files[`objects/${hash.slice(0, 2)}/${hash.slice(2)}`] = loose;
+  for (const [hash, loose] of [...objects.entries()].sort(([a], [b]) =>
+    a < b ? -1 : 1,
+  ))
+    files[`objects/${hash.slice(0, 2)}/${hash.slice(2)}`] = loose;
   return { files, commit: commit.hash };
 }

@@ -23,9 +23,10 @@ export function configuredRelyingParty(
   environment: RelyingPartyEnvironment,
 ): RelyingParty | null {
   const rpId = environment.rpId?.trim();
-  const origins = (environment.origins ?? "").split(",").map((origin) =>
-    origin.trim()
-  ).filter(Boolean);
+  const origins = (environment.origins ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
   if (!rpId || !origins.length) return null;
   return { rpId, rpName: RP_NAME, expectedOrigins: origins };
 }

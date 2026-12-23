@@ -40,9 +40,10 @@ export type DiscoveryLink = keyof typeof discoveryLinks;
 /** Build the capability document for one origin, such as `https://learn.joshhale.me`. */
 export function capabilitiesFor(origin: string) {
   const links = Object.fromEntries(
-    Object.entries(discoveryLinks).map((
-      [key, path],
-    ) => [key, new URL(path, origin).href]),
+    Object.entries(discoveryLinks).map(([key, path]) => [
+      key,
+      new URL(path, origin).href,
+    ]),
   ) as Record<DiscoveryLink, string>;
   const plugin = pluginLinks(origin);
   return {

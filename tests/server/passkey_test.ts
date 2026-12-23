@@ -48,7 +48,7 @@ async function harness(
   const clock = () => now;
   const repository = new MemoryIdentityRepository([FIXTURE_ACCOUNT]);
   const dependencies = {
-    ...await fixtureDependencies(),
+    ...(await fixtureDependencies()),
     auth: stubAuthenticator({
       [OWNER]: {
         accountId: FIXTURE_ACCOUNT.id,
@@ -113,9 +113,8 @@ async function registerThrough(
     invite,
   });
   expect(options.status).toStrictEqual(200);
-  const { options: creation } = await readJson<RegistrationOptionsReply>(
-    options,
-  );
+  const { options: creation } =
+    await readJson<RegistrationOptionsReply>(options);
   const credential = await authenticator.register(creation, ceremony);
   return h.post("/api/v1/passkeys/registrations", { invite, credential });
 }
@@ -128,9 +127,8 @@ async function signInThrough(
 ) {
   const options = await h.post("/api/v1/passkeys/authentication-options", {});
   expect(options.status).toStrictEqual(200);
-  const { options: request } = await readJson<AuthenticationOptionsReply>(
-    options,
-  );
+  const { options: request } =
+    await readJson<AuthenticationOptionsReply>(options);
   const credential = await authenticator.assert(request, ceremony, signCount);
   return h.post("/api/v1/passkeys/authentications", { credential });
 }
@@ -148,7 +146,9 @@ test("minting an invite needs an owner-scoped token: 401 invalid, 403 without th
   expect(minted.status).toStrictEqual(201);
   expect(minted.body.path).toMatch(/^\/sign-in\/[A-Za-z0-9_-]{43}$/);
   expect(minted.body.url).toStrictEqual(`${ORIGIN}${minted.body.path}`);
-  expect(minted.body.expiresAt).toStrictEqual(Date.parse("2026-09-21T12:00:00Z") + INVITE_TTL_MS);
+  expect(minted.body.expiresAt).toStrictEqual(
+    Date.parse("2026-09-21T12:00:00Z") + INVITE_TTL_MS,
+  );
 });
 
 test("an invite page registers once, then reports used, expired or unknown as a plain page", async () => {
@@ -207,7 +207,9 @@ test("registration then sign-in issue a signed HttpOnly SameSite=Lax cookie that
     authenticator,
   );
   expect(registered.status).toStrictEqual(200);
-  expect((await readJson<SessionReply>(registered)).displayName).toStrictEqual("Josh");
+  expect((await readJson<SessionReply>(registered)).displayName).toStrictEqual(
+    "Josh",
+  );
   const setCookie = registered.headers.get("set-cookie");
   assert(setCookie);
   expect(setCookie).toContain(`${SESSION_COOKIE}=v1.`);
@@ -246,7 +248,9 @@ test("registration then sign-in issue a signed HttpOnly SameSite=Lax cookie that
 
   const signedIn = await signInThrough(h, authenticator);
   expect(signedIn.status).toStrictEqual(200);
-  expect((await readJson<SessionReply>(signedIn)).displayName).toStrictEqual("Josh");
+  expect((await readJson<SessionReply>(signedIn)).displayName).toStrictEqual(
+    "Josh",
+  );
   const after = await h.repository.credential(authenticator.id);
   expect(after?.signCount).toStrictEqual(1);
   expect(after?.lastUsedAt).toStrictEqual(Date.parse("2026-09-21T12:00:00Z"));
@@ -274,7 +278,9 @@ test("a tampered or expired cookie signs the browser out", async () => {
       expiresAt: Date.parse("2099-01-01"),
     }),
   )
-    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
   const tampered = [
     `${version}.${forgedPayload}.${signature}`,
     `${version}.${payload}.${signature.slice(0, -2)}AA`,
@@ -285,7 +291,10 @@ test("a tampered or expired cookie signs the browser out", async () => {
     const response = await h.call("/api/v1/session", {
       headers: { cookie: `${SESSION_COOKIE}=${candidate}` },
     });
-    expect(await readJson<SessionReply>(response), `accepted ${candidate.slice(0, 20)}`).toStrictEqual({ signedIn: false, displayName: null });
+    expect(
+      await readJson<SessionReply>(response),
+      `accepted ${candidate.slice(0, 20)}`,
+    ).toStrictEqual({ signedIn: false, displayName: null });
   }
   const intact = await h.call("/api/v1/session", {
     headers: cookieHeader(setCookie),
@@ -327,9 +336,8 @@ test("a replayed challenge is rejected for registration and for sign-in", async 
   const options = await h.post("/api/v1/passkeys/registration-options", {
     invite: minted.path.slice("/sign-in/".length),
   });
-  const { options: creation } = await readJson<RegistrationOptionsReply>(
-    options,
-  );
+  const { options: creation } =
+    await readJson<RegistrationOptionsReply>(options);
   const wrongOrigin = await authenticator.register(creation, {
     origin: "https://evil.example",
     rpId: "localhost",
@@ -347,7 +355,10 @@ test("a replayed challenge is rejected for registration and for sign-in", async 
   });
   expect(second.status).toStrictEqual(401);
   expect((await readJson<Problem>(second)).detail).toContain("challenge");
-  expect((await h.call(minted.path)).status, "the invite survives a failed ceremony").toStrictEqual(200);
+  expect(
+    (await h.call(minted.path)).status,
+    "the invite survives a failed ceremony",
+  ).toStrictEqual(200);
 
   const registered = await registerThrough(
     h,
@@ -358,9 +369,8 @@ test("a replayed challenge is rejected for registration and for sign-in", async 
   await registered.body?.cancel();
 
   const request = await h.post("/api/v1/passkeys/authentication-options", {});
-  const { options: assertion } = await readJson<AuthenticationOptionsReply>(
-    request,
-  );
+  const { options: assertion } =
+    await readJson<AuthenticationOptionsReply>(request);
   const credential = await authenticator.assert(assertion, RP);
   const ok = await h.post("/api/v1/passkeys/authentications", { credential });
   expect(ok.status).toStrictEqual(200);
@@ -413,7 +423,9 @@ test("a wrong origin or relying-party ID fails verification, and the sign count 
   const stale = await signInThrough(h, authenticator, RP, 1);
   expect(stale.status).toStrictEqual(400);
   await stale.body?.cancel();
-  expect((await h.repository.credential(authenticator.id))?.signCount).toStrictEqual(authenticator.signCount);
+  expect(
+    (await h.repository.credential(authenticator.id))?.signCount,
+  ).toStrictEqual(authenticator.signCount);
 
   const stranger = await SoftwareAuthenticator.create();
   const unknown = await signInThrough(h, stranger);
@@ -447,24 +459,38 @@ test("passkeys are refused off the configured origin, and cross-site posts are r
     "https://learn.joshhale.me",
     "https://learn-dev.example.com",
   ]);
-  expect(configuredRelyingParty({ rpId: "learn.joshhale.me" })).toStrictEqual(null);
-  expect(configuredRelyingParty({ origins: "https://learn.joshhale.me" })).toStrictEqual(null);
-  expect(relyingPartyFor(
+  expect(configuredRelyingParty({ rpId: "learn.joshhale.me" })).toStrictEqual(
+    null,
+  );
+  expect(
+    configuredRelyingParty({ origins: "https://learn.joshhale.me" }),
+  ).toStrictEqual(null);
+  expect(
+    relyingPartyFor(
       new Request("https://learn.joshhale.me/x", {
         headers: { origin: "https://learn.joshhale.me" },
       }),
       pinned,
-    )?.rpId).toStrictEqual("learn.joshhale.me");
-  expect(relyingPartyFor(
+    )?.rpId,
+  ).toStrictEqual("learn.joshhale.me");
+  expect(
+    relyingPartyFor(
       new Request("https://other.example/x", {
         headers: { origin: "https://other.example" },
       }),
       pinned,
-    )).toStrictEqual(null);
-  expect(relyingPartyFor(new Request("http://localhost:8000/x"), pinned)).toStrictEqual(null);
-  expect(relyingPartyFor(new Request("http://localhost:8000/x"), null)
-      ?.expectedOrigins).toStrictEqual(["http://localhost:8000"]);
-  expect(relyingPartyFor(new Request("http://127.0.0.1:8000/x"), null)).toStrictEqual(null);
+    ),
+  ).toStrictEqual(null);
+  expect(
+    relyingPartyFor(new Request("http://localhost:8000/x"), pinned),
+  ).toStrictEqual(null);
+  expect(
+    relyingPartyFor(new Request("http://localhost:8000/x"), null)
+      ?.expectedOrigins,
+  ).toStrictEqual(["http://localhost:8000"]);
+  expect(
+    relyingPartyFor(new Request("http://127.0.0.1:8000/x"), null),
+  ).toStrictEqual(null);
 
   const configured = await harness(pinned);
   const wrongHost = await configured.post(

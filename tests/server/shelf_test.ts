@@ -31,7 +31,7 @@ const STRANGER = "stranger-token";
 async function harness(guests?: "demo" | "closed") {
   let now = Date.parse("2026-09-21T12:00:00Z");
   const dependencies = {
-    ...await fixtureDependencies(),
+    ...(await fixtureDependencies()),
     lessons: new FixtureLessonRepository(
       fixture,
       FIXTURE_ACCOUNT.id,
@@ -86,7 +86,9 @@ test("the shelf needs an account: 401 for nobody, 403 for a token without lesson
   const h = await harness();
   const anonymous = await h.call("/api/v1/shelf");
   expect(anonymous.status).toStrictEqual(401);
-  expect(anonymous.headers.get("content-type")).toStrictEqual("application/problem+json; charset=utf-8");
+  expect(anonymous.headers.get("content-type")).toStrictEqual(
+    "application/problem+json; charset=utf-8",
+  );
   await anonymous.body?.cancel();
   const forbidden = await h.call("/api/v1/shelf", {
     headers: h.bearer(WRITER_ONLY),
@@ -116,7 +118,9 @@ test("the shelf lists the account's lessons newest first with each newest revisi
   for (const headers of [h.bearer(OWNER), await h.cookie()]) {
     const response = await h.call("/api/v1/shelf", { headers });
     expect(response.status).toStrictEqual(200);
-    expect(response.headers.get("cache-control")).toStrictEqual("private, no-store");
+    expect(response.headers.get("cache-control")).toStrictEqual(
+      "private, no-store",
+    );
     const { lessons } = await readJson<ShelfReply>(response);
     expect(lessons.map((lesson) => lesson.title)).toStrictEqual([
       "A lesson from the laptop, revised",
@@ -155,7 +159,9 @@ test("a revision and a lesson's newest revision are readable with the cookie, an
     headers: cookie,
   });
   expect(latest.status).toStrictEqual(200);
-  expect((await readJson<RevisionReply>(latest)).revisionId).toStrictEqual(created.revisionId);
+  expect((await readJson<RevisionReply>(latest)).revisionId).toStrictEqual(
+    created.revisionId,
+  );
 
   const stranger = await h.call(
     `/api/v1/lessons/${created.lessonId}/revisions/${created.revisionId}`,
@@ -169,8 +175,9 @@ test("a revision and a lesson's newest revision are readable with the cookie, an
   const listed = await h.call("/api/v1/lessons", { headers: cookie });
   expect(listed.status).toStrictEqual(200);
   assert(
-    (await readJson<LessonsReply>(listed))
-      .revisions.some((entry) => entry.revisionId === created.revisionId),
+    (await readJson<LessonsReply>(listed)).revisions.some(
+      (entry) => entry.revisionId === created.revisionId,
+    ),
   );
 });
 
@@ -187,7 +194,9 @@ test("the learning URL inlines the owner's newest revision for the signed-in own
 
   const guest = await h.call(`/learn/${created.lessonId}`);
   const guestHtml = await guest.text();
-  expect(guestHtml.includes("Only the owner sees this inlined")).toStrictEqual(false);
+  expect(guestHtml.includes("Only the owner sees this inlined")).toStrictEqual(
+    false,
+  );
   expect(guestHtml).toContain(fixture.title);
   expect(guestHtml).toContain('"signedIn":false');
 
@@ -206,7 +215,9 @@ test("a closed site shows a visitor who is not signed in no lesson, and the owne
     expect(guestHtml).toContain("/js/closed.js");
     expect(guestHtml.includes("__LESSON__")).toStrictEqual(false);
     expect(guestHtml.includes(fixture.title)).toStrictEqual(false);
-    expect(guestHtml.includes("Only the owner sees this inlined")).toStrictEqual(false);
+    expect(
+      guestHtml.includes("Only the owner sees this inlined"),
+    ).toStrictEqual(false);
   }
   const owner = await h.call(`/learn/${created.lessonId}`, {
     headers: await h.cookie(),
@@ -227,8 +238,14 @@ test("the in-memory repository behaves like the database one: idempotent fingerp
   const first = await repository.createLesson("owner", resolved);
   const again = await repository.createLesson("owner", resolved);
   expect(again.revisionId).toStrictEqual(first.revisionId);
-  expect((await repository.shelf("owner")).map((lesson) => lesson.title)).toStrictEqual(["Memory", fixture.title]);
-  expect(await repository.latestRevision("other", first.lessonId)).toStrictEqual(null);
-  expect((await repository.latestRevision("owner", first.lessonId))?.revisionId).toStrictEqual(first.revisionId);
+  expect(
+    (await repository.shelf("owner")).map((lesson) => lesson.title),
+  ).toStrictEqual(["Memory", fixture.title]);
+  expect(
+    await repository.latestRevision("other", first.lessonId),
+  ).toStrictEqual(null);
+  expect(
+    (await repository.latestRevision("owner", first.lessonId))?.revisionId,
+  ).toStrictEqual(first.revisionId);
   expect((await repository.featured())?.title).toStrictEqual(fixture.title);
 });

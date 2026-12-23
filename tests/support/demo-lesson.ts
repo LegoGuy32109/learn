@@ -13,7 +13,10 @@ export type AuthoredLesson = Omit<Lesson, "lessonId" | "revisionId">;
 
 /** The demo lesson as an agent submits it: another title, and none of the server-assigned IDs. */
 export function authoredLesson(title: string): AuthoredLesson {
-  const { lessonId: _lessonId, revisionId: _revisionId, ...document } =
-    structuredClone(DEMO_LESSON);
+  const {
+    lessonId: _lessonId,
+    revisionId: _revisionId,
+    ...document
+  } = structuredClone(DEMO_LESSON);
   return { ...document, title };
 }

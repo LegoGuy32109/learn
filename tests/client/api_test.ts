@@ -21,9 +21,13 @@ test("every call carries this copy's API revision, alongside its own headers", a
     sent = new Headers(init?.headers);
     return Promise.resolve(new Response("{}"));
   };
-  await apiFetch("/api/v1/shelf", { headers: { accept: "application/json" } }, {
-    fetch,
-  });
+  await apiFetch(
+    "/api/v1/shelf",
+    { headers: { accept: "application/json" } },
+    {
+      fetch,
+    },
+  );
   expect(sent!.get(API_REVISION_HEADER)).toStrictEqual(String(API_REVISION));
   expect(sent!.get("accept")).toStrictEqual("application/json");
 });
@@ -31,13 +35,17 @@ test("every call carries this copy's API revision, alongside its own headers", a
 test("client.outdated resets the device and the call never settles", async () => {
   let resets = 0;
   let settled = false;
-  apiFetch("/api/v1/shelf", {}, {
-    fetch: () => Promise.resolve(problem(409, "client.outdated")),
-    reset: () => {
-      resets += 1;
-      return Promise.resolve();
+  apiFetch(
+    "/api/v1/shelf",
+    {},
+    {
+      fetch: () => Promise.resolve(problem(409, "client.outdated")),
+      reset: () => {
+        resets += 1;
+        return Promise.resolve();
+      },
     },
-  }).then(() => settled = true);
+  ).then(() => (settled = true));
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(resets).toStrictEqual(1);
   expect(settled).toStrictEqual(false);
@@ -45,15 +53,21 @@ test("client.outdated resets the device and the call never settles", async () =>
 
 test("any other 409 is the caller's to handle", async () => {
   let resets = 0;
-  const response = await apiFetch("/api/v1/progress/learning-events", {}, {
-    fetch: () => Promise.resolve(problem(409, "epoch.stale")),
-    reset: () => {
-      resets += 1;
-      return Promise.resolve();
+  const response = await apiFetch(
+    "/api/v1/progress/learning-events",
+    {},
+    {
+      fetch: () => Promise.resolve(problem(409, "epoch.stale")),
+      reset: () => {
+        resets += 1;
+        return Promise.resolve();
+      },
     },
-  });
+  );
   expect(resets).toStrictEqual(0);
   expect(response.status).toStrictEqual(409);
   // apiFetch read a clone, so the caller still gets the whole body.
-  expect((await readJson<{ code: string }>(response)).code).toStrictEqual("epoch.stale");
+  expect((await readJson<{ code: string }>(response)).code).toStrictEqual(
+    "epoch.stale",
+  );
 });

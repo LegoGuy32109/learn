@@ -106,9 +106,9 @@ export async function createEphemeralDatabase(): Promise<EphemeralDatabase> {
     }
     const minted = await json(
       await fetch(
-        `${api}/databases/${
-          encodeURIComponent(name)
-        }/auth/tokens?expiration=2h&authorization=full-access`,
+        `${api}/databases/${encodeURIComponent(
+          name,
+        )}/auth/tokens?expiration=2h&authorization=full-access`,
         { method: "POST", headers },
       ),
     );

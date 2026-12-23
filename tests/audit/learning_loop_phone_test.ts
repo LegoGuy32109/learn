@@ -12,34 +12,32 @@ import { drillFromFresh, fullWalk } from "./walk.ts";
 const REPORT_PATH = new URL("./last-run.md", import.meta.url).pathname;
 
 test("audit: learning loop on a phone viewport", async () => {
-    const server = Bun.serve({ port: 0, fetch: app });
-    const ORIGIN = `http://127.0.0.1:${server.port}`;
-    const browser = await chromium.launch({ headless: true });
-    const errors: string[] = [];
-    const consoleMessages: string[] = [];
-    try {
-      await fullWalk(browser, ORIGIN, errors, consoleMessages);
-      await drillFromFresh(browser, ORIGIN, errors, consoleMessages);
-      await check("listeners · no pageerror during the whole run", () => {
-        expect(errors).toEqual([]);
-      });
-      await check(
-        "listeners · no console error or warning during the whole run",
-        () => {
-          expect(consoleMessages).toEqual([]);
-        },
-      );
-    } finally {
-      await browser.close();
-      await server.stop(true);
-      const text = report("Learning loop walk");
-      await Bun.write(REPORT_PATH, text + "\n");
-      console.log("\n" + text + "\n");
-    }
-    const failed = results.filter((result) => !result.ok);
-    if (failed.length) {
-      throw new Error(
-        `${failed.length} audit checks failed; see ${REPORT_PATH}`,
-      );
-    }
-  });
+  const server = Bun.serve({ port: 0, fetch: app });
+  const ORIGIN = `http://127.0.0.1:${server.port}`;
+  const browser = await chromium.launch({ headless: true });
+  const errors: string[] = [];
+  const consoleMessages: string[] = [];
+  try {
+    await fullWalk(browser, ORIGIN, errors, consoleMessages);
+    await drillFromFresh(browser, ORIGIN, errors, consoleMessages);
+    await check("listeners · no pageerror during the whole run", () => {
+      expect(errors).toEqual([]);
+    });
+    await check(
+      "listeners · no console error or warning during the whole run",
+      () => {
+        expect(consoleMessages).toEqual([]);
+      },
+    );
+  } finally {
+    await browser.close();
+    await server.stop(true);
+    const text = report("Learning loop walk");
+    await Bun.write(REPORT_PATH, text + "\n");
+    console.log("\n" + text + "\n");
+  }
+  const failed = results.filter((result) => !result.ok);
+  if (failed.length) {
+    throw new Error(`${failed.length} audit checks failed; see ${REPORT_PATH}`);
+  }
+});

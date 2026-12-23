@@ -45,9 +45,8 @@ function walk(): Flow[] {
     const question = currentQuestion(lesson, flow);
     const wrong = submitAnswer(lesson, flow, "definitely wrong", false).flow;
     seen.push(wrong, enterCorrective(lesson, wrong), stepBack(lesson, flow));
-    const answer = question.type === "mcq"
-      ? question.key
-      : String(question.answer);
+    const answer =
+      question.type === "mcq" ? question.key : String(question.answer);
     flow = advance(
       lesson,
       submitAnswer(lesson, flow, answer, false).flow,
@@ -60,8 +59,14 @@ function walk(): Flow[] {
 
 test("every flow the application produces reads back as a checkpoint", () => {
   const flows = walk();
-  assert(flows.some((flow) => flow.screen === "summary"), "the walk finishes");
-  assert(flows.some((flow) => flow.detour !== null), "the walk takes detours");
+  assert(
+    flows.some((flow) => flow.screen === "summary"),
+    "the walk finishes",
+  );
+  assert(
+    flows.some((flow) => flow.detour !== null),
+    "the walk takes detours",
+  );
   assert(
     flows.some((flow) => flow.flowKind === "wrap_up"),
     "the walk reaches the Wrap-up",
@@ -120,19 +125,22 @@ test("an event without an epoch belongs to epoch 0; an event without its envelop
   const { occurredAt: _occurredAt, ...noTime } = envelope;
   expect(upcastEvent(noTime)).toStrictEqual(null);
   expect(upcastEvent("e1")).toStrictEqual(null);
-  expect(upcastOutboxEntry({
+  expect(
+    upcastOutboxEntry({
       id: "e1",
       store: "learning_events",
       event: envelope,
       queuedAt: "q",
-    })
-      ?.event.epoch).toStrictEqual(0);
-  expect(upcastOutboxEntry({
+    })?.event.epoch,
+  ).toStrictEqual(0);
+  expect(
+    upcastOutboxEntry({
       id: "e1",
       store: "learning_events",
       event: noTime,
       queuedAt: "q",
-    })).toStrictEqual(null);
+    }),
+  ).toStrictEqual(null);
 });
 
 test("unreadable records are skipped and counted, readable ones kept in order", () => {
@@ -142,7 +150,7 @@ test("unreadable records are skipped and counted, readable ones kept in order", 
   try {
     const kept = readable(
       [1, "x", 2, null, 3],
-      (record) => typeof record === "number" ? record * 10 : null,
+      (record) => (typeof record === "number" ? record * 10 : null),
       "learning_events",
     );
     expect(kept).toStrictEqual([10, 20, 30]);
@@ -156,7 +164,9 @@ test("unreadable records are skipped and counted, readable ones kept in order", 
 
 test("a cached lesson and a pin are read only when they can be opened", () => {
   assert(isLessonRecord({ id: lesson.revisionId, lesson, cachedAt: "t" }));
-  expect(isLessonRecord({ id: lesson.revisionId, lesson: { title: "x" } })).toStrictEqual(false);
+  expect(
+    isLessonRecord({ id: lesson.revisionId, lesson: { title: "x" } }),
+  ).toStrictEqual(false);
   expect(isLessonRecord({ id: lesson.revisionId })).toStrictEqual(false);
   assert(isProgressStream({ id: "l1", revisionId: "r1", epoch: 0 }));
   expect(isProgressStream({ id: "l1", revisionId: "r1" })).toStrictEqual(false);

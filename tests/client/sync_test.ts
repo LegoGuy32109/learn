@@ -65,7 +65,7 @@ function memoryRepository() {
     outbox() {
       return Promise.resolve(
         Array.from(outbox.values()).sort((a, b) =>
-          a.queuedAt.localeCompare(b.queuedAt)
+          a.queuedAt.localeCompare(b.queuedAt),
         ),
       );
     },
@@ -105,11 +105,9 @@ function fakeTimers() {
     async run(ms: number) {
       const until = now + ms;
       while (true) {
-        const due = Array.from(scheduled.entries()).filter(([, entry]) =>
-          entry.at <= until
-        ).sort((a, b) =>
-          a[1].at - b[1].at
-        )[0];
+        const due = Array.from(scheduled.entries())
+          .filter(([, entry]) => entry.at <= until)
+          .sort((a, b) => a[1].at - b[1].at)[0];
         if (!due) break;
         now = due[1].at;
         scheduled.delete(due[0]);
@@ -143,9 +141,11 @@ function fakeServer() {
   const calls: string[] = [];
   let epoch = 0;
   /** @type {null | { status: number, code?: string, loseResponse?: boolean }} */
-  let failing:
-    | { status: number; code?: string; loseResponse?: boolean }
-    | null = null;
+  let failing: {
+    status: number;
+    code?: string;
+    loseResponse?: boolean;
+  } | null = null;
   let pageSize = 1000;
   const transport: Transport = {
     push(store, scope, events) {
@@ -156,9 +156,10 @@ function fakeServer() {
           status: failing.status,
           code: failing.code ?? "http",
           message: "nope",
-          stream: failing.code === "epoch.stale"
-            ? { lessonId: LESSON, lessonRevisionId: "newer-revision", epoch }
-            : null,
+          stream:
+            failing.code === "epoch.stale"
+              ? { lessonId: LESSON, lessonRevisionId: "newer-revision", epoch }
+              : null,
         });
       }
       if (scope.epoch < epoch) {
@@ -290,7 +291,9 @@ test("the retry delay doubles from one second and caps at one minute", async () 
     delays.push(next);
     await h.timers.run(next);
   }
-  expect(delays).toStrictEqual([1, 2, 4, 8, 16, 32, 60, 60].map((seconds) => seconds * RETRY_BASE_MS));
+  expect(delays).toStrictEqual(
+    [1, 2, 4, 8, 16, 32, 60, 60].map((seconds) => seconds * RETRY_BASE_MS),
+  );
 });
 
 test("an event enters the outbox before the UI is told, and no request leaves before a render kicks the client", async () => {
@@ -343,7 +346,9 @@ test("uploads are bounded batches per stream and epoch; repeated kicks coalesce 
     "push:learning_events:3",
     "push:navigation_events:2",
   ]);
-  expect(h.server.stored.learning_events.size).toStrictEqual(BATCH_SIZE * 2 + 3);
+  expect(h.server.stored.learning_events.size).toStrictEqual(
+    BATCH_SIZE * 2 + 3,
+  );
   expect((await h.repository.outbox()).length).toStrictEqual(0);
 });
 
@@ -357,18 +362,34 @@ test("a response lost after the server accepted a batch is retried with backoff 
   }
   h.server.fail({ status: 0, loseResponse: true });
   await h.client.flush();
-  expect(h.server.stored.learning_events.size, "the server accepted the batch").toStrictEqual(2);
-  expect((await h.repository.outbox()).length, "the client never learned that, so the events stay queued").toStrictEqual(2);
-  expect(h.statuses().at(-1), "an unreachable network reads as Saved on this device").toStrictEqual("local");
+  expect(
+    h.server.stored.learning_events.size,
+    "the server accepted the batch",
+  ).toStrictEqual(2);
+  expect(
+    (await h.repository.outbox()).length,
+    "the client never learned that, so the events stay queued",
+  ).toStrictEqual(2);
+  expect(
+    h.statuses().at(-1),
+    "an unreachable network reads as Saved on this device",
+  ).toStrictEqual("local");
   expect(h.timers.pending()).toStrictEqual([RETRY_BASE_MS]);
   h.server.fail(null);
   await h.timers.run(RETRY_BASE_MS);
-  expect(h.server.calls.filter((call) => call.startsWith("push:")).length).toStrictEqual(2);
-  expect(h.server.stored.learning_events.size, "the retry stored nothing twice").toStrictEqual(2);
+  expect(
+    h.server.calls.filter((call) => call.startsWith("push:")).length,
+  ).toStrictEqual(2);
+  expect(
+    h.server.stored.learning_events.size,
+    "the retry stored nothing twice",
+  ).toStrictEqual(2);
   expect((await h.repository.outbox()).length).toStrictEqual(0);
   expect(h.statuses().at(-1)).toStrictEqual("synced");
   // Local stores hold each event once too: the pull returned our own events and they were not re-added.
-  expect((await h.repository.events("learning_events")).length).toStrictEqual(2);
+  expect((await h.repository.events("learning_events")).length).toStrictEqual(
+    2,
+  );
 });
 
 test("with every request failing, learning continues, every event stays in the outbox, and backoff grows and caps", async () => {
@@ -385,7 +406,10 @@ test("with every request failing, learning continues, every event stays in the o
     await h.timers.run(KICK_DELAY_MS);
   }
   expect((await h.repository.outbox()).length).toStrictEqual(5);
-  expect((await h.repository.events("learning_events")).length, "the local store is authoritative and complete").toStrictEqual(5);
+  expect(
+    (await h.repository.events("learning_events")).length,
+    "the local store is authoritative and complete",
+  ).toStrictEqual(5);
   expect(h.statuses().at(-1)).toStrictEqual("failed");
   // Five failed cycles already happened, one per kick, so the backoff is at its fifth step.
   const delays: number[] = [];
@@ -394,11 +418,19 @@ test("with every request failing, learning continues, every event stays in the o
     delays.push(next);
     await h.timers.run(next);
   }
-  expect(delays).toStrictEqual([16, 32, 60, 60, 60, 60].map((seconds) => seconds * RETRY_BASE_MS));
-  expect((await h.repository.outbox()).length, "still queued after every failure").toStrictEqual(5);
+  expect(delays).toStrictEqual(
+    [16, 32, 60, 60, 60, 60].map((seconds) => seconds * RETRY_BASE_MS),
+  );
+  expect(
+    (await h.repository.outbox()).length,
+    "still queued after every failure",
+  ).toStrictEqual(5);
   h.server.fail({ status: 0 });
   await h.timers.run(h.timers.pending()[0]);
-  expect(h.statuses().at(-1), "offline after a server error reads as Saved on this device").toStrictEqual("local");
+  expect(
+    h.statuses().at(-1),
+    "offline after a server error reads as Saved on this device",
+  ).toStrictEqual("local");
   h.server.fail(null);
   await h.client.wake();
   expect((await h.repository.outbox()).length).toStrictEqual(0);
@@ -425,7 +457,10 @@ test("the four states follow the network: local, syncing, synced, failed", async
   h.client.setEnabled(false);
   expect(h.statuses().at(-1)).toStrictEqual("hidden");
   await h.client.flush();
-  expect(h.server.calls.filter((call) => call.startsWith("push:")).length, "a guest sends nothing").toStrictEqual(3);
+  expect(
+    h.server.calls.filter((call) => call.startsWith("push:")).length,
+    "a guest sends nothing",
+  ).toStrictEqual(3);
 });
 
 test("pull merges by id across pages, never by id order, and hands the reducers the union once", async () => {
@@ -454,16 +489,23 @@ test("pull merges by id across pages, never by id order, and hands the reducers 
   await h.client.flush();
   const local = await h.repository.events("learning_events");
   expect(local.length).toStrictEqual(6);
-  expect(new Set(local.map((made) => made.id))).toStrictEqual(new Set([mine.id, ...remote.map((made) => made.id)]));
-  expect(merges, "one merge after the whole pull, with the full union").toStrictEqual([6]);
+  expect(new Set(local.map((made) => made.id))).toStrictEqual(
+    new Set([mine.id, ...remote.map((made) => made.id)]),
+  );
+  expect(
+    merges,
+    "one merge after the whole pull, with the full union",
+  ).toStrictEqual([6]);
   const pulls = h.server.calls.filter((call) =>
-    call.startsWith("pull:learning_events")
+    call.startsWith("pull:learning_events"),
   );
   assert(pulls.length >= 3, `paged: ${pulls.join(", ")}`);
   // A second cycle starts from the saved cursor and pulls nothing new.
   await h.client.flush();
   expect(merges).toStrictEqual([6]);
-  expect((await h.repository.events("learning_events")).length).toStrictEqual(6);
+  expect((await h.repository.events("learning_events")).length).toStrictEqual(
+    6,
+  );
   // A later remote event arrives after the cursor.
   const late = event("card_seen", { cardId: "late" });
   await h.server.transport.push("learning_events", SCOPE, [late]);
@@ -492,12 +534,28 @@ test("a newer epoch on the server is reported, never applied on its own, and app
     lessonRevisionId: "newer-revision",
     epoch: 1,
   });
-  expect(h.repository.streams.size, "the local stream did not move").toStrictEqual(0);
-  expect((await h.repository.events("learning_events")).length, "local evidence is kept").toStrictEqual(2);
-  expect((await h.repository.outbox()).length, "the refused event is no longer retried").toStrictEqual(0);
-  expect(h.timers.pending(), "no retry: only the learner can resolve this").toStrictEqual([]);
+  expect(
+    h.repository.streams.size,
+    "the local stream did not move",
+  ).toStrictEqual(0);
+  expect(
+    (await h.repository.events("learning_events")).length,
+    "local evidence is kept",
+  ).toStrictEqual(2);
+  expect(
+    (await h.repository.outbox()).length,
+    "the refused event is no longer retried",
+  ).toStrictEqual(0);
+  expect(
+    h.timers.pending(),
+    "no retry: only the learner can resolve this",
+  ).toStrictEqual([]);
   const adopted = await h.client.adoptRemoteEpoch();
-  expect(adopted).toStrictEqual({ id: LESSON, revisionId: "newer-revision", epoch: 1 });
+  expect(adopted).toStrictEqual({
+    id: LESSON,
+    revisionId: "newer-revision",
+    epoch: 1,
+  });
   expect(h.repository.streams.get(LESSON) ?? null).toStrictEqual(adopted);
   expect(h.states.at(-1)!.remote).toStrictEqual(null);
 });
@@ -516,7 +574,10 @@ test("permanent refusals drop the batch from the outbox and read as failed; a 40
   await h.repository.appendOutgoing("learning_events", event("lesson_started"));
   await h.client.flush();
   expect(h.statuses().at(-1)).toStrictEqual("hidden");
-  expect((await h.repository.outbox()).length, "a guest's events wait for the next sign-in").toStrictEqual(1);
+  expect(
+    (await h.repository.outbox()).length,
+    "a guest's events wait for the next sign-in",
+  ).toStrictEqual(1);
 });
 
 test("announce pushes an empty batch for the new epoch so the server stream advances", async () => {

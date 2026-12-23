@@ -80,10 +80,8 @@ async function serve(root: Root, pathname: string): Promise<Response> {
 
 export function assetRoutes(): Route[] {
   return roots.map((root) =>
-    route(
-      "GET",
-      `${root.prefix}*`,
-      (request) => serve(root, new URL(request.url).pathname),
-    )
+    route("GET", `${root.prefix}*`, (request) =>
+      serve(root, new URL(request.url).pathname),
+    ),
   );
 }

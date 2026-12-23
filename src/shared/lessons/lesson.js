@@ -26,12 +26,13 @@ export function validateLesson(lesson) {
       errors.push("each concept shares exactly three options");
     }
     if (
-      !concept.cards.every((card) =>
-        Array.isArray(card.body) && card.body.length > 0
+      !concept.cards.every(
+        (card) => Array.isArray(card.body) && card.body.length > 0,
       )
-    ) errors.push("each card body is a paragraph array");
-    const pool = questions.filter((question) =>
-      question.conceptId === concept.id
+    )
+      errors.push("each card body is a paragraph array");
+    const pool = questions.filter(
+      (question) => question.conceptId === concept.id,
     );
     if (pool.filter((question) => !question.reserved).length < 3) {
       errors.push("each concept has at least 3 drawable questions");

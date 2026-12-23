@@ -63,7 +63,9 @@ test("union by id keeps one copy of each event and the first copy seen", () => {
   const union = unionById(local, remote);
   expect(union.map((event) => event.id)).toStrictEqual(["a", "b", "c"]);
   expect(union[1].from).toStrictEqual("local");
-  expect(missingFrom(local, remote).map((event) => event.id)).toStrictEqual(["c"]);
+  expect(missingFrom(local, remote).map((event) => event.id)).toStrictEqual([
+    "c",
+  ]);
 });
 
 test("progress reduces to the same state whatever order the events arrive in", () => {
@@ -71,7 +73,7 @@ test("progress reduces to the same state whatever order the events arrive in", (
     learning(`card-${index}`, "card_seen", {
       cardId: card.id,
       conceptId: lesson.concepts[0].id,
-    })
+    }),
   );
   const wrapUp = learning("wrap", "question_answered", {
     flowKind: "wrap_up",
@@ -91,22 +93,33 @@ test("progress reduces to the same state whatever order the events arrive in", (
   for (const order of [reversed, shuffledOnce]) {
     const actual = reduceProgress(lesson, order);
     expect(actual.state).toStrictEqual(expected.state);
-    expect([...actual.cardsSeen].sort()).toStrictEqual([...expected.cardsSeen].sort());
-    expect([...actual.learnedConcepts]).toStrictEqual([...expected.learnedConcepts]);
+    expect([...actual.cardsSeen].sort()).toStrictEqual(
+      [...expected.cardsSeen].sort(),
+    );
+    expect([...actual.learnedConcepts]).toStrictEqual([
+      ...expected.learnedConcepts,
+    ]);
     expect(actual.conceptStates).toStrictEqual(expected.conceptStates);
   }
 });
 
 test("a checkpoint's frontier counts only learning events the union has accepted", () => {
   const accepted = new Set(["a", "b"]);
-  expect(frontierCount(
+  expect(
+    frontierCount(
       checkpoint("c1", "2026-09-22T10:00:00.000Z", ["a", "b", "unknown"], "x"),
       accepted,
-    )).toStrictEqual(2);
-  expect(frontierCount({
-      ...checkpoint("c2", "2026-09-22T10:00:00.000Z", [], "y"),
-      checkpoint: null,
-    }, accepted)).toStrictEqual(0);
+    ),
+  ).toStrictEqual(2);
+  expect(
+    frontierCount(
+      {
+        ...checkpoint("c2", "2026-09-22T10:00:00.000Z", [], "y"),
+        checkpoint: null,
+      },
+      accepted,
+    ),
+  ).toStrictEqual(0);
 });
 
 test("a checkpoint that depends on less accepted evidence never replaces one that depends on more, however late or recent", () => {
@@ -127,16 +140,22 @@ test("a checkpoint that depends on less accepted evidence never replaces one tha
     ["a"],
     "behind",
   );
-  expect(selectCheckpoint([fuller, staleButLater], evidence)?.marker).toStrictEqual("ahead");
-  expect(selectCheckpoint([staleButLater, fuller], evidence)?.marker).toStrictEqual("ahead");
+  expect(
+    selectCheckpoint([fuller, staleButLater], evidence)?.marker,
+  ).toStrictEqual("ahead");
+  expect(
+    selectCheckpoint([staleButLater, fuller], evidence)?.marker,
+  ).toStrictEqual("ahead");
   // A frontier that names evidence nobody has accepted counts for nothing.
-  const bluffing = checkpoint("bluff", "2026-09-22T12:00:00.000Z", [
-    "a",
-    "ghost-1",
-    "ghost-2",
-    "ghost-3",
-  ], "bluff");
-  expect(selectCheckpoint([fuller, bluffing], evidence)?.marker).toStrictEqual("ahead");
+  const bluffing = checkpoint(
+    "bluff",
+    "2026-09-22T12:00:00.000Z",
+    ["a", "ghost-1", "ghost-2", "ghost-3"],
+    "bluff",
+  );
+  expect(selectCheckpoint([fuller, bluffing], evidence)?.marker).toStrictEqual(
+    "ahead",
+  );
 });
 
 test("equal frontiers: the later client clock wins, then the greater id, so both sides agree without either clock alone", () => {
@@ -156,8 +175,12 @@ test("equal frontiers: the later client clock wins, then the greater id, so both
     ["a", "b"],
     "later",
   );
-  expect(selectCheckpoint([earlier, later], evidence)?.marker).toStrictEqual("later");
-  expect(selectCheckpoint([later, earlier], evidence)?.marker).toStrictEqual("later");
+  expect(selectCheckpoint([earlier, later], evidence)?.marker).toStrictEqual(
+    "later",
+  );
+  expect(selectCheckpoint([later, earlier], evidence)?.marker).toStrictEqual(
+    "later",
+  );
   const sameClockLow = checkpoint(
     "00000000-0000-4000-8000-000000000001",
     "2026-09-22T10:00:00.000Z",
@@ -170,16 +193,24 @@ test("equal frontiers: the later client clock wins, then the greater id, so both
     ["a", "b"],
     "high",
   );
-  expect(selectCheckpoint([sameClockLow, sameClockHigh], evidence)?.marker).toStrictEqual("high");
-  expect(selectCheckpoint([sameClockHigh, sameClockLow], evidence)?.marker).toStrictEqual("high");
+  expect(
+    selectCheckpoint([sameClockLow, sameClockHigh], evidence)?.marker,
+  ).toStrictEqual("high");
+  expect(
+    selectCheckpoint([sameClockHigh, sameClockLow], evidence)?.marker,
+  ).toStrictEqual("high");
   const accepted = new Set(["a", "b"]);
   assert(compareCheckpointEvents(sameClockHigh, sameClockLow, accepted) > 0);
   assert(compareCheckpointEvents(sameClockLow, sameClockHigh, accepted) < 0);
-  expect(compareCheckpointEvents(sameClockLow, sameClockLow, accepted)).toStrictEqual(0);
+  expect(
+    compareCheckpointEvents(sameClockLow, sameClockLow, accepted),
+  ).toStrictEqual(0);
 });
 
 test("selection ignores other event types and returns null without a checkpoint", () => {
-  expect(selectCheckpoint([learning("a", "lesson_started")], [])).toStrictEqual(null);
+  expect(selectCheckpoint([learning("a", "lesson_started")], [])).toStrictEqual(
+    null,
+  );
   expect(selectCheckpoint([], [])).toStrictEqual(null);
   const drill = {
     ...checkpoint("d", "2026-09-22T10:00:00.000Z", [], "drill"),

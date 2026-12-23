@@ -80,27 +80,33 @@ export function renderLearning(root, session, progress, nav) {
   const flow = openFlow(session);
   const item = current(lesson, flow);
   const concept = activeConcept(lesson, flow);
-  const close =
-    `<button class="close" data-action="shelf" aria-label="Close lesson">${
-      icon(CLOSE)
-    }</button>`;
-  const header = `<header class="shellhead">${
-    backButton("back", "Back")
-  }<h1>${lesson.title}</h1>${close}</header>`;
-  const region = `<main class="region">${
-    regionView(lesson, flow, concept, item)
-  }</main>`;
+  const close = `<button class="close" data-action="shelf" aria-label="Close lesson">${icon(
+    CLOSE,
+  )}</button>`;
+  const header = `<header class="shellhead">${backButton(
+    "back",
+    "Back",
+  )}<h1>${lesson.title}</h1>${close}</header>`;
+  const region = `<main class="region">${regionView(
+    lesson,
+    flow,
+    concept,
+    item,
+  )}</main>`;
   const footer = `<footer class="footer">${footerView(flow)}</footer>`;
   const corrects = afterFooterView(lesson, flow);
-  root.innerHTML = `<section class="shell">${header}${
-    railView(lesson, flow, progress)
-  }${region}${footer}${corrects}</section>`;
+  root.innerHTML = `<section class="shell">${header}${railView(
+    lesson,
+    flow,
+    progress,
+  )}${region}${footer}${corrects}</section>`;
   const live = () => session.flow === flow;
   bind(
     root,
-    (action) => once(async () => live() && await handle(action, session, nav)),
+    (action) =>
+      once(async () => live() && (await handle(action, session, nav))),
     (answer) =>
-      once(async () => live() && await submit(session, nav, answer, false)),
+      once(async () => live() && (await submit(session, nav, answer, false))),
   );
 }
 
@@ -116,8 +122,9 @@ function handle(action, session, nav) {
   }
   if (action === "continue") return continueCard(session, nav);
   if (action === "submit") {
-    const field =
-      /** @type {HTMLInputElement} */ (document.querySelector("#answer"));
+    const field = /** @type {HTMLInputElement} */ (
+      document.querySelector("#answer")
+    );
     return submit(session, nav, field.value, false);
   }
   if (action === "idk") return submit(session, nav, null, true);

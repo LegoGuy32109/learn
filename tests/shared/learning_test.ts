@@ -37,8 +37,9 @@ test("answer evaluation is exact and normalized", () => {
 test("MCQ keys point at the shared option set and the key moves across a Concept's MCQs", () => {
   for (const concept of lesson.concepts) {
     expect(concept.options.length).toStrictEqual(3);
-    const mcqs = lesson.questions.filter((question): question is McqQuestion =>
-      question.conceptId === concept.id && question.type === "mcq"
+    const mcqs = lesson.questions.filter(
+      (question): question is McqQuestion =>
+        question.conceptId === concept.id && question.type === "mcq",
     );
     for (const question of mcqs) {
       assert(concept.options.some((option) => option.id === question.key));
@@ -50,9 +51,11 @@ test("MCQ keys point at the shared option set and the key moves across a Concept
   }
 });
 test("progress reducer is monotonic and derives learned", () => {
-  const events: Array<{ type: string } & Record<string, unknown>> = [{
-    type: "lesson_started",
-  }];
+  const events: Array<{ type: string } & Record<string, unknown>> = [
+    {
+      type: "lesson_started",
+    },
+  ];
   expect(reduceProgress(lesson, events).state).toStrictEqual("in_progress");
   for (const c of lesson.concepts) {
     for (const card of c.cards) {
@@ -81,21 +84,31 @@ test("checkpoint reconstruction chooses the last immutable checkpoint", () => {
     type: string;
     occurredAt: string;
     checkpoint: Record<string, unknown> | null;
-  }> = [{
-    type: "navigation_checkpointed",
-    occurredAt: "2026-01-01T00:00:00Z",
-    checkpoint: { screen: "card", cardIndex: 0 },
-  }, {
-    type: "navigation_checkpointed",
-    occurredAt: "2026-01-01T00:01:00Z",
-    checkpoint: { screen: "question", queue: ["q"] },
-  }];
-  expect(reduceCheckpoint(events)).toStrictEqual({ screen: "question", queue: ["q"] });
+  }> = [
+    {
+      type: "navigation_checkpointed",
+      occurredAt: "2026-01-01T00:00:00Z",
+      checkpoint: { screen: "card", cardIndex: 0 },
+    },
+    {
+      type: "navigation_checkpointed",
+      occurredAt: "2026-01-01T00:01:00Z",
+      checkpoint: { screen: "question", queue: ["q"] },
+    },
+  ];
+  expect(reduceCheckpoint(events)).toStrictEqual({
+    screen: "question",
+    queue: ["q"],
+  });
 });
 test("Check and Wrap-up transitions preserve their distinct retry rules", () => {
-  expect(advanceCheck({ queue: ["a", "b", "c"], correct: false, idk: false }).queue).toStrictEqual(["b", "c"]);
+  expect(
+    advanceCheck({ queue: ["a", "b", "c"], correct: false, idk: false }).queue,
+  ).toStrictEqual(["b", "c"]);
   assert(advanceCheck({ queue: ["a", "b"], correct: false, idk: true }).done);
-  expect(advanceWrapUp({ queue: ["a", "b"], correct: true, seed: 2 }).queue).toStrictEqual(["b"]);
+  expect(
+    advanceWrapUp({ queue: ["a", "b"], correct: true, seed: 2 }).queue,
+  ).toStrictEqual(["b"]);
   const retry = advanceWrapUp({ queue: ["a", "b"], correct: false, seed: 2 });
   expect(new Set(retry.queue)).toStrictEqual(new Set(["a", "b"]));
   assert(!retry.done);
@@ -108,9 +121,15 @@ test("a missed Wrap-up Concept is asked last, behind every remaining Concept, fo
       seed,
     });
     expect(next.queue.at(-1)).toStrictEqual("missed");
-    expect(new Set(next.queue.slice(0, 3))).toStrictEqual(new Set(["b", "c", "d"]));
+    expect(new Set(next.queue.slice(0, 3))).toStrictEqual(
+      new Set(["b", "c", "d"]),
+    );
     assert(!next.done);
   }
-  expect(advanceWrapUp({ queue: ["missed", "b"], correct: false, seed: 5 }).queue).toStrictEqual(["b", "missed"]);
-  expect(advanceWrapUp({ queue: ["missed"], correct: false, seed: 5 }).queue).toStrictEqual(["missed"]);
+  expect(
+    advanceWrapUp({ queue: ["missed", "b"], correct: false, seed: 5 }).queue,
+  ).toStrictEqual(["b", "missed"]);
+  expect(
+    advanceWrapUp({ queue: ["missed"], correct: false, seed: 5 }).queue,
+  ).toStrictEqual(["missed"]);
 });

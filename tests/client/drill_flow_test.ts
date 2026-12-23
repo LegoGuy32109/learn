@@ -19,8 +19,8 @@ import { drillQueue } from "../../src/shared/learning/drill.js";
 const run = { seed: 7, runId: "run-1" };
 
 function conceptOf(question: Question) {
-  const concept = lesson.concepts.find((candidate) =>
-    candidate.id === question.conceptId
+  const concept = lesson.concepts.find(
+    (candidate) => candidate.id === question.conceptId,
   );
   if (!concept) throw new Error(`No Concept owns Question ${question.id}`);
   return concept;
@@ -28,8 +28,8 @@ function conceptOf(question: Question) {
 
 function wrongAnswer(question: Question): string {
   if (question.type === "mcq") {
-    const distractor = conceptOf(question).options.find((option) =>
-      option.id !== question.key
+    const distractor = conceptOf(question).options.find(
+      (option) => option.id !== question.key,
     );
     if (!distractor) throw new Error(`No distractor for ${question.id}`);
     return distractor.id;
@@ -63,7 +63,9 @@ test("drill asks each Question once, wrong or not, and ends on the summary", () 
     );
     expect(submitted.correct).toStrictEqual(false);
     assert(submitted.flow.feedback);
-    expect(submitted.flow.queue, "feedback never auto-advances").toStrictEqual(flow.queue);
+    expect(submitted.flow.queue, "feedback never auto-advances").toStrictEqual(
+      flow.queue,
+    );
     flow = advanceDrill(submitted.flow);
     expect(flow.feedback).toStrictEqual(null);
   }
@@ -75,23 +77,30 @@ test("drill asks each Question once, wrong or not, and ends on the summary", () 
 
 test("a wrong drill answer carries the belief and the correcting Card, and the detour returns to the same Question", () => {
   let flow = startDrill(lesson, run);
-  const index = flow.queue.findIndex((id) =>
-    lesson.questions.find((question) => question.id === id)?.type === "mcq"
+  const index = flow.queue.findIndex(
+    (id) =>
+      lesson.questions.find((question) => question.id === id)?.type === "mcq",
   );
   flow = { ...flow, queue: flow.queue.slice(index) };
   const question = currentQuestion(lesson, flow);
   assert(question.type === "mcq");
   const distractor = wrongAnswer(question);
   const submitted = submitAnswer(lesson, flow, distractor, false);
-  const misconception = conceptOf(question).misconceptions.find((candidate) =>
-    candidate.id === question.map[distractor]
+  const misconception = conceptOf(question).misconceptions.find(
+    (candidate) => candidate.id === question.map[distractor],
   );
   assert(misconception, `${question.id} maps ${distractor} to a misconception`);
-  expect(submitted.flow.feedback?.belief).toStrictEqual(misconception.statement);
-  expect(submitted.flow.feedback?.cardId).toStrictEqual(misconception.correctingCardId);
+  expect(submitted.flow.feedback?.belief).toStrictEqual(
+    misconception.statement,
+  );
+  expect(submitted.flow.feedback?.cardId).toStrictEqual(
+    misconception.correctingCardId,
+  );
   const detour = enterCorrective(lesson, submitted.flow);
   expect(detour.screen).toStrictEqual("corrective");
-  expect(current(lesson, detour)?.id).toStrictEqual(misconception.correctingCardId);
+  expect(current(lesson, detour)?.id).toStrictEqual(
+    misconception.correctingCardId,
+  );
   const back = leaveCorrective(detour);
   expect(back.screen).toStrictEqual("question");
   expect(back.queue).toStrictEqual(submitted.flow.queue);

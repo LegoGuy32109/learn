@@ -42,56 +42,54 @@ import {
 const REPORT_PATH = new URL("./last-probes.md", import.meta.url).pathname;
 
 test("audit: adversarial probes on a phone viewport", async () => {
-    const server = Bun.serve({ port: 0, fetch: app });
-    const ORIGIN = `http://127.0.0.1:${server.port}`;
-    const browser = await chromium.launch({ headless: true });
-    const errors: string[] = [];
-    const consoleMessages: string[] = [];
-    const fresh = async () => {
-      const context = await browser.newContext({
-        viewport: VIEWPORT,
-        colorScheme: "light",
-      });
-      const page = await context.newPage();
-      page.setDefaultTimeout(3000);
-      attachListeners(page, errors, consoleMessages);
-      await page.goto(`${ORIGIN}/`);
-      await settle(page);
-      return { page, context };
-    };
-    try {
-      await doubleTapContinueOnCard(fresh);
-      await doubleTapAfterFeedback(fresh);
-      await enterKeySubmits(fresh);
-      await emptyAnswerSubmit(fresh);
-      await deadBackControls(fresh);
-      await browserBackMidLesson(fresh);
-      await reloadAtOverviewAfterLearned(fresh);
-      await wrapUpRequeueIsLater();
-      await optionOrderPerQuestion();
-      await check("listeners · no pageerror during the probes", () => {
-        expect(errors).toEqual([]);
-      });
-      await check(
-        "listeners · no console error or warning during the probes",
-        () => {
-          expect(consoleMessages).toEqual([]);
-        },
-      );
-    } finally {
-      await browser.close();
-      await server.stop(true);
-      const text = report("Adversarial probes");
-      await Bun.write(REPORT_PATH, text + "\n");
-      console.log("\n" + text + "\n");
-    }
-    const failed = results.filter((result) => !result.ok);
-    if (failed.length) {
-      throw new Error(
-        `${failed.length} probe checks failed; see ${REPORT_PATH}`,
-      );
-    }
-  });
+  const server = Bun.serve({ port: 0, fetch: app });
+  const ORIGIN = `http://127.0.0.1:${server.port}`;
+  const browser = await chromium.launch({ headless: true });
+  const errors: string[] = [];
+  const consoleMessages: string[] = [];
+  const fresh = async () => {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      colorScheme: "light",
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(3000);
+    attachListeners(page, errors, consoleMessages);
+    await page.goto(`${ORIGIN}/`);
+    await settle(page);
+    return { page, context };
+  };
+  try {
+    await doubleTapContinueOnCard(fresh);
+    await doubleTapAfterFeedback(fresh);
+    await enterKeySubmits(fresh);
+    await emptyAnswerSubmit(fresh);
+    await deadBackControls(fresh);
+    await browserBackMidLesson(fresh);
+    await reloadAtOverviewAfterLearned(fresh);
+    await wrapUpRequeueIsLater();
+    await optionOrderPerQuestion();
+    await check("listeners · no pageerror during the probes", () => {
+      expect(errors).toEqual([]);
+    });
+    await check(
+      "listeners · no console error or warning during the probes",
+      () => {
+        expect(consoleMessages).toEqual([]);
+      },
+    );
+  } finally {
+    await browser.close();
+    await server.stop(true);
+    const text = report("Adversarial probes");
+    await Bun.write(REPORT_PATH, text + "\n");
+    console.log("\n" + text + "\n");
+  }
+  const failed = results.filter((result) => !result.ok);
+  if (failed.length) {
+    throw new Error(`${failed.length} probe checks failed; see ${REPORT_PATH}`);
+  }
+});
 
 type Fresh = () => Promise<{ page: Page; context: BrowserContext }>;
 
@@ -121,11 +119,9 @@ async function doubleTapContinueOnCard(fresh: Fresh) {
   await check(
     "double-tap · Continue on Card 1 advances one Card and marks only Card 1 Seen",
     async () => {
-      const seen = (await readStore(page, "learning_events")).filter((
-        event,
-      ): event is CardSeen => event.type === "card_seen").map((event) =>
-        event.cardId
-      );
+      const seen = (await readStore(page, "learning_events"))
+        .filter((event): event is CardSeen => event.type === "card_seen")
+        .map((event) => event.cardId);
       const shown = await signature(page);
       expect(shown.cardHeading).toBe(LESSON.concepts[0].cards[1].heading);
       expect(seen).toEqual([LESSON.concepts[0].cards[0].id]);
@@ -206,17 +202,20 @@ async function emptyAnswerSubmit(fresh: Fresh) {
   const asked = await stem(page);
   await tap(page, "Answer");
   const shown = await signature(page);
-  const last = (await readStore(page, "drill_events")).filter((
-    event,
-  ): event is DrillAnswered => event.type === "drill_question_answered").at(-1);
+  const last = (await readStore(page, "drill_events"))
+    .filter(
+      (event): event is DrillAnswered =>
+        event.type === "drill_question_answered",
+    )
+    .at(-1);
   observe(
     "empty answer",
     shown.verdict
-      ? `Tapping Answer with a blank field on ${
-        JSON.stringify(asked.slice(0, 40))
-      } is graded ${shown.verdict} and recorded as answer ${
-        JSON.stringify(last?.answer)
-      }; the plugin renderer grades a blank field the same way.`
+      ? `Tapping Answer with a blank field on ${JSON.stringify(
+          asked.slice(0, 40),
+        )} is graded ${shown.verdict} and recorded as answer ${JSON.stringify(
+          last?.answer,
+        )}; the plugin renderer grades a blank field the same way.`
       : "Tapping Answer with a blank field does nothing.",
   );
   await context.close();
@@ -299,8 +298,8 @@ async function deadBackControls(fresh: Fresh) {
   await check(
     "back · first Card of Concept 2 · looking back recorded no evidence and did not move the checkpoint",
     async () => {
-      const seen = (await readStore(page, "learning_events")).filter((event) =>
-        event.type === "card_seen"
+      const seen = (await readStore(page, "learning_events")).filter(
+        (event) => event.type === "card_seen",
       );
       expect(seen.length).toBe(LESSON.concepts[0].cards.length);
       const checkpoint = await projection(page, "checkpoint");
@@ -320,13 +319,12 @@ async function browserBackMidLesson(fresh: Fresh) {
   await expect(page.locator(".cardbody h2")).toHaveText(
     LESSON.concepts[0].cards[1].heading,
   );
-  const pathFor = (
-    shown: Signature,
-  ) => (shown.surface === "shelf"
-    ? "/"
-    : shown.surface === "drill"
-    ? DRILL_PATH
-    : LESSON_PATH);
+  const pathFor = (shown: Signature) =>
+    shown.surface === "shelf"
+      ? "/"
+      : shown.surface === "drill"
+        ? DRILL_PATH
+        : LESSON_PATH;
   await page.goBack();
   await settle(page);
   const one = await signature(page);
@@ -380,9 +378,9 @@ async function reloadAtOverviewAfterLearned(fresh: Fresh) {
   const overview = await signature(page);
   observe(
     "overview after Learned",
-    `The overview of a Learned lesson offers ${
-      JSON.stringify(overview.startLabel)
-    }.`,
+    `The overview of a Learned lesson offers ${JSON.stringify(
+      overview.startLabel,
+    )}.`,
   );
   await clearProjections(page);
   await page.reload();
@@ -417,9 +415,9 @@ async function wrapUpRequeueIsLater() {
   );
   observe(
     "wrap-up requeue",
-    `${immediate.length} of 200 seeds re-ask the missed Concept as the very next Question; e.g. seeds ${
-      immediate.slice(0, 5).join(", ")
-    }.`,
+    `${immediate.length} of 200 seeds re-ask the missed Concept as the very next Question; e.g. seeds ${immediate
+      .slice(0, 5)
+      .join(", ")}.`,
   );
 }
 
@@ -430,15 +428,15 @@ async function optionOrderPerQuestion() {
     seed: 7,
     attemptId: "attempt",
   });
-  const mcqs = LESSON.questions.filter((question) =>
-    question.conceptId === concept.id && question.type === "mcq"
+  const mcqs = LESSON.questions.filter(
+    (question) => question.conceptId === concept.id && question.type === "mcq",
   );
   const orders = new Set(
     mcqs.map((question) => {
       const html = questionView(concept, question, flow);
-      return [...html.matchAll(/data-answer="([^"]+)"/g)].map((match) =>
-        match[1]
-      ).join(",");
+      return [...html.matchAll(/data-answer="([^"]+)"/g)]
+        .map((match) => match[1])
+        .join(",");
     }),
   );
   await check(

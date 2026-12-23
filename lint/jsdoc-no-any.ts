@@ -61,9 +61,8 @@ function tokensIn(type: string, offset: number): Finding[] {
   // Blank out string literals, and the leading `*` of each continuation line of a multi-line type,
   // keeping every offset where it was.
   const masked = type
-    .replace(
-      /"[^"]*"|'[^']*'|`[^`]*`/g,
-      (literal) => " ".repeat(literal.length),
+    .replace(/"[^"]*"|'[^']*'|`[^`]*`/g, (literal) =>
+      " ".repeat(literal.length),
     )
     .replace(/\n[ \t]*\*/g, (prefix) => "\n" + " ".repeat(prefix.length - 1));
   for (const match of masked.matchAll(/(?<![\w$.])any(?![\w$])/g)) {
@@ -150,9 +149,10 @@ if (import.meta.main) {
     for (const finding of lintSource(path, source)) {
       count += 1;
       console.error(
-        `${path}:${
-          position(source, finding.start)
-        } \`${finding.token}\` in a JSDoc type. Name the type, or use \`unknown\` and narrow it where the value is read.`,
+        `${path}:${position(
+          source,
+          finding.start,
+        )} \`${finding.token}\` in a JSDoc type. Name the type, or use \`unknown\` and narrow it where the value is read.`,
       );
     }
   }

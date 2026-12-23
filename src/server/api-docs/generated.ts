@@ -30,7 +30,9 @@ export declare const DRAWABLE_MIN: number;
 }
 
 export async function generatedFiles(): Promise<Record<string, string>> {
-  const source = await Bun.file(new URL("src/shared/authoring/resolver.js", repo)).text();
+  const source = await Bun.file(
+    new URL("src/shared/authoring/resolver.js", repo),
+  ).text();
   const humanDocs = await Bun.file(new URL("docs/api-v1.md", repo)).text();
   const diagnostics = diagnosticsMarkdown();
   return {

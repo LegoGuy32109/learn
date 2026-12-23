@@ -2,8 +2,8 @@
   min-height: 100dvh;
   max-width: 680px;
   margin: auto;
-  padding: calc(var(--a-pad)*1.35) calc(var(--a-pad)*1.35)
-    calc(var(--a-pad)*1.35 + env(safe-area-inset-bottom,0px));
+  padding: calc(var(--a-pad) * 1.35) calc(var(--a-pad) * 1.35)
+    calc(var(--a-pad) * 1.35 + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -12,7 +12,7 @@
   min-height: 100dvh;
   max-width: 680px;
   margin: auto;
-  padding: 18px var(--a-pad) calc(18px + env(safe-area-inset-bottom,0px));
+  padding: 18px var(--a-pad) calc(18px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
 }
@@ -24,7 +24,7 @@
   padding-bottom: 13px;
 }
 .shellhead h1 {
-  font-size: calc(var(--a-fs)*1.02);
+  font-size: calc(var(--a-fs) * 1.02);
   margin: 0;
   flex: 1;
   font-weight: 600;
@@ -53,9 +53,9 @@
   padding-top: 24px;
 }
 .lessonhero h1 {
-  font-size: calc(var(--a-fs)*1.8);
+  font-size: calc(var(--a-fs) * 1.8);
   line-height: 1.12;
-  letter-spacing: -.03em;
+  letter-spacing: -0.03em;
   margin: 7px 0 13px;
 }
 .lessonhero p {
@@ -69,7 +69,7 @@
   color: var(--a-ink-3);
 }
 .cardbody h2 {
-  font-size: calc(var(--a-fs)*1.5);
+  font-size: calc(var(--a-fs) * 1.5);
   line-height: 1.15;
   margin: 0 0 18px;
 }
@@ -85,7 +85,7 @@
   padding-top: 20px;
 }
 .qhead {
-  font-size: calc(var(--a-fs)*1.14);
+  font-size: calc(var(--a-fs) * 1.14);
   line-height: 1.5;
 }
 .feedback {
@@ -108,7 +108,7 @@
   gap: 20px;
 }
 .overview h1 {
-  font-size: calc(var(--a-fs)*1.8);
+  font-size: calc(var(--a-fs) * 1.8);
   line-height: 1.15;
   margin: 8px 0;
 }
@@ -126,7 +126,7 @@
   gap: 18px;
 }
 .shelf h1 {
-  font-size: calc(var(--a-fs)*1.55);
+  font-size: calc(var(--a-fs) * 1.55);
   margin: 0;
 }
 .shelf .lesson {
@@ -145,7 +145,7 @@
 .cardbody code,
 .corrects code {
   font-family: var(--a-mono);
-  font-size: .92em;
+  font-size: 0.92em;
   background: var(--a-codebg);
   padding: 1px 5px;
   border-radius: 4px;
@@ -155,7 +155,7 @@
   border-radius: var(--a-r);
   background: var(--a-surface);
   border: 1px solid var(--a-line);
-  font-size: calc(var(--a-fs)*.92);
+  font-size: calc(var(--a-fs) * 0.92);
   color: var(--a-ink-2);
   line-height: 1.5;
 }
@@ -171,7 +171,7 @@
   background: var(--a-surface);
 }
 .corrects h3 {
-  font-size: calc(var(--a-fs)*1.15);
+  font-size: calc(var(--a-fs) * 1.15);
   line-height: 1.2;
   margin: 4px 0 10px;
 }
@@ -209,19 +209,19 @@
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(18px + env(safe-area-inset-bottom,0px));
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   z-index: 10;
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: calc(100% - 2*var(--a-pad));
+  max-width: calc(100% - 2 * var(--a-pad));
   padding: 6px 6px 6px 16px;
   background: var(--a-surface);
   color: var(--a-ink);
   border: 1px solid var(--a-line);
   border-radius: var(--a-r);
-  box-shadow: 0 6px 24px rgba(0,0,0,.12);
-  font-size: calc(var(--a-fs)*.92);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  font-size: calc(var(--a-fs) * 0.92);
 }
 .update button {
   min-height: 44px;
@@ -260,11 +260,11 @@
 }
 .summary.drill .line b {
   font-family: inherit;
-  font-size: calc(var(--a-fs)*.88);
+  font-size: calc(var(--a-fs) * 0.88);
 }
 .overview .drillnote {
   color: var(--a-ink-3);
-  font-size: calc(var(--a-fs)*.9);
+  font-size: calc(var(--a-fs) * 0.9);
   line-height: 1.5;
   margin: 0;
 }
@@ -294,7 +294,7 @@
 }
 .status.outdated {
   color: var(--a-bad);
-  border-color: color-mix(in srgb,var(--a-bad) 40%,var(--a-line));
+  border-color: color-mix(in srgb, var(--a-bad) 40%, var(--a-line));
 }
 .overview .facts .status {
   margin-left: 10px;

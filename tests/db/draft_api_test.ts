@@ -44,7 +44,9 @@ test("authenticated draft API persists idempotently in Turso", async () => {
 
     const repeated = await app(request());
     expect(repeated.status).toStrictEqual(201);
-    expect((await readJson<RevisionReply>(repeated)).revisionId).toStrictEqual(created.revisionId);
+    expect((await readJson<RevisionReply>(repeated)).revisionId).toStrictEqual(
+      created.revisionId,
+    );
 
     const read = await app(
       new Request(
@@ -54,10 +56,14 @@ test("authenticated draft API persists idempotently in Turso", async () => {
     );
     expect(read.status).toStrictEqual(200);
     const revision = await readJson<RevisionReply>(read);
-    expect(revision.content.sources[0].locator).toStrictEqual(input.sources[0].locator);
+    expect(revision.content.sources[0].locator).toStrictEqual(
+      input.sources[0].locator,
+    );
     const provenance = revision.content.provenance;
     assert(provenance.status === "provided", "the draft carries provenance");
-    expect(provenance.session_reference).toStrictEqual("database-integration-test");
+    expect(provenance.session_reference).toStrictEqual(
+      "database-integration-test",
+    );
 
     const listed = await app(
       new Request("http://local/api/v1/lessons", {
@@ -66,10 +72,9 @@ test("authenticated draft API persists idempotently in Turso", async () => {
     );
     expect(listed.status).toStrictEqual(200);
     assert(
-      (await readJson<LessonsReply>(listed))
-        .revisions.some((revision) =>
-          revision.revisionId === created.revisionId
-        ),
+      (await readJson<LessonsReply>(listed)).revisions.some(
+        (revision) => revision.revisionId === created.revisionId,
+      ),
     );
 
     // The shelf: newest lesson first with its newest revision, by bearer and by the browser cookie.
@@ -84,8 +89,9 @@ test("authenticated draft API persists idempotently in Turso", async () => {
     expect(lessons[0].latestRevisionId).toStrictEqual(created.revisionId);
     expect(lessons[0].latestRevisionNumber).toStrictEqual(1);
     expect(lessons[0].conceptCount).toStrictEqual(3);
-    expect(lessons.filter((lesson) => lesson.lessonId === created.lessonId)
-        .length).toStrictEqual(1);
+    expect(
+      lessons.filter((lesson) => lesson.lessonId === created.lessonId).length,
+    ).toStrictEqual(1);
 
     input.title = `${input.title} (revised)`;
     const revised = await app(
@@ -122,8 +128,10 @@ test("authenticated draft API persists idempotently in Turso", async () => {
     expect(afterRevision[0].latestRevisionId).toStrictEqual(second.revisionId);
     expect(afterRevision[0].latestRevisionNumber).toStrictEqual(2);
     expect(afterRevision[0].title).toStrictEqual(input.title);
-    expect(afterRevision.filter((lesson) => lesson.lessonId === created.lessonId)
-        .length).toStrictEqual(1);
+    expect(
+      afterRevision.filter((lesson) => lesson.lessonId === created.lessonId)
+        .length,
+    ).toStrictEqual(1);
 
     const cookieRead = await app(
       new Request(
@@ -132,19 +140,22 @@ test("authenticated draft API persists idempotently in Turso", async () => {
       ),
     );
     expect(cookieRead.status).toStrictEqual(200);
-    expect((await readJson<RevisionReply>(cookieRead)).content.revisionId).toStrictEqual(created.revisionId);
+    expect(
+      (await readJson<RevisionReply>(cookieRead)).content.revisionId,
+    ).toStrictEqual(created.revisionId);
     const latest = await app(
       new Request(`http://local/api/v1/lessons/${created.lessonId}`, {
         headers: { cookie: setCookie.split(";")[0] },
       }),
     );
     expect(latest.status).toStrictEqual(200);
-    expect((await readJson<RevisionReply>(latest)).revisionId).toStrictEqual(second.revisionId);
+    expect((await readJson<RevisionReply>(latest)).revisionId).toStrictEqual(
+      second.revisionId,
+    );
   } finally {
     if (lessonId) {
       await db.execute({
-        sql:
-          "DELETE FROM lesson_sources WHERE lesson_revision_id IN (SELECT id FROM lesson_revisions WHERE lesson_id = ?)",
+        sql: "DELETE FROM lesson_sources WHERE lesson_revision_id IN (SELECT id FROM lesson_revisions WHERE lesson_id = ?)",
         args: [lessonId],
       });
       await db.execute({

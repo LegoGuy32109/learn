@@ -3,7 +3,9 @@ import { createDb } from "../src/server/db.ts";
 import { TursoLessonRepository } from "../src/server/repositories/lessons.ts";
 
 const fixture = JSON.parse(
-  await Bun.file(new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url)).text(),
+  await Bun.file(
+    new URL("../fixtures/lessons/browser-http-cache.json", import.meta.url),
+  ).text(),
 );
 const resolved = await resolveLesson(fixture);
 if (!resolved.valid) {
@@ -24,8 +26,7 @@ const stored = await repository.createLesson(
   resolved,
 );
 await db.execute({
-  sql:
-    "UPDATE lesson_revisions SET status = 'published', provenance_json = ?, published_at = COALESCE(published_at, ?) WHERE id = ?",
+  sql: "UPDATE lesson_revisions SET status = 'published', provenance_json = ?, published_at = COALESCE(published_at, ?) WHERE id = ?",
   args: [
     JSON.stringify(resolved.normalizedLesson.provenance),
     Date.now(),

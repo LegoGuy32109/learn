@@ -34,13 +34,15 @@ function failingOnUpdateDb(): Client {
         return Promise.reject(new Error("connection reset during UPDATE"));
       }
       return Promise.resolve({
-        rows: [{
-          id: "t1",
-          account_id: "a1",
-          token_prefix: "prefix",
-          scopes_json: JSON.stringify(["lessons:read"]),
-          expires_at: null,
-        }],
+        rows: [
+          {
+            id: "t1",
+            account_id: "a1",
+            token_prefix: "prefix",
+            scopes_json: JSON.stringify(["lessons:read"]),
+            expires_at: null,
+          },
+        ],
       });
     },
   } as unknown as Client;
@@ -51,7 +53,7 @@ async function appWith(db: Client) {
   console.error = () => {};
   try {
     return createApp({
-      ...await fixtureDependencies(),
+      ...(await fixtureDependencies()),
       auth: new TokenAuthenticator(db),
       revision: "rev-test",
     });
@@ -67,7 +69,9 @@ test("the authenticator rethrows a database failure instead of reporting unauthe
   const request = new Request("http://local/api/v1/lessons", {
     headers: bearer,
   });
-  await expect(authenticator.authenticate(request, "lessons:read")).rejects.toThrow("connect timeout");
+  await expect(
+    authenticator.authenticate(request, "lessons:read"),
+  ).rejects.toThrow("connect timeout");
 });
 
 test("a database failure on the token lookup answers 500 with a problem document", async () => {
@@ -79,8 +83,12 @@ test("a database failure on the token lookup answers 500 with a problem document
       new Request("http://local/api/v1/lessons", { headers: bearer }),
     );
     expect(response.status).toStrictEqual(500);
-    expect(response.headers.get("content-type")).toStrictEqual("application/problem+json; charset=utf-8");
-    expect((await readJson<Problem>(response)).title).toStrictEqual("Internal server error");
+    expect(response.headers.get("content-type")).toStrictEqual(
+      "application/problem+json; charset=utf-8",
+    );
+    expect((await readJson<Problem>(response)).title).toStrictEqual(
+      "Internal server error",
+    );
   } finally {
     console.error = previous;
   }
@@ -107,7 +115,7 @@ test("the error log never carries the bearer token", async () => {
   console.error = (line: unknown) => logged.push(String(line));
   try {
     const app = createApp({
-      ...await fixtureDependencies(),
+      ...(await fixtureDependencies()),
       auth: new TokenAuthenticator(failingDb(`query with ${token} failed`)),
     });
     await app(new Request("http://local/api/v1/lessons", { headers: bearer }));
@@ -122,19 +130,19 @@ test("the error log never carries the bearer token", async () => {
 
 test("every response names the serving revision", async () => {
   const app = createApp({
-    ...await fixtureDependencies(),
+    ...(await fixtureDependencies()),
     revision: "rev-abc",
   });
-  for (
-    const path of [
-      "/",
-      "/api/v1/capabilities",
-      "/no/such/route",
-      "/api/v1/lessons",
-    ]
-  ) {
+  for (const path of [
+    "/",
+    "/api/v1/capabilities",
+    "/no/such/route",
+    "/api/v1/lessons",
+  ]) {
     const response = await app(new Request(`http://local${path}`));
-    expect(response.headers.get(REVISION_HEADER), path).toStrictEqual("rev-abc");
+    expect(response.headers.get(REVISION_HEADER), path).toStrictEqual(
+      "rev-abc",
+    );
     await response.body?.cancel();
   }
   const local = createApp(await fixtureDependencies());

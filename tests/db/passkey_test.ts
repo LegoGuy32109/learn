@@ -81,7 +81,9 @@ test("passkey sign-in in an ephemeral database", async () => {
       const versions = await db.execute(
         "SELECT version FROM schema_migrations ORDER BY version",
       );
-      expect(versions.rows.map((row) => String(row.version)).slice(0, 2)).toStrictEqual(["001_initial.sql", "002_passkeys_and_invites.sql"]);
+      expect(
+        versions.rows.map((row) => String(row.version)).slice(0, 2),
+      ).toStrictEqual(["001_initial.sql", "002_passkeys_and_invites.sql"]);
       const tables = await db.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('passkey_credentials', 'sign_in_invites', 'webauthn_challenges') ORDER BY name",
       );
@@ -111,7 +113,9 @@ test("passkey sign-in in an ephemeral database", async () => {
         );
         expect(row.rows.length).toStrictEqual(1);
         expect(String(row.rows[0].account_id)).toStrictEqual(accountId);
-        expect(String(row.rows[0].minted_by_token_prefix)).toStrictEqual(owner.metadata.prefix);
+        expect(String(row.rows[0].minted_by_token_prefix)).toStrictEqual(
+          owner.metadata.prefix,
+        );
         expect(row.rows[0].consumed_at).toStrictEqual(null);
         assert(
           !String(row.rows[0].token_hash).includes(inviteToken),
@@ -127,9 +131,8 @@ test("passkey sign-in in an ephemeral database", async () => {
           invite: inviteToken,
         });
         expect(options.status).toStrictEqual(200);
-        const { options: creation } = await readJson<RegistrationOptionsReply>(
-          options,
-        );
+        const { options: creation } =
+          await readJson<RegistrationOptionsReply>(options);
         const wrongOrigin = await authenticator.register(creation, {
           origin: "https://evil.example",
           rpId: "localhost",
@@ -145,9 +148,13 @@ test("passkey sign-in in an ephemeral database", async () => {
           credential: await authenticator.register(creation, RP),
         });
         expect(replayed.status).toStrictEqual(401);
-        expect((await readJson<Problem>(replayed)).detail).toContain("challenge");
-        expect((await db.execute("SELECT COUNT(*) AS n FROM passkey_credentials"))
-            .rows[0].n).toStrictEqual(0);
+        expect((await readJson<Problem>(replayed)).detail).toContain(
+          "challenge",
+        );
+        expect(
+          (await db.execute("SELECT COUNT(*) AS n FROM passkey_credentials"))
+            .rows[0].n,
+        ).toStrictEqual(0);
       },
     );
 
@@ -157,15 +164,16 @@ test("passkey sign-in in an ephemeral database", async () => {
         const options = await post("/api/v1/passkeys/registration-options", {
           invite: inviteToken,
         });
-        const { options: creation } = await readJson<RegistrationOptionsReply>(
-          options,
-        );
+        const { options: creation } =
+          await readJson<RegistrationOptionsReply>(options);
         const registered = await post("/api/v1/passkeys/registrations", {
           invite: inviteToken,
           credential: await authenticator.register(creation, RP),
         });
         expect(registered.status).toStrictEqual(200);
-        expect((await readJson<SessionReply>(registered)).displayName).toStrictEqual("Josh Hale");
+        expect(
+          (await readJson<SessionReply>(registered)).displayName,
+        ).toStrictEqual("Josh Hale");
         const setCookie = registered.headers.get("set-cookie") ?? "";
         expect(setCookie).toContain("HttpOnly");
         expect(setCookie).toContain("SameSite=Lax");
@@ -180,10 +188,12 @@ test("passkey sign-in in an ephemeral database", async () => {
         expect(row.last_used_at).toStrictEqual(null);
         const stored = await repository.credential(authenticator.id);
         assert(stored && stored.publicKey.byteLength > 0);
-        expect(Number(
+        expect(
+          Number(
             (await db.execute("SELECT consumed_at FROM sign_in_invites"))
               .rows[0].consumed_at,
-          )).toStrictEqual(now);
+          ),
+        ).toStrictEqual(now);
 
         const session = await call("/api/v1/session", { headers: { cookie } });
         expect(await readJson<SessionReply>(session)).toStrictEqual({
@@ -193,19 +203,16 @@ test("passkey sign-in in an ephemeral database", async () => {
       },
     );
 
-    await step(
-      "a second use and a late invite get a clear page",
-      async () => {
-        const used = await call(`/sign-in/${inviteToken}`);
-        expect(used.status).toStrictEqual(410);
-        expect(await used.text()).toContain("already used");
-        const late = await readJson<InviteReply>(await mint(owner.token));
-        now += INVITE_TTL_MS;
-        const expired = await call(late.path);
-        expect(expired.status).toStrictEqual(410);
-        expect(await expired.text()).toContain("expired");
-      },
-    );
+    await step("a second use and a late invite get a clear page", async () => {
+      const used = await call(`/sign-in/${inviteToken}`);
+      expect(used.status).toStrictEqual(410);
+      expect(await used.text()).toContain("already used");
+      const late = await readJson<InviteReply>(await mint(owner.token));
+      now += INVITE_TTL_MS;
+      const expired = await call(late.path);
+      expect(expired.status).toStrictEqual(410);
+      expect(await expired.text()).toContain("expired");
+    });
 
     await step(
       "sign-in with the passkey advances the sign count and a replayed assertion fails",
@@ -214,9 +221,8 @@ test("passkey sign-in in an ephemeral database", async () => {
           "/api/v1/passkeys/authentication-options",
           {},
         );
-        const { options: request } = await readJson<AuthenticationOptionsReply>(
-          options,
-        );
+        const { options: request } =
+          await readJson<AuthenticationOptionsReply>(options);
         const credential = await authenticator.assert(request, RP);
         const signedIn = await post("/api/v1/passkeys/authentications", {
           credential,
@@ -228,9 +234,11 @@ test("passkey sign-in in an ephemeral database", async () => {
           ),
         );
         await signedIn.body?.cancel();
-        const row = (await db.execute(
-          "SELECT sign_count, last_used_at FROM passkey_credentials",
-        )).rows[0];
+        const row = (
+          await db.execute(
+            "SELECT sign_count, last_used_at FROM passkey_credentials",
+          )
+        ).rows[0];
         expect(Number(row.sign_count)).toStrictEqual(authenticator.signCount);
         expect(Number(row.last_used_at)).toStrictEqual(now);
         const replayed = await post("/api/v1/passkeys/authentications", {
@@ -238,8 +246,10 @@ test("passkey sign-in in an ephemeral database", async () => {
         });
         expect(replayed.status).toStrictEqual(401);
         await replayed.body?.cancel();
-        expect((await db.execute("SELECT COUNT(*) AS n FROM webauthn_challenges"))
-            .rows[0].n).toStrictEqual(0);
+        expect(
+          (await db.execute("SELECT COUNT(*) AS n FROM webauthn_challenges"))
+            .rows[0].n,
+        ).toStrictEqual(0);
       },
     );
 
@@ -254,12 +264,16 @@ test("passkey sign-in in an ephemeral database", async () => {
           displayName: null,
         });
         const intact = await call("/api/v1/session", { headers: { cookie } });
-        expect((await readJson<SessionReply>(intact)).signedIn).toStrictEqual(true);
+        expect((await readJson<SessionReply>(intact)).signedIn).toStrictEqual(
+          true,
+        );
         const signedOut = await call("/api/v1/session", {
           method: "DELETE",
           headers: { cookie, origin: ORIGIN },
         });
-        expect(signedOut.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
+        expect(signedOut.headers.get("set-cookie") ?? "").toContain(
+          "Max-Age=0",
+        );
         await signedOut.body?.cancel();
       },
     );

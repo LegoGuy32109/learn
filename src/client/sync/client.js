@@ -58,18 +58,16 @@ const STORES = ["learning_events", "navigation_events"];
  * @param {Timers} [options.timers]
  * @param {() => number} [options.random]
  */
-export function createSyncClient(
-  {
-    repository,
-    transport,
-    onStatus,
-    timers = {
-      set: (work, delay) => setTimeout(work, delay),
-      clear: (handle) => clearTimeout(/** @type {number} */ (handle)),
-    },
-    random = Math.random,
+export function createSyncClient({
+  repository,
+  transport,
+  onStatus,
+  timers = {
+    set: (work, delay) => setTimeout(work, delay),
+    clear: (handle) => clearTimeout(/** @type {number} */ (handle)),
   },
-) {
+  random = Math.random,
+}) {
   let enabled = false;
   /** @type {Scope|null} */
   let scope = null;
@@ -103,10 +101,13 @@ export function createSyncClient(
     attempt += 1;
     const base = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (attempt - 1));
     const jitter = base * 0.2 * (random() - 0.5);
-    retryTimer = timers.set(() => {
-      retryTimer = null;
-      flush();
-    }, Math.round(base + jitter));
+    retryTimer = timers.set(
+      () => {
+        retryTimer = null;
+        flush();
+      },
+      Math.round(base + jitter),
+    );
   }
 
   /** @param {string} store */
@@ -204,8 +205,8 @@ export function createSyncClient(
           }
           return { failure: page, stale: false, merged };
         }
-        const fresh = page.events.filter((event) =>
-          typeof event?.id === "string" && !known.has(event.id)
+        const fresh = page.events.filter(
+          (event) => typeof event?.id === "string" && !known.has(event.id),
         );
         for (const event of fresh) known.add(event.id);
         await repository.appendRemote(store, fresh);

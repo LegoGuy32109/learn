@@ -63,9 +63,9 @@ let shot = 0;
 /** Screenshot the page into this suite's own screenshots directory and return the path for evidence. */
 async function snap(page: Page, name: string): Promise<string> {
   shot += 1;
-  const file = `${SCREENSHOTS}${String(shot).padStart(2, "0")}-${
-    name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()
-  }.jpg`;
+  const file = `${SCREENSHOTS}${String(shot).padStart(2, "0")}-${name
+    .replace(/[^a-z0-9]+/gi, "-")
+    .toLowerCase()}.jpg`;
   await page.screenshot({
     path: file,
     type: "jpeg",
@@ -90,61 +90,57 @@ const errors: string[] = [];
 const consoleMessages: string[] = [];
 
 test("audit: the golden flow, from a working agent session to Learned", async () => {
-    if (!BASE.startsWith("https://")) {
-      throw new Error(`LEARN_BASE_URL must use https, got ${BASE}`);
+  if (!BASE.startsWith("https://")) {
+    throw new Error(`LEARN_BASE_URL must use https, got ${BASE}`);
+  }
+  setScreenshotDirectory(SCREENSHOTS);
+  const secrets = await productionSecrets();
+  observe(
+    "token source",
+    `The owner token came from the ${
+      secrets.source === "file"
+        ? ".env.prod file"
+        : "LEARN_OWNER_TOKEN environment variable"
+    }.`,
+  );
+  const started = new Date();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const signedIn = await signIn(browser);
+    if (signedIn.storageState) {
+      await shelfAndLearningLoop(browser, signedIn);
+      await offlineAndSecondDevice(browser, signedIn);
     }
-    setScreenshotDirectory(SCREENSHOTS);
-    const secrets = await productionSecrets();
-    observe(
-      "token source",
-      `The owner token came from the ${
-        secrets.source === "file"
-          ? ".env.prod file"
-          : "LEARN_OWNER_TOKEN environment variable"
-      }.`,
+    const values = (await productionSecrets()).values;
+    await check(
+      "secrets · no response body anywhere in this run leaked a credential or a token-shaped string",
+      () => {
+        expect(scanBodies(values)).toEqual([]);
+      },
     );
-    const started = new Date();
-    const browser = await chromium.launch({ headless: true });
-    try {
-      const signedIn = await signIn(browser);
-      if (signedIn.storageState) {
-        await shelfAndLearningLoop(browser, signedIn);
-        await offlineAndSecondDevice(browser, signedIn);
-      }
-      const values = (await productionSecrets()).values;
-      await check(
-        "secrets · no response body anywhere in this run leaked a credential or a token-shaped string",
-        () => {
-          expect(scanBodies(values)).toEqual([]);
-        },
-      );
-    } finally {
-      await browser.close();
-      const text = [
-        report("Golden flow"),
-        "",
-        "### Run",
-        "",
-        `- Base URL: ${BASE}`,
-        `- Started: ${started.toISOString()}`,
-        "",
-        "### Created on production (nothing was deleted)",
-        "",
-        ...(created.length
-          ? created.map((item) => `- ${item}`)
-          : ["- nothing"]),
-        "",
-      ].join("\n");
-      await Bun.write(REPORT_PATH, redact(text) + "\n");
-      console.log("\n" + redact(text) + "\n");
-    }
-    const failed = results.filter((result) => !result.ok);
-    if (failed.length) {
-      throw new Error(
-        `${failed.length} audit checks failed; see ${REPORT_PATH}`,
-      );
-    }
-  });
+  } finally {
+    await browser.close();
+    const text = [
+      report("Golden flow"),
+      "",
+      "### Run",
+      "",
+      `- Base URL: ${BASE}`,
+      `- Started: ${started.toISOString()}`,
+      "",
+      "### Created on production (nothing was deleted)",
+      "",
+      ...(created.length ? created.map((item) => `- ${item}`) : ["- nothing"]),
+      "",
+    ].join("\n");
+    await Bun.write(REPORT_PATH, redact(text) + "\n");
+    console.log("\n" + redact(text) + "\n");
+  }
+  const failed = results.filter((result) => !result.ok);
+  if (failed.length) {
+    throw new Error(`${failed.length} audit checks failed; see ${REPORT_PATH}`);
+  }
+});
 
 // ---------------------------------------------------------------------------------------------
 // Setup: invite, passkey, home-screen-equivalent session.
@@ -165,13 +161,14 @@ async function signIn(browser: Browser): Promise<SignedIn> {
     async () => {
       invite = await mintInviteWithTask();
       created.push(
-        `sign-in invite ${
-          invite.path.slice(0, 16)
-        }… (consumed by this run's passkey registration)`,
+        `sign-in invite ${invite.path.slice(
+          0,
+          16,
+        )}… (consumed by this run's passkey registration)`,
       );
-      return `invite expires in ${
-        Math.round((invite.expiresAt - Date.now()) / 1000)
-      } s (link withheld)`;
+      return `invite expires in ${Math.round(
+        (invite.expiresAt - Date.now()) / 1000,
+      )} s (link withheld)`;
     },
   );
   if (!invite) return outcome;
@@ -201,13 +198,16 @@ async function signIn(browser: Browser): Promise<SignedIn> {
     await check(
       "setup · the invite page names Josh's account with one Register a passkey button",
       async () => {
-        const notice = await page.locator(".notice strong").first()
+        const notice = await page
+          .locator(".notice strong")
+          .first()
           .textContent();
         const named = notice?.match(/^Invite for (.+)\.$/);
         expect(named, `notice reads ${JSON.stringify(notice)}`).toBeTruthy();
         outcome.displayName = named![1];
-        await expect(page.getByRole("button", { name: "Register a passkey" }))
-          .toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Register a passkey" }),
+        ).toBeVisible();
         return await snap(page, "invite page");
       },
     );
@@ -300,8 +300,9 @@ async function shelfAndLearningLoop(browser: Browser, signedIn: SignedIn) {
         );
         await shelfPage.getByRole("button", { name: "Refresh shelf" }).click();
         await settle(shelfPage);
-        await expect(shelfPage.locator(`[data-lesson="${lessonId}"] .lstatus`))
-          .toHaveText("Not started");
+        await expect(
+          shelfPage.locator(`[data-lesson="${lessonId}"] .lstatus`),
+        ).toHaveText("Not started");
         return await snap(shelfPage, "shelf with new lesson");
       },
     );
@@ -376,14 +377,16 @@ async function offlineAndSecondDevice(browser: Browser, signedIn: SignedIn) {
       async () => {
         await orderPage.getByRole("button", { name: "Refresh shelf" }).click();
         await settle(orderPage);
-        const firstId = await orderPage.locator(".lesson").first().getAttribute(
-          "data-lesson",
-        );
+        const firstId = await orderPage
+          .locator(".lesson")
+          .first()
+          .getAttribute("data-lesson");
         expect(firstId, "the newest lesson is not first on the shelf").toBe(
           lessonId,
         );
-        await expect(orderPage.locator(`[data-lesson="${lessonId}"] .lstatus`))
-          .toHaveText("Not started");
+        await expect(
+          orderPage.locator(`[data-lesson="${lessonId}"] .lstatus`),
+        ).toHaveText("Not started");
         return await snap(orderPage, "shelf newest lesson first");
       },
     );
@@ -412,9 +415,9 @@ async function offlineAndSecondDevice(browser: Browser, signedIn: SignedIn) {
       () => {
         expect(resumeSignature?.surface).toBe("learn");
         expect(resumeSignature?.cardHeading).toBeTruthy();
-        return `surface=${resumeSignature?.surface} card=${
-          JSON.stringify(resumeSignature?.cardHeading)
-        }`;
+        return `surface=${resumeSignature?.surface} card=${JSON.stringify(
+          resumeSignature?.cardHeading,
+        )}`;
       },
     );
 
@@ -439,14 +442,14 @@ async function offlineAndSecondDevice(browser: Browser, signedIn: SignedIn) {
         }
         expect(
           afterReopen.surface,
-          `landed on ${
-            JSON.stringify(afterReopen)
-          } instead of the Card left off on`,
+          `landed on ${JSON.stringify(
+            afterReopen,
+          )} instead of the Card left off on`,
         ).toBe("learn");
         expect(afterReopen.cardHeading).toBe(resumeSignature?.cardHeading);
-        return `resumed at card=${
-          JSON.stringify(afterReopen.cardHeading)
-        }; ${await snap(
+        return `resumed at card=${JSON.stringify(
+          afterReopen.cardHeading,
+        )}; ${await snap(
           page,
           "concept 2 reached offline".replace("2", "1 resumed"),
         )}`;
@@ -460,13 +463,11 @@ async function offlineAndSecondDevice(browser: Browser, signedIn: SignedIn) {
         await answer(page, true);
         const after = await signature(page);
         expect(after.surface).toBe("learn");
-        return `after finishing Concept 1 offline: ${
-          JSON.stringify({
-            surface: after.surface,
-            cardHeading: after.cardHeading,
-            stem: after.stem,
-          })
-        }; ${await snap(page, "concept 2 reached offline")}`;
+        return `after finishing Concept 1 offline: ${JSON.stringify({
+          surface: after.surface,
+          cardHeading: after.cardHeading,
+          stem: after.stem,
+        })}; ${await snap(page, "concept 2 reached offline")}`;
       },
     );
 
@@ -516,15 +517,16 @@ async function offlineAndSecondDevice(browser: Browser, signedIn: SignedIn) {
         );
         expect(
           checkpoint.status,
-          `GET /api/v1/progress/checkpoint -> ${checkpoint.status}: ${
-            checkpoint.text.slice(0, 500)
-          }`,
+          `GET /api/v1/progress/checkpoint -> ${checkpoint.status}: ${checkpoint.text.slice(
+            0,
+            500,
+          )}`,
         ).toBe(200);
         expect(checkpoint.body?.learningEvents).toBeGreaterThanOrEqual(3); // lesson_started, 2 card_seen, 1 question_answered at minimum
         expect(checkpoint.body?.checkpoint).toBeTruthy();
-        return `GET /api/v1/progress/checkpoint -> ${
-          JSON.stringify(checkpoint.body)
-        }`;
+        return `GET /api/v1/progress/checkpoint -> ${JSON.stringify(
+          checkpoint.body,
+        )}`;
       },
     );
   } finally {
@@ -548,14 +550,12 @@ async function offlineAndSecondDevice(browser: Browser, signedIn: SignedIn) {
         const there = await signature(secondPage);
         expect(there.surface).toBe("learn");
         expect(there.eyebrow ?? there.heading ?? "").not.toBe(""); // it is a live surface, not a blank/error state
-        return `second device surface: ${
-          JSON.stringify({
-            surface: there.surface,
-            cardHeading: there.cardHeading,
-            stem: there.stem,
-            status: there.status,
-          })
-        }; ${await snap(secondPage, "second device same progress")}`;
+        return `second device surface: ${JSON.stringify({
+          surface: there.surface,
+          cardHeading: there.cardHeading,
+          stem: there.stem,
+          status: there.status,
+        })}; ${await snap(secondPage, "second device same progress")}`;
       },
     );
   } finally {

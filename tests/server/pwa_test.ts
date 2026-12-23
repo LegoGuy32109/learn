@@ -23,7 +23,7 @@ import {
 import { renderWorker } from "../../src/server/routes/pwa.ts";
 
 const app = createApp({
-  ...await fixtureDependencies(),
+  ...(await fixtureDependencies()),
   lessons: new FixtureLessonRepository(lesson),
   auth: {
     authenticate() {
@@ -44,7 +44,9 @@ function pngSize(bytes: Uint8Array): [number, number] {
 test("the manifest is installable: name, 192 and 512 icons, start URL, standalone, theme color", async () => {
   const response = await app(new Request("http://local/manifest.webmanifest"));
   expect(response.status).toStrictEqual(200);
-  expect(response.headers.get("content-type") ?? "").toContain("application/manifest+json");
+  expect(response.headers.get("content-type") ?? "").toContain(
+    "application/manifest+json",
+  );
   const manifest = await readJson<WebManifest>(response);
   expect(manifest.name).toStrictEqual("learn");
   expect(manifest.start_url).toStrictEqual("/");
@@ -79,7 +81,9 @@ test("the served worker carries the build hash and precache list and is never HT
   const response = await app(new Request("http://local/sw.js"));
   expect(response.status).toStrictEqual(200);
   expect(response.headers.get("cache-control")).toStrictEqual("no-cache");
-  expect(response.headers.get("content-type") ?? "").toContain("text/javascript");
+  expect(response.headers.get("content-type") ?? "").toContain(
+    "text/javascript",
+  );
   const text = await response.text();
   const hash = text.match(/const BUILD_HASH = "([0-9a-f]{12})";/)?.[1];
   assert(hash, "worker must embed a 12-hex build hash");
@@ -93,8 +97,12 @@ test("the served worker carries the build hash and precache list and is never HT
   assert(precache.includes("/src/shared/learning/progress.js"));
   assert(precache.includes("/icons/icon-192.png"));
   assert(precache.includes("/manifest.webmanifest"));
-  expect(precache.some((path) => path.startsWith("/api/"))).toStrictEqual(false);
-  expect(precache.some((path) => path.startsWith("/src/server/"))).toStrictEqual(false);
+  expect(precache.some((path) => path.startsWith("/api/"))).toStrictEqual(
+    false,
+  );
+  expect(
+    precache.some((path) => path.startsWith("/src/server/")),
+  ).toStrictEqual(false);
   expect(precache.some((path) => path.endsWith("sw.js"))).toStrictEqual(false);
   expect(precache.some((path) => path.endsWith(".d.ts"))).toStrictEqual(false);
   for (const path of precache) {
@@ -113,7 +121,7 @@ test("a changed asset byte changes the build hash, so the cache name changes", a
   const changed = files.map((file) =>
     file.path === "/css/app.css"
       ? { ...file, bytes: new Uint8Array([...file.bytes, 0x20]) }
-      : file
+      : file,
   );
   const after = await computeBuild(changed, "<html>");
   expect(before.hash).not.toStrictEqual(after.hash);
@@ -149,5 +157,7 @@ test("the inlined lesson keeps ordinary spaces and escapes only the line separat
   expect(inlined).toContain('"How browser HTTP caching works"');
   expect(inlined.includes(" ")).toStrictEqual(false);
   expect(inlined.includes(" ")).toStrictEqual(false);
-  expect(parseJson<Lesson>(inlined.replaceAll("\\u2028", " ")).title).toStrictEqual(lesson.title);
+  expect(
+    parseJson<Lesson>(inlined.replaceAll("\\u2028", " ")).title,
+  ).toStrictEqual(lesson.title);
 });

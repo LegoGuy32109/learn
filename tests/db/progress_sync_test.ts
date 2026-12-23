@@ -63,10 +63,12 @@ test("progress sync in an ephemeral database", async () => {
       scopes: ["lessons:read", "lessons:write"],
     });
     const cookieHeader = {
-      cookie: (await dependencies.sessions.issue(new Request(ORIGIN), {
-        accountId,
-        displayName: "Josh Hale",
-      })).split(";")[0],
+      cookie: (
+        await dependencies.sessions.issue(new Request(ORIGIN), {
+          accountId,
+          displayName: "Josh Hale",
+        })
+      ).split(";")[0],
     };
     const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
@@ -133,49 +135,46 @@ test("progress sync in an ephemeral database", async () => {
         }),
       );
 
-    await step(
-      "migration 003 applied; 001 and 002 are untouched",
-      async () => {
-        const versions = await db.execute(
-          "SELECT version FROM schema_migrations ORDER BY version",
-        );
-        expect(versions.rows.map((row) => String(row.version))).toStrictEqual([
-          "001_initial.sql",
-          "002_passkeys_and_invites.sql",
-          "003_progress_sync.sql",
-        ]);
-        const tables = await db.execute(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('progress_streams', 'progress_events', 'navigation_events') ORDER BY name",
-        );
-        expect(tables.rows.map((row) => String(row.name))).toStrictEqual([
-          "navigation_events",
-          "progress_events",
-          "progress_streams",
-        ]);
-        const columns = await db.execute(
-          "SELECT name FROM pragma_table_info('progress_events') ORDER BY name",
-        );
-        const names = columns.rows.map((row) => String(row.name));
-        assert(
-          names.includes("occurred_at") && names.includes("received_at"),
-          "both clocks are stored",
-        );
-        assert(
-          !names.some((name) => /duration/.test(name)),
-          "no response duration is stored",
-        );
-      },
-    );
+    await step("migration 003 applied; 001 and 002 are untouched", async () => {
+      const versions = await db.execute(
+        "SELECT version FROM schema_migrations ORDER BY version",
+      );
+      expect(versions.rows.map((row) => String(row.version))).toStrictEqual([
+        "001_initial.sql",
+        "002_passkeys_and_invites.sql",
+        "003_progress_sync.sql",
+      ]);
+      const tables = await db.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('progress_streams', 'progress_events', 'navigation_events') ORDER BY name",
+      );
+      expect(tables.rows.map((row) => String(row.name))).toStrictEqual([
+        "navigation_events",
+        "progress_events",
+        "progress_streams",
+      ]);
+      const columns = await db.execute(
+        "SELECT name FROM pragma_table_info('progress_events') ORDER BY name",
+      );
+      const names = columns.rows.map((row) => String(row.name));
+      assert(
+        names.includes("occurred_at") && names.includes("received_at"),
+        "both clocks are stored",
+      );
+      assert(
+        !names.some((name) => /duration/.test(name)),
+        "no response duration is stored",
+      );
+    });
 
     const concept = lesson.concepts[0];
     const evidence = [
       event("lesson_started"),
       ...concept.cards.map((card) =>
-        event("card_seen", { cardId: card.id, conceptId: concept.id })
+        event("card_seen", { cardId: card.id, conceptId: concept.id }),
       ),
     ];
-    const short = lesson.questions.find((question) =>
-      question.type === "short"
+    const short = lesson.questions.find(
+      (question) => question.type === "short",
     );
     assert(short, "the demo has a short-answer Question");
     const typed = "  If-None-Match\u00a0« typed » 🙂 ";
@@ -195,23 +194,28 @@ test("progress sync in an ephemeral database", async () => {
       async () => {
         const first = await push("learning-events", evidence);
         expect(first.status).toStrictEqual(200);
-        expect((await readJson<PushReply>(first)).accepted).toStrictEqual(evidence.length);
+        expect((await readJson<PushReply>(first)).accepted).toStrictEqual(
+          evidence.length,
+        );
         const again = await push(
           "learning-events",
           evidence,
           bearer(writer.token),
         );
-        expect(await readJson<PushReply>(again).then((body) => [
+        expect(
+          await readJson<PushReply>(again).then((body) => [
             body.accepted,
             body.duplicates,
-          ])).toStrictEqual([0, evidence.length]);
+          ]),
+        ).toStrictEqual([0, evidence.length]);
         const rows = await db.execute({
-          sql:
-            "SELECT id, occurred_at, received_at FROM progress_events WHERE account_id = ? ORDER BY seq",
+          sql: "SELECT id, occurred_at, received_at FROM progress_events WHERE account_id = ? ORDER BY seq",
           args: [accountId],
         });
         expect(rows.rows.length).toStrictEqual(evidence.length);
-        expect(String(rows.rows[0].occurred_at)).toStrictEqual(evidence[0].occurredAt);
+        expect(String(rows.rows[0].occurred_at)).toStrictEqual(
+          evidence[0].occurredAt,
+        );
         const receivedAt = Number(rows.rows[0].received_at);
         assert(
           receivedAt >= started && receivedAt <= Date.now(),
@@ -232,14 +236,20 @@ test("progress sync in an ephemeral database", async () => {
       async () => {
         const pulled = await pullAll("learning-events");
         expect(pulled.length).toStrictEqual(evidence.length);
-        expect(new Set(pulled.map((made) => made.id)).size).toStrictEqual(evidence.length);
-        expect(pulled.find((made) => made.id === shortAnswer.id)).toStrictEqual(shortAnswer);
+        expect(new Set(pulled.map((made) => made.id)).size).toStrictEqual(
+          evidence.length,
+        );
+        expect(pulled.find((made) => made.id === shortAnswer.id)).toStrictEqual(
+          shortAnswer,
+        );
         const byReader = await pullAll(
           "learning-events",
           bearer(reader.token),
           2,
         );
-        expect(new Set(byReader.map((made) => made.id))).toStrictEqual(new Set(pulled.map((made) => made.id)));
+        expect(new Set(byReader.map((made) => made.id))).toStrictEqual(
+          new Set(pulled.map((made) => made.id)),
+        );
       },
     );
 
@@ -247,15 +257,19 @@ test("progress sync in an ephemeral database", async () => {
       "out-of-order arrival on another account reduces to the same progress",
       async () => {
         const reversed = [...evidence].reverse();
-        expect((await push(
-            "learning-events",
-            reversed.slice(0, 2),
-            bearer(other.token),
-          )).status, "a private draft is unknown to another account").toStrictEqual(404);
+        expect(
+          (
+            await push(
+              "learning-events",
+              reversed.slice(0, 2),
+              bearer(other.token),
+            )
+          ).status,
+          "a private draft is unknown to another account",
+        ).toStrictEqual(404);
         // Publish the revision so the other account may learn it, then push reversed.
         await db.execute({
-          sql:
-            "UPDATE lesson_revisions SET status = 'published', published_at = ? WHERE id = ?",
+          sql: "UPDATE lesson_revisions SET status = 'published', published_at = ? WHERE id = ?",
           args: [now, REVISION],
         });
         for (const piece of [reversed.slice(0, 2), reversed.slice(2)]) {
@@ -272,11 +286,11 @@ test("progress sync in an ephemeral database", async () => {
           lesson,
           await pullAll("learning-events", bearer(other.token)),
         );
-        expect([a.state, [...a.cardsSeen].sort(), a.conceptStates]).toStrictEqual([
-          b.state,
-          [...b.cardsSeen].sort(),
-          b.conceptStates,
-        ]);
+        expect([
+          a.state,
+          [...a.cardsSeen].sort(),
+          a.conceptStates,
+        ]).toStrictEqual([b.state, [...b.cardsSeen].sort(), b.conceptStates]);
       },
     );
 
@@ -285,11 +299,12 @@ test("progress sync in an ephemeral database", async () => {
       async () => {
         const count = async () =>
           Number(
-            (await db.execute({
-              sql:
-                "SELECT COUNT(*) AS n FROM progress_events WHERE account_id = ?",
-              args: [accountId],
-            })).rows[0].n,
+            (
+              await db.execute({
+                sql: "SELECT COUNT(*) AS n FROM progress_events WHERE account_id = ?",
+                args: [accountId],
+              })
+            ).rows[0].n,
           );
         const before = await count();
         const foreign = event("question_answered", {
@@ -306,8 +321,11 @@ test("progress sync in an ephemeral database", async () => {
           foreign,
         ]);
         expect(rejected.status).toStrictEqual(422);
-        expect((await readJson<RejectedReply>(rejected))
-            .rejections.map((entry) => entry.code)).toStrictEqual(["question.unknown"]);
+        expect(
+          (await readJson<RejectedReply>(rejected)).rejections.map(
+            (entry) => entry.code,
+          ),
+        ).toStrictEqual(["question.unknown"]);
         expect(await count()).toStrictEqual(before);
         const unknown = await call("/api/v1/progress/learning-events", {
           method: "POST",
@@ -319,7 +337,9 @@ test("progress sync in an ephemeral database", async () => {
           }),
         });
         expect(unknown.status).toStrictEqual(404);
-        expect((await readJson<Problem>(unknown)).code).toStrictEqual("revision.unknown");
+        expect((await readJson<Problem>(unknown)).code).toStrictEqual(
+          "revision.unknown",
+        );
       },
     );
 
@@ -358,12 +378,18 @@ test("progress sync in an ephemeral database", async () => {
           "stale",
           "2026-09-22T12:00:00.000Z",
         );
-        expect((await push("navigation-events", [ahead])).status).toStrictEqual(200);
+        expect((await push("navigation-events", [ahead])).status).toStrictEqual(
+          200,
+        );
         expect((await checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
-        expect((await push("navigation-events", [stale])).status).toStrictEqual(200);
+        expect((await push("navigation-events", [stale])).status).toStrictEqual(
+          200,
+        );
         expect((await checkpoint()).checkpoint?.marker).toStrictEqual("ahead");
         const later = checkpointed(ids, "later", "2026-09-22T11:00:00.000Z");
-        expect((await push("navigation-events", [later])).status).toStrictEqual(200);
+        expect((await push("navigation-events", [later])).status).toStrictEqual(
+          200,
+        );
         expect((await checkpoint()).checkpoint?.marker).toStrictEqual("later");
         const low = checkpointed(
           ids,
@@ -377,7 +403,9 @@ test("progress sync in an ephemeral database", async () => {
           "2026-09-22T11:00:00.000Z",
           "ffffffff-ffff-4fff-bfff-ffffffffffff",
         );
-        expect((await push("navigation-events", [low, high])).status).toStrictEqual(200);
+        expect(
+          (await push("navigation-events", [low, high])).status,
+        ).toStrictEqual(200);
         expect((await checkpoint()).checkpoint?.marker).toStrictEqual("high");
       },
     );
@@ -388,18 +416,25 @@ test("progress sync in an ephemeral database", async () => {
         const projections = await db.execute(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%checkpoint%'",
         );
-        expect(projections.rows.length, "the server stores no checkpoint projection").toStrictEqual(0);
+        expect(
+          projections.rows.length,
+          "the server stores no checkpoint projection",
+        ).toStrictEqual(0);
         const repository = new TursoProgressRepository(db);
         const scope = { lessonRevisionId: REVISION, epoch: 0 };
-        const navigation =
-          (await repository.all(accountId, "navigation", scope)).map((row) =>
-            row.event
-          );
-        const learning = (await repository.all(accountId, "learning", scope))
-          .map((row) => row.event);
+        const navigation = (
+          await repository.all(accountId, "navigation", scope)
+        ).map((row) => row.event);
+        const learning = (
+          await repository.all(accountId, "learning", scope)
+        ).map((row) => row.event);
         const served = await checkpoint();
-        expect(selectCheckpoint(navigation, learning)).toStrictEqual(served.checkpoint);
-        expect(selectCheckpoint([...navigation].reverse(), learning)).toStrictEqual(served.checkpoint);
+        expect(selectCheckpoint(navigation, learning)).toStrictEqual(
+          served.checkpoint,
+        );
+        expect(
+          selectCheckpoint([...navigation].reverse(), learning),
+        ).toStrictEqual(served.checkpoint);
         expect(served.frontier).toStrictEqual(ids.length);
         expect(served.learningEvents).toStrictEqual(learning.length);
       },
@@ -415,10 +450,11 @@ test("progress sync in an ephemeral database", async () => {
           1,
         );
         expect(advanced.status).toStrictEqual(200);
-        expect((await readJson<PushReply>(advanced)).stream?.epoch).toStrictEqual(1);
+        expect(
+          (await readJson<PushReply>(advanced)).stream?.epoch,
+        ).toStrictEqual(1);
         const stream = await db.execute({
-          sql:
-            "SELECT epoch, lesson_revision_id FROM progress_streams WHERE account_id = ? AND lesson_id = ?",
+          sql: "SELECT epoch, lesson_revision_id FROM progress_streams WHERE account_id = ? AND lesson_id = ?",
           args: [accountId, stored.lessonId],
         });
         expect([

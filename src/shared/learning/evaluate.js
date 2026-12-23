@@ -2,7 +2,10 @@
 
 /** @param {string} value */
 export function canonicalize(value) {
-  return value.normalize("NFKC").trim().replace(/\s+/g, " ")
+  return value
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/g, " ")
     .toLocaleLowerCase();
 }
 
@@ -17,19 +20,20 @@ const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
  */
 export function evaluateAnswer(lesson, question, answer) {
   if (question.type === "mcq") {
-    const concept = lesson.concepts.find((candidate) =>
-      candidate.id === question.conceptId
+    const concept = lesson.concepts.find(
+      (candidate) => candidate.id === question.conceptId,
     );
-    const known = concept?.options.some((option) => option.id === answer) ??
-      false;
+    const known =
+      concept?.options.some((option) => option.id === answer) ?? false;
     return known && answer === question.key;
   }
   if (question.type === "numeric") {
     if (typeof answer !== "string" && typeof answer !== "number") return false;
     const input = String(answer).trim();
     if (!DECIMAL.test(input)) return false;
-    return Math.abs(Number(input) - question.answer) <=
-      (question.tolerance ?? 0);
+    return (
+      Math.abs(Number(input) - question.answer) <= (question.tolerance ?? 0)
+    );
   }
   const accepted = [question.answer, ...(question.aliases || [])].map(
     canonicalize,

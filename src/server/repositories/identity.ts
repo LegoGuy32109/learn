@@ -70,20 +70,22 @@ function optionalNumber(value: unknown): number | null {
 
 function rowCredential(row: Record<string, unknown>): PasskeyCredential {
   const key = row.public_key;
-  const publicKey = key instanceof Uint8Array
-    ? key
-    : key instanceof ArrayBuffer
-    ? new Uint8Array(key)
-    : new Uint8Array(key as ArrayLike<number>);
+  const publicKey =
+    key instanceof Uint8Array
+      ? key
+      : key instanceof ArrayBuffer
+        ? new Uint8Array(key)
+        : new Uint8Array(key as ArrayLike<number>);
   return {
     id: String(row.id),
     accountId: String(row.account_id),
     publicKey,
     signCount: Number(row.sign_count),
-    transports: row.transports_json == null
-      ? null
-      // Written by insertCredential below.
-      : JSON.parse(String(row.transports_json)) as string[],
+    transports:
+      row.transports_json == null
+        ? null
+        : // Written by insertCredential below.
+          (JSON.parse(String(row.transports_json)) as string[]),
     createdAt: Number(row.created_at),
     lastUsedAt: optionalNumber(row.last_used_at),
   };
@@ -116,12 +118,11 @@ export class TursoIdentityRepository implements IdentityRepository {
 
   async credentials(accountId: string): Promise<PasskeyCredential[]> {
     const result = await this.db.execute({
-      sql:
-        "SELECT * FROM passkey_credentials WHERE account_id = ? ORDER BY created_at ASC",
+      sql: "SELECT * FROM passkey_credentials WHERE account_id = ? ORDER BY created_at ASC",
       args: [accountId],
     });
     return result.rows.map((row) =>
-      rowCredential(row as Record<string, unknown>)
+      rowCredential(row as Record<string, unknown>),
     );
   }
 
@@ -136,8 +137,7 @@ export class TursoIdentityRepository implements IdentityRepository {
 
   async insertCredential(credential: PasskeyCredential): Promise<void> {
     await this.db.execute({
-      sql:
-        "INSERT INTO passkey_credentials(id, account_id, public_key, sign_count, transports_json, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT INTO passkey_credentials(id, account_id, public_key, sign_count, transports_json, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       args: [
         credential.id,
         credential.accountId,
@@ -158,8 +158,7 @@ export class TursoIdentityRepository implements IdentityRepository {
     usedAt: number,
   ): Promise<void> {
     await this.db.execute({
-      sql:
-        "UPDATE passkey_credentials SET sign_count = ?, last_used_at = ? WHERE id = ?",
+      sql: "UPDATE passkey_credentials SET sign_count = ?, last_used_at = ? WHERE id = ?",
       args: [signCount, usedAt, id],
     });
   }
@@ -170,8 +169,7 @@ export class TursoIdentityRepository implements IdentityRepository {
     mintedByPrefix: string | null,
   ): Promise<void> {
     await this.db.execute({
-      sql:
-        "INSERT INTO sign_in_invites(id, account_id, token_hash, minted_by_token_prefix, created_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT INTO sign_in_invites(id, account_id, token_hash, minted_by_token_prefix, created_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       args: [
         invite.id,
         invite.accountId,
@@ -195,8 +193,7 @@ export class TursoIdentityRepository implements IdentityRepository {
 
   async consumeInvite(id: string, now: number): Promise<boolean> {
     const result = await this.db.execute({
-      sql:
-        "UPDATE sign_in_invites SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ?",
+      sql: "UPDATE sign_in_invites SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ?",
       args: [now, id, now],
     });
     return result.rowsAffected === 1;
@@ -208,8 +205,7 @@ export class TursoIdentityRepository implements IdentityRepository {
       args: [challenge.expiresAt - 1],
     });
     await this.db.execute({
-      sql:
-        "INSERT INTO webauthn_challenges(challenge, account_id, purpose, expires_at) VALUES (?, ?, ?, ?)",
+      sql: "INSERT INTO webauthn_challenges(challenge, account_id, purpose, expires_at) VALUES (?, ?, ?, ?)",
       args: [
         challenge.challenge,
         challenge.accountId,
@@ -263,8 +259,8 @@ export class MemoryIdentityRepository implements IdentityRepository {
 
   credentials(accountId: string): Promise<PasskeyCredential[]> {
     return Promise.resolve(
-      Array.from(this.credentialRows.values()).filter((credential) =>
-        credential.accountId === accountId
+      Array.from(this.credentialRows.values()).filter(
+        (credential) => credential.accountId === accountId,
       ),
     );
   }
@@ -305,7 +301,7 @@ export class MemoryIdentityRepository implements IdentityRepository {
 
   inviteByHash(tokenHash: string): Promise<Invite | null> {
     const id = this.inviteHashes.get(tokenHash);
-    return Promise.resolve(id ? this.invites.get(id) ?? null : null);
+    return Promise.resolve(id ? (this.invites.get(id) ?? null) : null);
   }
 
   consumeInvite(id: string, now: number): Promise<boolean> {
