@@ -74,3 +74,27 @@ lesson's `sources`.
 This comes first when the API is built. Today Cards and feedback are shown as raw
 HTML, so a script in one would run in the learner's signed-in browser. Check the
 lessons already in production against the rule before the resolver enforces it.
+
+### Delete hides a lesson and keeps it in the database
+
+`DELETE` sets `deleted_at` on the lesson. There is no flag for deletion and no
+question to the learner. A deleted lesson leaves the shelf, the lists, the tags
+and its learning URL at once. Its revisions, tags and progress stay in the
+database.
+
+- Nothing in the API or the app brings a lesson back. Someone with access to the
+  database clears `deleted_at`. The reply to a delete says so.
+- Deleting a lesson that is already deleted succeeds and changes nothing.
+- The delete records the agent's name and the time, so a bad batch can be found
+  and brought back with one statement.
+- Sending the same document again does not bring the lesson back. It answers
+  `409` with `code: "lesson.deleted"`, because a fingerprint belongs to one
+  revision.
+- The shelf reply lists the IDs of deleted lessons. Without that, a device that
+  holds a copy would take the lesson for one the server never had, show it as
+  "Sync failed" and offer to erase its progress for good.
+- The server still accepts progress for a deleted lesson from a device that was
+  offline, so a restored lesson has all of it.
+
+Accepted cost: anyone who has the label can delete every lesson at once, and the
+shelf stays empty until the database is repaired.

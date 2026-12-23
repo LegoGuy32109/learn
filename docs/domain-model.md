@@ -74,8 +74,8 @@ one to be found.
   it. Tags belong to the Lesson and not to a revision, so they never change a
   fingerprint.
 
-The filters are one list in `src/client/library/shelf-view.js`. A later state,
-such as a lesson an agent flagged for deletion, is one more entry there.
+The filters are one list in `src/client/library/shelf-view.js`. A later state is
+one more entry there.
 
 ## Agents
 
@@ -83,7 +83,12 @@ such as a lesson an agent flagged for deletion, is one more entry there.
   learner. It is not an account and never signs in.
 - **Label**: The public word an agent sends in `x-learn-label` to act on the
   learner's lessons. It is not a key, a token or a tag, and it protects nothing.
-  The design is in `docs/agent-api.md`; it is not built.
+- **Deleted**: A date on a lesson that takes it out of the application
+  everywhere. Its revisions and progress stay in the database, and only someone
+  with database access can bring it back. Archived is different: the learner can
+  still see and restore an archived lesson.
+
+The design is in `docs/agent-api.md`; it is not built.
 
 ## Learning evidence
 
