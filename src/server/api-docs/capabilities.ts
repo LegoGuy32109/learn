@@ -12,6 +12,11 @@ import {
   SKILL_NAME,
 } from "../plugin/links.ts";
 import {
+  AGENT_HEADER,
+  LABEL_HEADER,
+  MAX_CHANGES_PER_HOUR,
+} from "../../shared/agents/label.js";
+import {
   CARD_WORDS_MAX,
   CARD_WORDS_MIN,
   DRAWABLE_MIN,
@@ -23,6 +28,7 @@ import {
 /** Relative paths of every artifact the capability document links. Keys are stable. */
 export const discoveryLinks = {
   self: "/api/v1/capabilities",
+  guide: "/api/v1/guide",
   openapi: "/openapi.json",
   schema: "/api/v1/schemas/lesson/v1",
   diagnostics: "/api/v1/diagnostics",
@@ -64,7 +70,16 @@ export function capabilitiesFor(origin: string) {
         "lessons:write":
           "POST routes under /api/v1/lessons, PUT /api/v1/shelf/archive and PUT /api/v1/shelf/tags",
       },
+      label: {
+        header: LABEL_HEADER,
+        agentHeader: AGENT_HEADER,
+        allows:
+          "Everything lessons:read allows, and adding, updating, tagging and archiving lessons. A change also needs the agent's name in agentHeader.",
+        from: "The agent's user copies it from Settings, inside a prompt.",
+        changesPerHour: MAX_CHANGES_PER_HOUR,
+      },
       publicRoutes: [
+        links.guide,
         links.resolver,
         links.self,
         links.openapi,

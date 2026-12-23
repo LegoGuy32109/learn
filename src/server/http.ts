@@ -20,16 +20,25 @@ export function html(markup: string): Response {
   });
 }
 
-/** RFC 9457 problem details for transport, authentication, authorization and route errors. */
+/**
+ * RFC 9457 problem details for transport, authentication, authorization and route errors. `extra`
+ * holds the members a caller acts on, such as a stable `code`.
+ */
 export function problem(
   status: number,
   title: string,
   detail: string,
+  extra: Record<string, unknown> = {},
+  headers: Record<string, string> = {},
 ): Response {
-  const body = JSON.stringify({ type: "about:blank", title, status, detail });
-  return new Response(body, {
+  const body = { type: "about:blank", title, status, detail, ...extra };
+  return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/problem+json; charset=utf-8" },
+    headers: {
+      "content-type": "application/problem+json; charset=utf-8",
+      "cache-control": "private, no-store",
+      ...headers,
+    },
   });
 }
 

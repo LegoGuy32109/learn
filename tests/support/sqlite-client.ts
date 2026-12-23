@@ -16,6 +16,10 @@ export async function sqliteClient(): Promise<Client> {
     if (/^\s*select/i.test(sql)) {
       return { rows: db.query(sql).all(...args), rowsAffected: 0 };
     }
+    if (/\breturning\b/i.test(sql)) {
+      const rows = db.query(sql).all(...args);
+      return { rows, rowsAffected: rows.length };
+    }
     return { rows: [], rowsAffected: db.query(sql).run(...args).changes };
   };
   const client = {

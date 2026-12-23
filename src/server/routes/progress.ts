@@ -11,10 +11,10 @@ import type {
   StreamState,
 } from "../../shared/api/v1.d.ts";
 import { frontierCount, selectCheckpoint } from "../../shared/learning/sync.js";
+import { authorize } from "../agents/access.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { crossSite, json, jsonBody, problem } from "../http.ts";
 import { base64Url, fromBase64Url } from "../identity/encoding.ts";
-import { currentAccount } from "../identity/current-account.ts";
 import {
   LEARNING_STREAM,
   NAVIGATION_STREAM,
@@ -40,55 +40,22 @@ const STREAM_PATHS: Record<StreamName, string> = {
   navigation: "navigation-events",
 };
 
-/** RFC 9457 problem details with extension members, for structured rejections a client acts on. */
-function structuredProblem(
-  status: number,
-  title: string,
-  detail: string,
-  extra: Record<string, unknown>,
-): Response {
-  const body = JSON.stringify({
-    type: "about:blank",
-    title,
-    status,
-    detail,
-    ...extra,
-  });
-  return new Response(body, {
-    status,
-    headers: {
-      "content-type": "application/problem+json; charset=utf-8",
-      "cache-control": "private, no-store",
-    },
-  });
-}
-
 function privateJson(value: unknown): Response {
   return json(value, 200, { "cache-control": "private, no-store" });
 }
 
-/** The account behind the request, or the problem to send. */
+/** The account behind the request, or the problem to send. A label reads progress and never writes it. */
 async function account(
   request: Request,
   dependencies: Dependencies,
   scope: string,
 ): Promise<string | Response> {
-  const resolved = await currentAccount(request, dependencies, scope);
-  if (resolved && "forbidden" in resolved) {
-    return problem(
-      403,
-      "Insufficient scope",
-      `This token does not have the ${scope} scope.`,
-    );
-  }
-  if (!resolved) {
-    return problem(
-      401,
-      "Authentication required",
-      "Sign in, or use a valid, unexpired, unrevoked bearer token.",
-    );
-  }
-  return resolved.accountId;
+  const labels = scope === PROGRESS_READ_SCOPE ? "read" : "none";
+  const caller = await authorize(request, dependencies, {
+    scope,
+    labels,
+  });
+  return caller instanceof Response ? caller : caller.accountId;
 }
 
 /** The revision named by a push or pull, or the structured problem when the account may not learn it. */
@@ -98,7 +65,7 @@ async function revisionFor(
   revisionId: unknown,
 ): Promise<StoredRevision | Response> {
   if (typeof revisionId !== "string" || !revisionId) {
-    return structuredProblem(
+    return problem(
       422,
       "Unknown Lesson Revision",
       "lessonRevisionId must name a Lesson Revision.",
@@ -110,7 +77,7 @@ async function revisionFor(
     revisionId,
   );
   if (!revision) {
-    return structuredProblem(
+    return problem(
       404,
       "Unknown Lesson Revision",
       "No Lesson Revision with this id is available to this account.",
@@ -126,7 +93,7 @@ function epochOf(value: unknown): number | null {
 }
 
 function staleEpoch(stream: ProgressStream): Response {
-  return structuredProblem(
+  return problem(
     409,
     "Stale progress epoch",
     "This progress epoch was discarded. Discard it on this device too before syncing again.",
@@ -210,7 +177,7 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
         if (revision instanceof Response) return revision;
         const epoch = epochOf(body.epoch);
         if (epoch === null) {
-          return structuredProblem(
+          return problem(
             422,
             "Invalid push",
             "epoch must be a non-negative integer.",
@@ -225,7 +192,7 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
           revision.content,
         );
         if (validated.rejections.length) {
-          return structuredProblem(
+          return problem(
             422,
             "Events rejected",
             "One or more events do not belong to this Lesson Revision. Nothing was stored.",
@@ -267,7 +234,7 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
     if (revision instanceof Response) return revision;
     const epoch = epochOf(url.searchParams.get("epoch") ?? "0");
     if (epoch === null) {
-      return structuredProblem(
+      return problem(
         422,
         "Invalid pull",
         "epoch must be a non-negative integer.",
@@ -303,7 +270,7 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
         if (read instanceof Response) return read;
         const after = decodeCursor(read.url.searchParams.get("cursor"));
         if (after === null) {
-          return structuredProblem(
+          return problem(
             400,
             "Invalid cursor",
             "The cursor is opaque; send back the one the last page returned.",

@@ -7,6 +7,7 @@ import {
   FIXTURE_OWNER_ID,
   FixtureLessonRepository,
 } from "./server/repositories/lessons.ts";
+import { MemoryAgentRepository } from "./server/repositories/agents.ts";
 import { MemoryIdentityRepository } from "./server/repositories/identity.ts";
 import { MemoryProgressRepository } from "./server/repositories/progress.ts";
 import { PasskeyService } from "./server/identity/passkeys.ts";
@@ -15,13 +16,14 @@ import {
   randomSessionKey,
 } from "./server/identity/sessions.ts";
 import { redactedErrorText } from "./server/identity/redaction.ts";
-import { NotFoundError } from "./server/errors.ts";
+import { NotFoundError, StaleRevisionError } from "./server/errors.ts";
 import { problem } from "./server/http.ts";
 import { API_REVISION, API_REVISION_HEADER } from "./shared/api/revision.js";
 import type { OutdatedClientReply } from "./shared/api/v1.d.ts";
 import { dispatch } from "./server/routes/route.ts";
 import { pageRoutes } from "./server/routes/pages.ts";
 import { discoveryRoutes } from "./server/routes/discovery.ts";
+import { agentRoutes } from "./server/routes/agents.ts";
 import { lessonRoutes } from "./server/routes/lessons.ts";
 import { identityRoutes } from "./server/routes/identity.ts";
 import { progressRoutes } from "./server/routes/progress.ts";
@@ -37,6 +39,7 @@ export function composeRoutes(dependencies: Dependencies) {
     ...pageRoutes(dependencies),
     ...discoveryRoutes(),
     ...pluginRoutes(),
+    ...agentRoutes(dependencies),
     ...lessonRoutes(dependencies),
     ...pwaRoutes(dependencies),
     ...identityRoutes(dependencies),
@@ -158,6 +161,12 @@ export function createApp(dependencies: Dependencies) {
       if (error instanceof NotFoundError) {
         return problem(404, "Not found", error.message);
       }
+      if (error instanceof StaleRevisionError) {
+        return problem(409, "Stale revision", error.message, {
+          code: "revision.stale",
+          latestRevisionId: error.latestRevisionId,
+        });
+      }
       // A database or network failure anywhere in a handler, including inside
       // authentication, ends here as a 500 problem document. It is never a 401.
       console.error(redactedErrorText(error));
@@ -195,6 +204,7 @@ export async function fixtureDependencies(): Promise<Dependencies> {
     lessons: new FixtureLessonRepository(fixture),
     progress: new MemoryProgressRepository(),
     auth: new RejectingAuthenticator(),
+    agents: new MemoryAgentRepository([FIXTURE_ACCOUNT]),
     sessions: new HmacSessionCookies(randomSessionKey()),
     passkeys: new PasskeyService(
       new MemoryIdentityRepository([FIXTURE_ACCOUNT]),

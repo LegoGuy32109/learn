@@ -11,12 +11,18 @@ import type {
 import { isRecord } from "../../shared/json.js";
 import { MAX_TAG_LENGTH, normalizeTag } from "../../shared/lessons/tags.js";
 import { resolveLesson } from "../../shared/authoring/resolver.js";
-import type { Principal } from "../auth.ts";
+import {
+  agentProblem,
+  authorize,
+  type Caller,
+  change,
+} from "../agents/access.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { crossSite, json, jsonBody, problem } from "../http.ts";
-import { currentAccount } from "../identity/current-account.ts";
 import type { ProgressSummary } from "../repositories/progress.ts";
+import type { PlannedChange } from "../repositories/agents.ts";
 import type {
+  LessonStanding,
   ResolvedLesson,
   StoredRevision,
   TagChange,
@@ -31,49 +37,39 @@ export const MAX_NAMED_LESSONS = 500;
 /** The most tags one request may add and remove together. */
 export const MAX_NAMED_TAGS = 20;
 
-async function principal(
-  request: Request,
-  dependencies: Dependencies,
-  scope: string,
-): Promise<Principal | Response> {
-  const result = await dependencies.auth.authenticate(request, scope);
-  if (result.ok) return result.principal;
-  if (result.reason === "forbidden") {
-    return problem(
-      403,
-      "Insufficient scope",
-      `This token does not have the ${scope} scope.`,
-    );
-  }
-  return problem(
-    401,
-    "Authentication required",
-    "Use a valid, unexpired, unrevoked bearer token.",
-  );
-}
-
-/** The account behind the session cookie or a bearer token with `scope`; otherwise the problem to send. */
+/** The account behind a read, or the problem to send. */
 async function reader(
   request: Request,
   dependencies: Dependencies,
-  scope = READ_SCOPE,
 ): Promise<string | Response> {
-  const account = await currentAccount(request, dependencies, scope);
-  if (account && "forbidden" in account) {
-    return problem(
-      403,
-      "Insufficient scope",
-      `This token does not have the ${scope} scope.`,
-    );
-  }
-  if (!account) {
-    return problem(
-      401,
-      "Authentication required",
-      "Sign in, or use a valid, unexpired, unrevoked bearer token.",
-    );
-  }
-  return account.accountId;
+  const caller = await authorize(request, dependencies, {
+    scope: READ_SCOPE,
+    labels: "read",
+  });
+  return caller instanceof Response ? caller : caller.accountId;
+}
+
+/** Who sends a lesson document: an agent, with a token or a label. The browser never does. */
+function author(
+  request: Request,
+  dependencies: Dependencies,
+): Promise<Caller | Response> {
+  return authorize(request, dependencies, {
+    scope: WRITE_SCOPE,
+    labels: "change",
+    browser: false,
+  });
+}
+
+/** Who changes the shelf: the learner in the browser, or an agent. */
+function filer(
+  request: Request,
+  dependencies: Dependencies,
+): Promise<Caller | Response> {
+  return authorize(request, dependencies, {
+    scope: WRITE_SCOPE,
+    labels: "change",
+  });
 }
 
 /** Reads for one account are never shared through a cache. */
@@ -154,6 +150,43 @@ function created(stored: StoredRevision): Response {
   return json(stored, 201, { location });
 }
 
+function notOnShelf(): Response {
+  return problem(404, "Not found", "No such lesson on this shelf.");
+}
+
+/**
+ * The named lessons a labeled call would change, each with what the log keeps of it, or null when
+ * the account owns none of them. Only labeled calls are logged, so any other caller plans nothing.
+ */
+async function planned(
+  { lessons }: Dependencies,
+  caller: Caller,
+  lessonIds: string[],
+  before: (standing: LessonStanding) => unknown,
+): Promise<PlannedChange[] | null> {
+  if (!caller.label) return [];
+  const owned = await lessons.standing(caller.accountId, lessonIds);
+  if (!owned.length) return null;
+  return owned.map((standing) => ({
+    lessonId: standing.lessonId,
+    before: before(standing),
+  }));
+}
+
+/** The reply to an agent that sends a document the account already has. It changes nothing, so it is not logged. */
+async function alreadyStored(
+  { lessons }: Dependencies,
+  caller: Caller,
+  resolved: ResolvedLesson,
+): Promise<Response | null> {
+  if (!caller.label) return null;
+  const stored = await lessons.findByFingerprint(
+    caller.accountId,
+    resolved.fingerprint,
+  );
+  return stored && created(stored);
+}
+
 export function lessonRoutes(dependencies: Dependencies): Route[] {
   return [
     route("POST", "/api/v1/lesson-resolutions", async (request) => {
@@ -192,8 +225,8 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     route("PUT", "/api/v1/shelf/archive", async (request) => {
       const refused = crossSite(request);
       if (refused) return refused;
-      const accountId = await reader(request, dependencies, WRITE_SCOPE);
-      if (accountId instanceof Response) return accountId;
+      const caller = await filer(request, dependencies);
+      if (caller instanceof Response) return caller;
       const parsed = await jsonBody(request);
       if (parsed instanceof Response) return parsed;
       const named = archiveRequest(parsed);
@@ -204,14 +237,28 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
           `Send lessonIds, 1 to ${MAX_NAMED_LESSONS} lesson IDs, and archived, true or false.`,
         );
       }
-      const count = await dependencies.lessons.setArchived(
-        accountId,
+      const changes = await planned(
+        dependencies,
+        caller,
         named.lessonIds,
-        named.archived,
+        ({ archived }) => ({ archived }),
       );
-      if (!count) {
-        return problem(404, "Not found", "No such lesson on this shelf.");
-      }
+      if (!changes) return notOnShelf();
+      const count = await change(
+        request,
+        dependencies,
+        caller,
+        "archive",
+        changes,
+        () =>
+          dependencies.lessons.setArchived(
+            caller.accountId,
+            named.lessonIds,
+            named.archived,
+          ),
+      );
+      if (count instanceof Response) return count;
+      if (!count) return notOnShelf();
       return privateJson({
         archived: named.archived,
         count,
@@ -221,23 +268,33 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     route("PUT", "/api/v1/shelf/tags", async (request) => {
       const refused = crossSite(request);
       if (refused) return refused;
-      const accountId = await reader(request, dependencies, WRITE_SCOPE);
-      if (accountId instanceof Response) return accountId;
+      const caller = await filer(request, dependencies);
+      if (caller instanceof Response) return caller;
       const parsed = await jsonBody(request);
       if (parsed instanceof Response) return parsed;
       const named = tagRequest(parsed);
       if (typeof named === "string") {
         return problem(422, "Invalid tag request", named);
       }
-      const { lessonIds, ...change } = named;
-      const lessons = await dependencies.lessons.setTags(
-        accountId,
+      const { lessonIds, ...tagChange } = named;
+      const changes = await planned(
+        dependencies,
+        caller,
         lessonIds,
-        change,
+        ({ tags }) => ({ tags }),
       );
-      if (!lessons.length) {
-        return problem(404, "Not found", "No such lesson on this shelf.");
-      }
+      if (!changes) return notOnShelf();
+      const lessons = await change(
+        request,
+        dependencies,
+        caller,
+        "tags",
+        changes,
+        () =>
+          dependencies.lessons.setTags(caller.accountId, lessonIds, tagChange),
+      );
+      if (lessons instanceof Response) return lessons;
+      if (!lessons.length) return notOnShelf();
       return privateJson({ lessons } satisfies TagsChangedReply);
     }),
 
@@ -250,41 +307,67 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     }),
 
     route("POST", "/api/v1/lessons", async (request) => {
-      const authenticated = await principal(
-        request,
-        dependencies,
-        "lessons:write",
-      );
-      if (authenticated instanceof Response) return authenticated;
+      const caller = await author(request, dependencies);
+      if (caller instanceof Response) return caller;
       const resolved = await resolvedBody(request);
       if (resolved instanceof Response) return resolved;
-      return created(
-        await dependencies.lessons.createLesson(
-          authenticated.accountId,
-          resolved,
-        ),
+      const known = await alreadyStored(dependencies, caller, resolved);
+      if (known) return known;
+      const stored = await change(
+        request,
+        dependencies,
+        caller,
+        "add",
+        [{ lessonId: null, before: null }],
+        () => dependencies.lessons.createLesson(caller.accountId, resolved),
+        ({ lessonId }) => lessonId,
       );
+      return stored instanceof Response ? stored : created(stored);
     }),
 
     route(
       "POST",
       "/api/v1/lessons/:lessonId/revisions",
-      async (request, params) => {
-        const authenticated = await principal(
-          request,
-          dependencies,
-          "lessons:write",
-        );
-        if (authenticated instanceof Response) return authenticated;
+      async (request, { lessonId }) => {
+        const caller = await author(request, dependencies);
+        if (caller instanceof Response) return caller;
+        const base = new URL(request.url).searchParams.get("base");
+        if (caller.label && !base) {
+          return agentProblem(
+            400,
+            "No base revision",
+            "base.missing",
+            "Name the revision you changed: add ?base= with the revisionId you read the lesson under. Nothing was stored.",
+          );
+        }
         const resolved = await resolvedBody(request);
         if (resolved instanceof Response) return resolved;
-        return created(
-          await dependencies.lessons.createRevision(
-            authenticated.accountId,
-            params.lessonId,
-            resolved,
-          ),
+        const known = await alreadyStored(dependencies, caller, resolved);
+        if (known) return known;
+        const changes = await planned(
+          dependencies,
+          caller,
+          [lessonId],
+          ({ revisionId }) => ({ revisionId }),
         );
+        if (!changes) {
+          return problem(404, "Not found", "Lesson was not found.");
+        }
+        const stored = await change(
+          request,
+          dependencies,
+          caller,
+          "update",
+          changes,
+          () =>
+            dependencies.lessons.createRevision(
+              caller.accountId,
+              lessonId,
+              resolved,
+              base ?? undefined,
+            ),
+        );
+        return stored instanceof Response ? stored : created(stored);
       },
     ),
 

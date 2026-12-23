@@ -194,6 +194,27 @@ export interface AuthenticationOptionsReply {
   options: PublicKeyCredentialRequestOptionsJSON;
 }
 
+/** One label the account's agents use, as Settings shows it. */
+export interface AgentLabelReply {
+  id: string;
+  /** The name the learner gave it, such as the place its agent runs. */
+  name: string;
+  phrase: string;
+  /** What the learner pastes to an agent, with the phrase filled in. */
+  prompt: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+  /** How many different lessons calls with this label changed. */
+  lessonsChanged: number;
+}
+
+/** `GET /api/v1/agent-labels`: the labels that work, oldest first. */
+export interface AgentLabelsReply {
+  labels: AgentLabelReply[];
+  /** The most an account can have. */
+  max: number;
+}
+
 /** Any API request from a copy of the application older than the server's API revision. */
 export interface OutdatedClientReply extends Problem {
   code: "client.outdated";
