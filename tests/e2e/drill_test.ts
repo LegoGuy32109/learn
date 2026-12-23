@@ -95,7 +95,11 @@ test("drill asks every Question, resumes after a reload, and leaves the shelf No
       );
       const text = await stem(page);
       asked.push(text);
-      const wrong = position % 3 === 0;
+      // The order is random, and only an option has a belief. When every third Question was a typed
+      // one so far, the next option is answered wrong too.
+      const wrong =
+        position % 3 === 0 ||
+        (position > 6 && !sawBelief && "option" in answerFor(text));
       if (wrong) {
         await answerWrong(page);
         await expect(
