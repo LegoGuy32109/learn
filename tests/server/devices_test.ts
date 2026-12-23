@@ -18,7 +18,10 @@ import {
   readRecoveryCode,
   WRONG_CODE_WINDOW_MS,
 } from "../../src/server/identity/recovery.ts";
-import { INVITE_TTL_MS } from "../../src/server/identity/passkeys.ts";
+import {
+  CHALLENGE_TTL_MS,
+  INVITE_TTL_MS,
+} from "../../src/server/identity/passkeys.ts";
 import { configuredRelyingParty } from "../../src/server/identity/relying-party.ts";
 import {
   agentApp,
@@ -141,6 +144,52 @@ test("a device is called after its browser and system, never after what the brow
 });
 
 describe.each(STORAGES)("over %s storage", (storage) => {
+  test("ceremonies that are open at the same time do not disturb each other", async () => {
+    const app = await open(storage);
+    const { device } = await account(app);
+    const start = async (path: string, body: unknown = {}) => {
+      // Each starts at a time of its own.
+      app.clock.now += 1000;
+      const reply = await app.call("POST", path, {}, body);
+      expect(reply.status).toBe(200);
+      return reply;
+    };
+    const SIGN_IN = "/api/v1/passkeys/authentication-options";
+    const link = await invite(app, await app.cookie(OWNER));
+    const signIn = await readJson<AuthenticationOptionsReply>(
+      await start(SIGN_IN),
+    );
+    const joining = await readJson<RegistrationOptionsReply>(
+      await start("/api/v1/passkeys/registration-options", { invite: link }),
+    );
+    await start(SIGN_IN);
+
+    const tablet = await SoftwareAuthenticator.create();
+    const added = await app.call(
+      "POST",
+      "/api/v1/passkeys/registrations",
+      {},
+      { invite: link, credential: await tablet.register(joining.options, RP) },
+    );
+    expect(added.status).toBe(200);
+    const entered = await app.call(
+      "POST",
+      "/api/v1/passkeys/authentications",
+      {},
+      { credential: await device.assert(signIn.options, RP) },
+    );
+    expect(entered.status).toBe(200);
+    if (!app.db) return;
+
+    // What expired is cleared, so the table does not grow.
+    app.clock.now += CHALLENGE_TTL_MS;
+    await start(SIGN_IN);
+    const left = await app.db.execute(
+      "SELECT COUNT(*) AS n FROM webauthn_challenges",
+    );
+    expect(Number(left.rows[0].n)).toBe(1);
+  });
+
   test("a signed-in learner adds a device with a link that works once", async () => {
     const app = await open(storage);
     const { browser } = await account(app);

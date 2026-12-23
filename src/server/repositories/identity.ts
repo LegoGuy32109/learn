@@ -100,7 +100,8 @@ export interface IdentityRepository {
     mintedByPrefix: string | null,
   ): Promise<void>;
   inviteByHash(tokenHash: string): Promise<Invite | null>;
-  insertChallenge(challenge: Challenge): Promise<void>;
+  /** Keep a challenge until it is used or expires. Every other open ceremony goes on. */
+  insertChallenge(challenge: Challenge, now: number): Promise<void>;
   /** Remove one challenge and return it. Returns null when it is unknown, expired at `now`, or for another purpose. */
   consumeChallenge(
     challenge: string,
@@ -364,10 +365,10 @@ export class TursoIdentityRepository implements IdentityRepository {
     return rowInvite(result.rows[0] as Record<string, unknown>);
   }
 
-  async insertChallenge(challenge: Challenge): Promise<void> {
+  async insertChallenge(challenge: Challenge, now: number): Promise<void> {
     await this.db.execute({
       sql: "DELETE FROM webauthn_challenges WHERE expires_at <= ?",
-      args: [challenge.expiresAt - 1],
+      args: [now],
     });
     await this.db.execute({
       sql: "INSERT INTO webauthn_challenges(challenge, account_id, purpose, expires_at) VALUES (?, ?, ?, ?)",
@@ -578,7 +579,10 @@ export class MemoryIdentityRepository
     return Promise.resolve(id ? (this.invites.get(id) ?? null) : null);
   }
 
-  insertChallenge(challenge: Challenge): Promise<void> {
+  insertChallenge(challenge: Challenge, now: number): Promise<void> {
+    for (const [key, { expiresAt }] of this.challenges) {
+      if (expiresAt <= now) this.challenges.delete(key);
+    }
     this.challenges.set(challenge.challenge, { ...challenge });
     return Promise.resolve();
   }

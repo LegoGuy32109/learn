@@ -201,12 +201,16 @@ export class PasskeyService {
       })),
       supportedAlgorithmIDs: [-7, -257],
     });
-    await this.repository.insertChallenge({
-      challenge: options.challenge,
-      accountId: account.id,
-      purpose: "register",
-      expiresAt: this.clock() + CHALLENGE_TTL_MS,
-    });
+    const now = this.clock();
+    await this.repository.insertChallenge(
+      {
+        challenge: options.challenge,
+        accountId: account.id,
+        purpose: "register",
+        expiresAt: now + CHALLENGE_TTL_MS,
+      },
+      now,
+    );
     return options;
   }
 
@@ -375,12 +379,16 @@ export class PasskeyService {
       rpID: rp.rpId,
       userVerification: "preferred",
     });
-    await this.repository.insertChallenge({
-      challenge: options.challenge,
-      accountId: null,
-      purpose: "authenticate",
-      expiresAt: this.clock() + CHALLENGE_TTL_MS,
-    });
+    const now = this.clock();
+    await this.repository.insertChallenge(
+      {
+        challenge: options.challenge,
+        accountId: null,
+        purpose: "authenticate",
+        expiresAt: now + CHALLENGE_TTL_MS,
+      },
+      now,
+    );
     return options;
   }
 

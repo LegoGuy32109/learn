@@ -111,7 +111,7 @@ function localId(value) {
 /** @param {string} paragraphs */
 function wordCount(paragraphs) {
   return paragraphs
-    .replace(/<[^>]+>/g, "")
+    .replace(/<[^<>]+>/g, "")
     .trim()
     .split(/\s+/).length;
 }
