@@ -171,6 +171,118 @@
 .setting h3 + p {
   margin: -4px 0 10px;
 }
+/* --- Settings: the labels an account's agents use --- */
+#agent-labels {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.agents .how {
+  color: var(--a-ink-3);
+  font-size: calc(var(--a-fs) * 0.85);
+}
+.agents .row,
+.agents form {
+  display: flex;
+  gap: 8px;
+}
+.agents .go {
+  position: relative;
+  flex: none;
+  width: auto;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: calc(var(--a-fs) * 0.92);
+}
+/* The button is thin; what a finger can hit is not. */
+.agents .go::after {
+  content: "";
+  position: absolute;
+  inset: -4px -3px;
+}
+.agents input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--a-track-edge);
+  border-radius: var(--a-r);
+  background: var(--a-bg);
+  color: var(--a-ink);
+  font: inherit;
+}
+.agents input::placeholder {
+  color: var(--a-ink-3);
+  opacity: 1;
+}
+.labels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--a-line);
+  border-radius: var(--a-r);
+  background: var(--a-surface);
+}
+.labels li + li {
+  border-top: 1px solid var(--a-line);
+}
+.labels .head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+}
+.labels .name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 0 8px 10px;
+  text-align: left;
+  color: var(--a-ink);
+}
+.labels .name > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.labels .name strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.labels .name svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--a-ink-3);
+}
+.labels .name[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.labels .details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 12px 14px;
+}
+.labels .ask {
+  color: var(--a-ink);
+}
+.prompt-text {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: calc(var(--a-r) * 0.8);
+  background: var(--a-codebg);
+  color: var(--a-ink);
+  font-family: var(--a-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 /* A quiet action that still has a full touch target. */
 .textbtn {
   display: inline-flex;
