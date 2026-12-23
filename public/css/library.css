@@ -841,6 +841,10 @@
   display: flex;
   gap: 20px;
 }
+/* The buttons are taller than they look. */
+#notes .acts:last-child {
+  margin-bottom: -10px;
+}
 #notes .acts .textbtn {
   min-height: 44px;
 }
@@ -862,7 +866,8 @@
 #notes textarea {
   display: block;
   width: 100%;
-  min-height: 104px;
+  min-height: 130px;
+  field-sizing: content;
   padding: 9px 12px;
   border: 1px solid var(--a-track-edge);
   border-radius: var(--a-r);
