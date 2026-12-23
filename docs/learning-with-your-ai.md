@@ -1,6 +1,6 @@
 # Learning with your AI
 
-Status: agreed on 2026-12-23, being built in the order at the end, which says how far it is. `docs/api-v1.md` stays the contract
+Status: agreed and built on 2026-12-23, in the order at the end. `docs/api-v1.md` stays the contract
 for what the server does today, and `docs/agent-api.md` the design under this one. When a
 part is built, its contract moves to `docs/api-v1.md`.
 
@@ -434,7 +434,8 @@ GET /api/v1/misses?since={time}   -> { misses: [Miss] }   the last 30 days witho
 ```
 
 A `Miss` is the lesson, the Concept, the stem, what the learner answered, the right answer,
-the belief behind the chosen option, when, and `laterCorrect`.
+the belief behind the chosen option, when, and `laterCorrect`: whether a Question of the same
+Concept was answered right after it.
 
 ### New codes
 
@@ -642,7 +643,7 @@ Small pull requests in this order. Each ships alone, and its migration runs befo
    and the overview's line. The guide says so from here on.
 6. **Built.** **Memory on the server.** Notes, their limits, the guide's lines, undo. Migration 016.
 7. **Built.** **The Memory page.**
-8. **"What's next?"** Wrong answers in words, the guide's section and the schedule in the prompt.
+8. **Built.** **"What's next?"** Wrong answers in words, the guide's section and the schedule in the prompt.
    Migration 017.
 
 Deleting comes first because it is small. Threads come next because they help from the first day

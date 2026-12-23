@@ -433,6 +433,7 @@ it opens. It never prints the label.
 | read the shelf and the tags | `GET /api/v1/shelf`, `GET /api/v1/tags` |
 | read lessons in full, archived ones included | `GET /api/v1/lessons`, `/lessons/{id}`, `/lessons/{id}/revisions/{id}` |
 | read progress and submitted answers | `GET /api/v1/progress/*` |
+| read the learner's wrong answers in words | `GET /api/v1/misses` |
 | read what the learner wrote for it | `GET /api/v1/comments` |
 | reply to a comment and settle its thread | `POST /api/v1/comments/{id}/replies`, `PUT /api/v1/comments/{id}/settled` |
 | read, save, replace and retire notes about the learner | `/api/v1/memory` |
@@ -817,6 +818,27 @@ GET  /api/v1/progress/checkpoint?revision=&epoch=                         -> { c
   greater event ID as a deterministic last resort, so the browser and the server
   agree without trusting either clock alone. The same rule lives in
   `src/shared/learning/sync.js` and runs on both sides.
+
+### Wrong answers
+
+```text
+GET /api/v1/misses?since={time}   -> { misses: [Miss] }
+```
+
+The Questions the learner did not get right, in words, for an agent that suggests the next lesson.
+A session, a token with `lessons:read` or a label reads it. Without `since` it covers the last 30
+days. At most 50 come back, the last one first, and none from a deleted lesson.
+
+| Field | Holds |
+| --- | --- |
+| `answerId` | The answer's event ID, which a note can name in `evidence` |
+| `lessonId`, `lesson`, `concept` | The lesson, its title and the Concept's title |
+| `questionId`, `stem` | The Question as the learner saw it, in the revision they were on |
+| `answered` | The option's text or what they typed, or null for "I don't know" |
+| `right` | The right answer |
+| `belief` | The misconception that leads to the option they chose, when the lesson names one |
+| `answeredAt` | When |
+| `laterCorrect` | Whether they answered a Question of the same Concept right after that |
 
 ### Corrections
 

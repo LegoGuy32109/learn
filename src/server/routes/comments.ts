@@ -22,7 +22,7 @@ import {
 } from "../agents/access.ts";
 import type { ThreadBefore } from "../agents/undo.ts";
 import type { Dependencies } from "../dependencies.ts";
-import { json, jsonBody, problem } from "../http.ts";
+import { json, jsonBody, problem, time } from "../http.ts";
 import {
   type CommentQuery,
   type ReplyOutcome,
@@ -47,12 +47,6 @@ function onePage(found: CommentReply[]): CommentReply[] {
     return index === COMMENTS_PAGE || (index > 0 && bytes > PAGE_BYTES);
   });
   return end < 0 ? found : found.slice(0, end);
-}
-
-/** A time as an agent writes it: ISO 8601, or milliseconds. */
-function time(text: string): number | null {
-  const value = /^\d+$/.test(text) ? Number(text) : Date.parse(text);
-  return Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 /** The cursor is opaque to the caller: the last comment's change and ID. */

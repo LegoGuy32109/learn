@@ -73,7 +73,7 @@ export interface RevisionContent {
   lessonId: string;
   revisionId: string;
   revisionNumber: number;
-  content: Taught;
+  content: Taught & Pick<Lesson, "title">;
 }
 
 /**

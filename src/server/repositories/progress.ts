@@ -92,6 +92,12 @@ export interface ProgressRepository {
     afterSeq: number,
     limit: number,
   ): Promise<{ events: StoredSyncEvent[]; hasMore: boolean }>;
+  /** The answers to Questions received since a time, the last one first. */
+  answers(
+    accountId: string,
+    since: number,
+    limit: number,
+  ): Promise<StoredSyncEvent[]>;
   /** Whether one of these is an answer the account gave to a Question. */
   answered(accountId: string, eventIds: string[]): Promise<boolean>;
   /** Every event in the scope, in arrival order, for rebuilding a projection. */
@@ -407,6 +413,18 @@ export class TursoProgressRepository implements ProgressRepository {
     return { events: events.slice(0, limit), hasMore: events.length > limit };
   }
 
+  async answers(
+    accountId: string,
+    since: number,
+    limit: number,
+  ): Promise<StoredSyncEvent[]> {
+    const result = await this.db.execute({
+      sql: "SELECT * FROM progress_events WHERE account_id = ? AND received_at >= ? AND type = 'question_answered' ORDER BY received_at DESC, seq DESC LIMIT ?",
+      args: [accountId, since, limit],
+    });
+    return result.rows.map((row) => rowEvent(row as Record<string, unknown>));
+  }
+
   async answered(accountId: string, eventIds: string[]): Promise<boolean> {
     if (!eventIds.length) return false;
     const result = await this.db.execute({
@@ -555,6 +573,27 @@ export class MemoryProgressRepository
         structuredClone(row),
       );
     return Promise.resolve({ events, hasMore: matching.length > limit });
+  }
+
+  answers(
+    accountId: string,
+    since: number,
+    limit: number,
+  ): Promise<StoredSyncEvent[]> {
+    return Promise.resolve(
+      this.tables.learning
+        .filter(
+          (row) =>
+            row.accountId === accountId &&
+            row.receivedAt >= since &&
+            row.event.type === "question_answered",
+        )
+        .reverse()
+        .slice(0, limit)
+        .map(({ accountId: _account, lessonId: _lesson, ...row }) =>
+          structuredClone(row),
+        ),
+    );
   }
 
   answered(accountId: string, eventIds: string[]): Promise<boolean> {
