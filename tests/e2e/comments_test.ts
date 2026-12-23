@@ -106,6 +106,54 @@ const highlight = (page: Page) => page.locator(".cardbody .commented");
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Comment for your agent" });
 
+test("for a finger the toolbar stands above the text, clear of the phone's own menu", async () => {
+  await world(async ({ browser, origin, signIn }) => {
+    const context = await browser.newContext(PHONE);
+    await signIn(context);
+    const page = await context.newPage();
+    await openCard(page, origin);
+    await page.touchscreen.tap(195, 700);
+    /** Where the toolbar is, with the selected words this far from the top of the screen. */
+    const placed = async (top: number) => {
+      await page.evaluate((to) => {
+        getSelection()!.removeAllRanges();
+        const card = document.querySelector<HTMLElement>(".cardbody")!;
+        card.style.translate = "";
+        const text = card.querySelector("[data-part]")!;
+        const range = document.createRange();
+        range.setStart(text.firstChild!, 0);
+        range.setEnd(text.firstChild!, 5);
+        card.style.translate = `0 ${to - range.getBoundingClientRect().top}px`;
+      }, top);
+      await expect(bar(page)).toBeHidden();
+      await select(page, CARD.heading.slice(0, 5));
+      await expect(bar(page)).toBeVisible();
+      return await page.evaluate(() => {
+        const box = document
+          .querySelector(".quotebar")!
+          .getBoundingClientRect();
+        const text = getSelection()!.getRangeAt(0).getBoundingClientRect();
+        return {
+          above: text.top - box.bottom,
+          under: box.top - text.bottom,
+          onScreen: box.top >= 8 && box.bottom <= innerHeight - 8,
+        };
+      });
+    };
+    // An iPhone's menu reaches about 60 pixels from the text.
+    const middle = await placed(400);
+    expect(middle).toMatchObject({ onScreen: true });
+    expect(middle.above).toBeGreaterThanOrEqual(12);
+    expect(middle.above).toBeLessThanOrEqual(24);
+    const low = await placed(780);
+    expect(low).toMatchObject({ onScreen: true });
+    expect(low.above).toBeGreaterThanOrEqual(70);
+    const high = await placed(20);
+    expect(high).toMatchObject({ onScreen: true });
+    expect(high.under).toBeGreaterThanOrEqual(70);
+  });
+});
+
 test("a comment on a Card stays highlighted and reaches the agent, edited and deleted too", async () => {
   await world(async ({ browser, origin, read, signIn }) => {
     const context = await browser.newContext(PHONE);
@@ -116,14 +164,6 @@ test("a comment on a Card stays highlighted and reaches the agent, edited and de
     await page.touchscreen.tap(195, 700);
     await select(page, WORDS);
     await expect(bar(page)).toBeVisible();
-    // Under the selection and its handles; the phone's own menu stands above it.
-    const gap = await page.evaluate(
-      () =>
-        document.querySelector(".quotebar")!.getBoundingClientRect().top -
-        getSelection()!.getRangeAt(0).getBoundingClientRect().bottom,
-    );
-    expect(gap).toBeGreaterThanOrEqual(33);
-
     await bar(page).getByRole("button", { name: "Comment" }).tap();
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveAttribute(

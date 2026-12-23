@@ -477,6 +477,8 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 
 The learner highlights text in a Card and leaves a comment about it for their agents. The
 commented text stays highlighted, and choosing it opens the comment, to edit or delete.
+With a mouse the buttons stand under the highlighted text. On a touch screen they stand above
+it, because a phone draws its own menu over the page below.
 
 ```text
 GET    /api/v1/comments?since={time}&until={time}&surface={surface}&cursor={cursor}
@@ -676,7 +678,8 @@ deployment revision that served it (`local` outside Vercel).
 ## Compatibility
 
 The server redeploys within a minute of a change. An installed phone runs its cached copy of the
-application until the learner accepts "Update ready", which can be days or weeks later. Every
+application until the learner opens it again or accepts "Update ready", which can be days or weeks
+later. Every
 change to `/api/v1` therefore has to work for every copy still installed, and for every agent that
 already calls the API.
 

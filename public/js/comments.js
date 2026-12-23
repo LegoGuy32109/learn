@@ -25,10 +25,14 @@ const COPY =
   "M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1";
 /** How long a selection has to stand still, so the toolbar does not chase a finger. */
 const STILL_MS = 200;
-/** Room for the handles under a selection made with a finger. */
-const HANDLES = 34;
-/** What a phone's own selection menu needs. It stands above the selection, or below when there is no room. */
-const MENU = 64;
+/** Between a selection made with a finger and the toolbar: room for the handle at its start. */
+const HANDLE = 20;
+/**
+ * How far a phone's own menu for the selection reaches. An iPhone puts it under the text, over anything
+ * of ours, and above the text when it has less than ROOM below.
+ */
+const MENU = 76;
+const ROOM = 120;
 
 /** @type {HTMLElement|null} */
 let surface = null;
@@ -40,7 +44,7 @@ let records = [];
 let chosen = null;
 /** The highlights are out of date, and wait until nothing is selected. */
 let stale = false;
-let touch = false;
+let touch = matchMedia("(pointer: coarse)").matches;
 let pressed = false;
 /** A press on the toolbar can drop the selection before its click arrives. */
 let holding = false;
@@ -217,14 +221,22 @@ function hideBar() {
   if (stale) draw();
 }
 
-/** Below the selection, clear of a finger's handles and of the phone's own menu. */
+/**
+ * Under the selection with a mouse, and above it for a finger, where the phone's own menu is not. Low on
+ * the screen that menu is above too, and the toolbar stands higher. With no room above, it goes below
+ * the menu.
+ */
 function positionBar() {
   const box = getSelection()?.getRangeAt(0).getBoundingClientRect();
   if (!box) return;
   const { width, height } = bar.getBoundingClientRect();
-  const gap = !touch ? 8 : box.top < MENU + 8 ? HANDLES + MENU : HANDLES;
+  // The style sheet puts the clock and the camera of the phone in this margin.
+  const highest = parseFloat(getComputedStyle(bar).scrollMarginTop) + 8;
   const lowest = innerHeight - height - 8;
-  const top = Math.min(box.bottom + gap, lowest);
+  const gap = innerHeight - box.bottom < ROOM ? MENU : HANDLE;
+  const above = box.top - gap - height;
+  const under = box.bottom + (touch ? MENU : 8);
+  const top = touch && above >= highest ? above : Math.min(under, lowest);
   const left = Math.min(
     Math.max(box.left + box.width / 2 - width / 2, 8),
     document.documentElement.clientWidth - width - 8,
@@ -264,13 +276,12 @@ async function copy(text) {
   }
 }
 
-// The text stays selected while a button is pressed.
-for (const name of ["pointerdown", "mousedown"]) {
-  bar.addEventListener(name, (event) => {
-    event.preventDefault();
-    holding = true;
-  });
-}
+// The text stays selected while a button is pressed. Only the mouse event is stopped: Safari sends no
+// click after a touch whose pointer event was.
+bar.addEventListener("mousedown", (event) => {
+  event.preventDefault();
+  holding = true;
+});
 bar.addEventListener("click", async (event) => {
   holding = false;
   const target = /** @type {Element} */ (event.target);
