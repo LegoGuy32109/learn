@@ -81,6 +81,9 @@ export function renderSettings(root, nav) {
   const deleted = nav.account.signedIn
     ? '<section class="setting agents" aria-labelledby="deleted-label"><h2 id="deleted-label">Deleted lessons</h2><p>Lessons an agent deleted wait there. You restore them or delete them for good.</p><button class="go quiet" data-action="deleted">Open deleted lessons</button></section>'
     : "";
+  const memory = nav.account.signedIn
+    ? '<section class="setting agents" aria-labelledby="memory-label"><h2 id="memory-label">Memory</h2><p>What your agents noted about you, for the next lesson. You can edit or delete all of it.</p><button class="go quiet" data-action="memory">Open memory</button></section>'
+    : "";
   const account = `<section class="setting" aria-labelledby="account-label"><h2 id="account-label">Account</h2>${accountPanel(
     nav.account,
   )}${nav.account.signedIn ? '<div class="agents" id="end-account"></div>' : ""}</section>`;
@@ -90,7 +93,7 @@ export function renderSettings(root, nav) {
   root.innerHTML = `<section class="page overview settings"><div class="topbar">${backButton(
     "shelf",
     "Back to shelf",
-  )}<h1>Settings</h1></div>${appearance}${nav.account.signedIn ? AGENTS_SECTION + deleted + DEVICES_SECTION : ""}${account}</section>`;
+  )}<h1>Settings</h1></div>${appearance}${nav.account.signedIn ? AGENTS_SECTION + memory + deleted + DEVICES_SECTION : ""}${account}</section>`;
   if (nav.account.signedIn) {
     mountAgents(root, () => nav.reloadShelf());
     mountDevices(root);
@@ -117,6 +120,7 @@ export function renderSettings(root, nav) {
 function handle(action, root, nav) {
   if (action === "shelf") return nav.show("shelf", "/");
   if (action === "deleted") return nav.show("deleted", "/deleted");
+  if (action === "memory") return nav.show("memory", "/memory");
   const [kind, value] = action.split(":");
   const theme = readTheme();
   const accent = ACCENTS.find((name) => name === value);
