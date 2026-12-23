@@ -82,6 +82,20 @@ They are stored beside the text and not in it:
 of text. An installed copy of the application from before this then shows the text and leaves
 the media out. A list that mixes both would break that copy. *Proposal.*
 
+### Continue shows only at the bottom of a Card that scrolls
+
+Media makes Cards longer, so a learner could tap **Continue** without seeing the rest.
+
+- **Continue** and **Back** stay where they are today: in the page, under the last paragraph,
+  and never pinned to the screen. On a Card that fits, they show at once. On a longer one, the
+  learner meets them at the bottom.
+- No script hides the button. So a Card that grows when a Score draws, or a phone that turns,
+  only moves it, and it can always be reached. A keyboard and a screen reader find it after the
+  text.
+- While part of a Card is below the screen, the bottom edge fades to show that there is more.
+  The fade takes no taps, and it goes when the buttons come into view. *Proposal.*
+- This holds for every Card, with media or without.
+
 ### Sound plays with the iPhone on silent
 
 After the learner taps, the sound plays even when the phone's ringer is off. The application
