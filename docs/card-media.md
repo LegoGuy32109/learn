@@ -1,8 +1,8 @@
 # Sound and Slides in lessons
 
-Status: a complete design of 2026-12-23. Nothing here is built. "What to build", near the end, has
-the order. Lines marked *Proposal* are details the owner of the site has not decided. Everything
-else is decided or follows from a decision. When a part is built, its contract moves to
+Status: agreed on 2026-12-23, being built in the order of "What to build", near the end, which says
+how far it is. Lines marked *Proposal* are details the owner of the site was shown and did not
+object to. Everything else is decided or follows from a decision. When a part is built, its contract moves to
 `docs/api-v1.md` and the guide, where agents read it.
 
 ## Purpose
