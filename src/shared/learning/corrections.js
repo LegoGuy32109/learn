@@ -89,7 +89,7 @@ export function applies(lesson, revisions, events) {
  * @param {readonly LearningEvent[]} events
  * @returns {T | null}
  */
-export function standing(lessons, events) {
+export function settledOn(lessons, events) {
   const revisions = new Map(lessons.map((one) => [one.revisionId, one]));
   return lessons.find((one) => applies(one, revisions, events)) ?? null;
 }

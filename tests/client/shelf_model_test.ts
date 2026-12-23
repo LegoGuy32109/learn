@@ -6,6 +6,7 @@ import { ok as assert } from "node:assert/strict";
 import { DEMO_LESSON as fixture } from "../support/demo-lesson.ts";
 import {
   buildShelf,
+  correctedTo,
   discardTo,
   pinOnOpen,
 } from "../../src/client/library/shelf-model.js";
@@ -117,10 +118,11 @@ test("a guest sees only what this device cached, and evidence pins the revision 
   expect(shelf[0].latestRevisionId).toStrictEqual(null);
 });
 
-test("Outdated appears only when progress exists on an older revision than the server's newest", () => {
+test("Outdated appears only when the server's newest revision is another lesson than the one started", () => {
   const input = {
     cached: [revision(LESSON, R1, "Old")],
-    remote: [remote(LESSON, R2, "New", 10)],
+    // Counted for the old revision: the newest one lacks a Concept that was started.
+    remote: [{ ...remote(LESSON, R2, "New", 10), progress: counted(R1) }],
     streams: [{ id: LESSON, revisionId: R1, epoch: 0 }],
     learningEvents: [started(R1)],
   };
@@ -142,6 +144,59 @@ test("Outdated appears only when progress exists on an older revision than the s
     unstarted.lesson,
     "the newest revision is not cached yet",
   ).toStrictEqual(null);
+});
+
+test("a corrected lesson is not outdated, and counts as the server says until this device has moved", () => {
+  const [first] = revision(LESSON, R1, "Old").lesson.concepts;
+  const seen = first.cards.map((card) => ({
+    ...started(R1),
+    type: "card_seen",
+    conceptId: first.id,
+    cardId: card.id,
+  }));
+  const input = {
+    cached: [revision(LESSON, R1, "Old")],
+    remote: [remote(LESSON, R2, "New", 10)],
+    streams: [{ id: LESSON, revisionId: R1, epoch: 0 }],
+    learningEvents: [started(R1), ...seen],
+  };
+  // The server has not counted this device's events yet, so nothing is known: not outdated.
+  expect(buildShelf(input)[0]).toMatchObject({
+    revisionId: R1,
+    outdated: false,
+    state: "in_progress",
+  });
+  const progress = counted(R2, { conceptsLearned: 1, toRedo: 1 });
+  expect(
+    buildShelf({
+      ...input,
+      remote: [{ ...remote(LESSON, R2, "New", 10), progress }],
+    })[0],
+  ).toMatchObject({ outdated: false, conceptsLearned: 1 });
+
+  // Moved: the pin and the content are the newest, and what was read before still counts.
+  const newest = revision(LESSON, R2, "New");
+  const [moved] = buildShelf({
+    ...input,
+    cached: [...input.cached, newest],
+    streams: [{ id: LESSON, revisionId: R2, epoch: 0 }],
+  });
+  expect(moved).toMatchObject({ revisionId: R2, title: "New" });
+  expect(moved.progress.cardsSeen.size).toBe(first.cards.length);
+
+  // The newest is on the device and lacks the started Concept: the learner stays.
+  const another = structuredClone(newest);
+  another.lesson.concepts.shift();
+  expect(
+    buildShelf({ ...input, cached: [...input.cached, another] })[0],
+  ).toMatchObject({ revisionId: R1, outdated: true });
+  const contents = (lesson: typeof newest.lesson) =>
+    new Map([input.cached[0].lesson, lesson].map((it) => [it.revisionId, it]));
+  const [entry] = buildShelf(input);
+  const to = (lesson: typeof newest.lesson) =>
+    correctedTo(entry, lesson, contents(lesson), input.learningEvents);
+  expect(to(newest.lesson)).toBe(newest.lesson);
+  expect(to(another.lesson)).toBeNull();
 });
 
 test("evidence from another epoch or revision never counts", () => {
@@ -202,6 +257,7 @@ const counted = (
     started: boolean;
     cardsSeen: number;
     conceptsLearned: number;
+    toRedo: number;
   }> = {},
 ) => ({
   revisionId,
@@ -303,7 +359,13 @@ test("after an undo, progress on the original revision is not outdated", () => {
   const build = (sameAsLatest: string[]) =>
     buildShelf({
       cached: [revision(LESSON, R1, "Undone")],
-      remote: [{ ...remote(LESSON, R2, "Undone", 1000), sameAsLatest }],
+      remote: [
+        {
+          ...remote(LESSON, R2, "Undone", 1000),
+          sameAsLatest,
+          progress: counted(R1),
+        },
+      ],
       streams: [{ id: LESSON, revisionId: R1, epoch: 0 }],
       learningEvents: [started(R1)],
     })[0];

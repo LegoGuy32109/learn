@@ -62,6 +62,8 @@ export interface PullReply {
   cursor: string;
   hasMore: boolean;
   stream: StreamState | null;
+  /** The Lesson's newest revision, when the pull named the Lesson. */
+  newestRevisionId?: string;
 }
 
 /** `GET /api/v1/progress/checkpoint`: the canonical resume position for one revision and epoch. */

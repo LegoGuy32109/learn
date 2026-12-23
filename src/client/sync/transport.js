@@ -15,7 +15,7 @@
 
 /** @typedef {{ ok: true, accepted: number, duplicates: number, stream: StreamState|null }} Pushed */
 /** @typedef {import("../learning/session.js").RecordedEvent} RecordedEvent */
-/** @typedef {{ ok: true, events: RecordedEvent[], cursor: string, hasMore: boolean, stream: StreamState|null }} Pulled */
+/** `newest` is the Lesson's newest revision. @typedef {{ ok: true, events: RecordedEvent[], cursor: string, hasMore: boolean, stream: StreamState|null, newest: string|null }} Pulled */
 
 import { apiFetch } from "../api.js";
 import { field, isRecord } from "../../shared/json.js";
@@ -144,15 +144,16 @@ export function createTransport(
     },
 
     /**
-     * Read one page after `cursor`. The cursor is opaque: it goes back exactly as it came.
+     * Read one page of a Lesson's events after `cursor`, those of every revision. The cursor is
+     * opaque: it goes back exactly as it came.
      * @param {string} store
-     * @param {{ lessonRevisionId: string, epoch: number }} scope
+     * @param {{ lessonId: string, epoch: number }} scope
      * @param {string} cursor
      * @returns {Promise<Pulled|Failure>}
      */
     async pull(store, scope, cursor) {
       const query = new URLSearchParams({
-        revision: scope.lessonRevisionId,
+        lesson: scope.lessonId,
         epoch: String(scope.epoch),
       });
       if (cursor) query.set("cursor", cursor);
@@ -188,6 +189,10 @@ export function createTransport(
         cursor: String(body.cursor ?? cursor),
         hasMore: body.hasMore === true,
         stream: isStreamState(body.stream) ? body.stream : null,
+        newest:
+          typeof body.newestRevisionId === "string"
+            ? body.newestRevisionId
+            : null,
       };
     },
   };

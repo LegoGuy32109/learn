@@ -133,6 +133,7 @@ function pullPage(
   hasMore: boolean,
   cursorIn: number,
   stream: ProgressStream | null,
+  newestRevisionId?: string,
 ): PullReply {
   const last = events.at(-1)?.seq ?? cursorIn;
   return {
@@ -140,6 +141,7 @@ function pullPage(
     cursor: encodeCursor(last),
     hasMore,
     stream: publicStream(stream),
+    newestRevisionId,
   };
 }
 
@@ -244,10 +246,11 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
   ) => {
     const url = new URL(request.url);
     const named = lessons ? url.searchParams.get("lesson") : null;
-    if (
-      named !== null &&
-      !(await dependencies.lessons.owns(accountId, named))
-    ) {
+    const newest =
+      named === null
+        ? undefined
+        : await dependencies.lessons.newestOf(accountId, named);
+    if (newest === null) {
       return problem(404, "Not found", "Lesson was not found.", {
         code: "revision.unknown",
       });
@@ -276,7 +279,7 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
     const scope: Evidence = revision
       ? { lessonRevisionId: revision.revisionId, epoch }
       : { lessonId, epoch };
-    return { url, stream, scope };
+    return { url, stream, scope, newest };
   };
 
   const pull = (stream: StreamName) =>
@@ -316,7 +319,7 @@ export function progressRoutes(dependencies: Dependencies): Route[] {
           limit,
         );
         return privateJson(
-          pullPage(page.events, page.hasMore, after, read.stream),
+          pullPage(page.events, page.hasMore, after, read.stream, read.newest),
         );
       },
     );

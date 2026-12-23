@@ -32,6 +32,14 @@ import { plainAsMarkup } from "../../shared/lessons/markup.js";
 /** @typedef {{ seed: number, attemptId: string }} Attempt */
 
 /**
+ * How far the learner got, which decides where the lesson goes next.
+ * @typedef {object} Standing
+ * @property {ReadonlySet<string>} cardsSeen
+ * @property {ReadonlySet<string>} learnedConcepts
+ * @property {readonly string[]} redo  Concepts whose Questions come back after a correction
+ */
+
+/**
  * What the screen functions read, so the learning flow and the drill flow share them.
  * @typedef {object} Position
  * @property {string} screen
@@ -201,11 +209,14 @@ export function wrapUpQuestionId(lesson, concept, seed) {
  * Begin the Wrap-up: one Question per Concept in authored Concept order.
  * @param {Lesson} lesson
  * @param {Attempt} attempt
+ * @param {ReadonlySet<string>} [learned]  Concepts it does not ask about anymore
  * @returns {Flow}
  */
-export function startWrapUp(lesson, attempt) {
-  const queue = lesson.concepts.map((concept, index) =>
-    wrapUpQuestionId(lesson, concept, attempt.seed + index),
+export function startWrapUp(lesson, attempt, learned = new Set()) {
+  const queue = lesson.concepts.flatMap((concept, index) =>
+    learned.has(concept.id)
+      ? []
+      : [wrapUpQuestionId(lesson, concept, attempt.seed + index)],
   );
   const position = { conceptIndex: lesson.concepts.length - 1, cardIndex: 0 };
   const attemptFields = {
@@ -224,17 +235,72 @@ export function startWrapUp(lesson, attempt) {
   };
 }
 
+/** What the learner has done by the time a lesson read from the start is at `flow`. @param {Lesson} lesson @param {Flow} flow @returns {Standing} */
+function walked(lesson, flow) {
+  const done = flow.flowKind === "wrap_up" ? lesson.concepts : [];
+  const read = lesson.concepts.slice(0, flow.conceptIndex + 1);
+  return {
+    cardsSeen: new Set(
+      [...read, ...done].flatMap(({ cards }) => cards.map(({ id }) => id)),
+    ),
+    learnedConcepts: new Set(done.map(({ id }) => id)),
+    redo: [],
+  };
+}
+
 /**
- * Continue from a Card: the next Card, or the Concept Check after the last one. While the learner
- * is looking back at Cards they already read (a `detour` is set), the last Card returns to the
- * Question or Card the look-back started from instead of opening a new Check.
+ * What comes after a Concept: the first Card not read yet, then the Check of each Concept to redo,
+ * then the Wrap-up over the Concepts that are not learned, then the summary.
  * @param {Lesson} lesson
- * @param {Flow} flow
+ * @param {Standing} standing
  * @param {Attempt} attempt
  * @returns {Flow}
  */
-export function continueFromCard(lesson, flow, attempt) {
+export function nextStep(lesson, standing, attempt) {
+  for (const [conceptIndex, { cards }] of lesson.concepts.entries()) {
+    const cardIndex = cards.findIndex(({ id }) => !standing.cardsSeen.has(id));
+    if (cardIndex !== -1) return { ...cardsFlow(conceptIndex), cardIndex };
+  }
+  const again = lesson.concepts.findIndex(({ id }) =>
+    standing.redo.includes(id),
+  );
+  if (again !== -1) return startCheck(lesson, cardsFlow(again), attempt);
+  const { learnedConcepts } = standing;
+  if (lesson.concepts.every(({ id }) => learnedConcepts.has(id))) {
+    return {
+      ...cardsFlow(lesson.concepts.length - 1),
+      screen: "summary",
+      flowKind: "wrap_up",
+    };
+  }
+  return startWrapUp(lesson, attempt, learnedConcepts);
+}
+
+/**
+ * Continue from a Card: the next Card, or the Concept Check after the last one. While the learner
+ * is looking back at Cards they already read (a `detour` is set), the last Card returns to the
+ * Question or Card the look-back started from instead of opening a new Check. A Card that a
+ * correction added to a learned Concept is read, and its Questions are not asked again.
+ * @param {Lesson} lesson
+ * @param {Flow} flow
+ * @param {Attempt} attempt
+ * @param {Standing} [standing]  Omitted, the learner reads the lesson from the start
+ * @returns {Flow}
+ */
+export function continueFromCard(
+  lesson,
+  flow,
+  attempt,
+  standing = walked(lesson, flow),
+) {
   const concept = lesson.concepts[flow.conceptIndex];
+  if (
+    !flow.detour &&
+    standing.learnedConcepts.has(concept.id) &&
+    concept.cards.every(({ id }) => standing.cardsSeen.has(id))
+  ) {
+    return nextStep(lesson, standing, attempt);
+  }
   if (flow.cardIndex < concept.cards.length - 1) {
     return { ...flow, cardIndex: flow.cardIndex + 1 };
   }
@@ -334,13 +400,19 @@ export function submitAnswer(lesson, flow, answer, idk) {
 }
 
 /**
- * Leave feedback: retry from the Concept, move to the next Concept, start the Wrap-up, or finish.
+ * Leave feedback: retry from the Concept, move to the next step, or finish.
  * @param {Lesson} lesson
  * @param {Flow} flow
  * @param {Attempt} attempt
+ * @param {Standing} [standing]  Omitted, the learner reads the lesson from the start
  * @returns {Flow}
  */
-export function advance(lesson, flow, attempt) {
+export function advance(
+  lesson,
+  flow,
+  attempt,
+  standing = walked(lesson, flow),
+) {
   const feedback = flow.feedback ?? { correct: false, idk: false };
   if (flow.flowKind === "check") {
     const next = advanceCheck({
@@ -349,18 +421,19 @@ export function advance(lesson, flow, attempt) {
       idk: feedback.idk,
     });
     if (!next.done) return { ...flow, queue: next.queue, feedback: null };
-    if (flow.conceptIndex === lesson.concepts.length - 1) {
-      return startWrapUp(lesson, attempt);
-    }
-    return cardsFlow(flow.conceptIndex + 1);
+    return nextStep(lesson, standing, attempt);
   }
   const next = advanceWrapUp({
     queue: flow.queue,
     correct: feedback.correct,
     seed: flow.seed,
   });
-  const screen = next.done ? "summary" : "question";
-  return { ...flow, screen, queue: next.queue, feedback: null };
+  if (!next.done) return { ...flow, queue: next.queue, feedback: null };
+  // An answer from another device, or a correction, can have brought a Concept back meanwhile.
+  const after = nextStep(lesson, standing, attempt);
+  return after.screen === "summary"
+    ? { ...flow, screen: "summary", queue: [], feedback: null }
+    : after;
 }
 
 /**

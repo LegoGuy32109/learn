@@ -33,6 +33,14 @@ const STORES = ["learning_events", "navigation_events"];
 /** @typedef {{ lessonId: string, lessonRevisionId: string, epoch: number }} Scope */
 
 /**
+ * Makes sure this device has the content of these revisions, which the events mean nothing without.
+ * @callback HoldRevisions
+ * @param {string} lessonId
+ * @param {string[]} revisionIds
+ * @returns {Promise<{ status: number, message: string } | null>}  Why it does not, or null
+ */
+
+/**
  * Whether the same request can succeed later: no network, a server error, or too many requests from
  * this address (429, which the firewall sends before the application runs). Anything else is final.
  * @param {import("./transport.js").Failure} failure
@@ -64,6 +72,7 @@ function isTransient({ status }) {
  * @param {SyncStore} options.repository
  * @param {import("./transport.js").Transport} options.transport
  * @param {(state: SyncState) => void} options.onStatus
+ * @param {HoldRevisions} [options.hold]
  * @param {Timers} [options.timers]
  * @param {() => number} [options.random]
  */
@@ -71,6 +80,7 @@ export function createSyncClient({
   repository,
   transport,
   onStatus,
+  hold = () => Promise.resolve(null),
   timers = {
     set: (work, delay) => setTimeout(work, delay),
     clear: (handle) => clearTimeout(/** @type {number} */ (handle)),
@@ -82,6 +92,8 @@ export function createSyncClient({
   let scope = null;
   /** @type {(() => Promise<void>)|null} */
   let onMerged = null;
+  /** @type {((revisionId: string) => Promise<void>)|null} */
+  let onNewest = null;
   let busy = false;
   let pending = false;
   let attempt = 0;
@@ -120,8 +132,7 @@ export function createSyncClient({
   }
 
   /** @param {string} store */
-  const cursorKey = (store) =>
-    `${store}:${scope?.lessonRevisionId}:${scope?.epoch}`;
+  const cursorKey = (store) => `${store}:${scope?.lessonId}:${scope?.epoch}`;
 
   /**
    * Upload every outbox entry, grouped by stream, revision and epoch, in bounded batches. `failure`
@@ -196,6 +207,8 @@ export function createSyncClient({
     if (!scope) return { failure: null, stale: false, merged: 0 };
     const current = scope;
     let merged = 0;
+    /** @type {string|null} */
+    let newest = null;
     for (const store of STORES) {
       const known = new Set(
         (await repository.events(store)).map((event) => event.id),
@@ -217,6 +230,20 @@ export function createSyncClient({
         const fresh = page.events.filter(
           (event) => typeof event?.id === "string" && !known.has(event.id),
         );
+        const missing = await hold(current.lessonId, [
+          ...new Set(fresh.map((event) => event.lessonRevisionId)),
+        ]);
+        if (missing) {
+          /** @type {import("./transport.js").Failure} */
+          const failure = {
+            ok: false,
+            code: "revision",
+            stream: null,
+            ...missing,
+          };
+          return { failure, stale: false, merged };
+        }
+        newest = page.newest;
         for (const event of fresh) known.add(event.id);
         await repository.appendRemote(store, fresh);
         merged += fresh.length;
@@ -225,6 +252,7 @@ export function createSyncClient({
         if (!page.hasMore) break;
       }
     }
+    if (newest && scope === current) await onNewest?.(newest);
     return { failure: null, stale: false, merged };
   }
 
@@ -306,10 +334,13 @@ export function createSyncClient({
      * outbox. `onMerged` runs after remote events were stored, so the session can replay the reducers.
      * @param {Scope|null} next
      * @param {(() => Promise<void>)|null} [merged]
+     * @param {((revisionId: string) => Promise<void>)|null} [newest]  Told the Lesson's newest
+     *   revision after each pull
      */
-    attach(next, merged = null) {
+    attach(next, merged = null, newest = null) {
       scope = next;
       onMerged = merged;
+      onNewest = newest;
       if (enabled) {
         setState({
           status: state.status === "hidden" ? "local" : state.status,

@@ -207,8 +207,8 @@ export interface LessonRepository {
     accountId: string,
     revisionId: string,
   ): Promise<StoredRevision | null>;
-  /** Whether the lesson is the account's, deleted or not. */
-  owns(accountId: string, lessonId: string): Promise<boolean>;
+  /** The newest revision of a lesson of the account, deleted or not. Null when it has no such lesson. */
+  newestOf(accountId: string, lessonId: string): Promise<string | null>;
   /** What these revisions teach, those of deleted lessons too. */
   contents(
     accountId: string,
@@ -632,12 +632,12 @@ export class TursoLessonRepository implements LessonRepository {
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
   }
 
-  async owns(accountId: string, lessonId: string): Promise<boolean> {
+  async newestOf(accountId: string, lessonId: string): Promise<string | null> {
     const result = await this.db.execute({
-      sql: "SELECT 1 FROM lessons WHERE id = ? AND owner_account_id = ?",
+      sql: "SELECT r.id FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.lesson_id = ? AND l.owner_account_id = ? ORDER BY r.revision_number DESC LIMIT 1",
       args: [lessonId, accountId],
     });
-    return result.rows.length > 0;
+    return result.rows.length ? String(result.rows[0].id) : null;
   }
 
   async contents(
@@ -1109,8 +1109,12 @@ export class FixtureLessonRepository
     );
   }
 
-  owns(accountId: string, lessonId: string): Promise<boolean> {
-    return Promise.resolve(this.owners.get(lessonId) === accountId);
+  newestOf(accountId: string, lessonId: string): Promise<string | null> {
+    return Promise.resolve(
+      this.owners.get(lessonId) === accountId
+        ? (this.newest(lessonId)?.revisionId ?? null)
+        : null,
+    );
   }
 
   contents(

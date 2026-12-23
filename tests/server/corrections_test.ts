@@ -288,6 +288,8 @@ describe.each(STORAGES)("over %s storage", (storage) => {
     expect(all.events).toHaveLength(one.events.length + 1);
     expect(all.events.at(-1)!.lessonRevisionId).toBe(second.revisionId);
     expect(all.stream?.lessonId).toBe(first.lessonId);
+    expect(all.newestRevisionId).toBe(second.revisionId);
+    expect(one.newestRevisionId).toBeUndefined();
     const paged: unknown[] = [];
     let cursor = "";
     for (let more = true; more;) {

@@ -236,7 +236,11 @@ export function tracesOf(lessonId, contents) {
       revisions.add(field(stream, "revisionId"));
     }
   }
-  /** Projections and cursors are keyed `<kind>:<revision>:<epoch>`. @param {unknown} record */
+  /**
+   * Projections are keyed `<kind>:<revision>:<epoch>`, and cursors `<store>:<lesson>:<epoch>`, or with
+   * the revision from an earlier build.
+   * @param {unknown} record
+   */
   const keyed = (record) => String(field(record, "id")).split(":")[1];
   /** @type {Record<string, (record: unknown) => boolean>} */
   const belongs = {
@@ -245,7 +249,8 @@ export function tracesOf(lessonId, contents) {
     outbox: (record) =>
       revisions.has(field(field(record, "event"), "lessonRevisionId")),
     projections: (record) => revisions.has(keyed(record)),
-    sync_cursors: (record) => revisions.has(keyed(record)),
+    sync_cursors: (record) =>
+      revisions.has(keyed(record)) || keyed(record) === lessonId,
   };
   /** @param {unknown} record */
   const event = (record) => revisions.has(field(record, "lessonRevisionId"));

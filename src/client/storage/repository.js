@@ -7,7 +7,7 @@
 // holds rebuildable derived state; `drill_events` is the drill's own stream; `progress_streams` pins each Lesson to the revision the
 // learner is on and the progress epoch new evidence is written under; `outbox` holds every event
 // this device created and the server has not yet acknowledged; `sync_cursors` holds the opaque
-// server cursor per stream, revision and epoch.
+// server cursor per stream, Lesson and epoch.
 
 import { isRecord } from "../../shared/json.js";
 import { databaseName } from "./holder.js";
@@ -48,14 +48,20 @@ const STORES = [
 /** @typedef {import("../learning/session.js").RecordedEvent} RecordedEvent */
 
 /**
+ * Who sent a revision and when, as the server says. Not on a copy that an earlier build stored.
+ * @typedef {{ agent: string | null, createdAt: number }} Origin
+ */
+
+/**
  * A record of the `lessons` store: one cached Lesson Revision, keyed by revision ID.
- * @typedef {{ id: string, lesson: Lesson, cachedAt?: string }} LessonRecord
+ * @typedef {{ id: string, lesson: Lesson, cachedAt?: string, origin?: Origin }} LessonRecord
  */
 
 /**
  * @typedef {object} CachedRevision
  * @property {Lesson} lesson
  * @property {string} cachedAt  ISO time this device stored the revision
+ * @property {Origin} [origin]
  */
 
 /**
@@ -111,8 +117,8 @@ function done(request) {
 }
 
 export const localRepository = {
-  /** Store a Lesson Revision once; an existing copy is never replaced. @param {Lesson} lesson */
-  async seed(lesson) {
+  /** Store a Lesson Revision once; an existing copy is never replaced. @param {Lesson} lesson @param {Origin} [origin] */
+  async seed(lesson, origin) {
     const db = await open();
     const found = await done(
       objectStore(db, "lessons", "readonly").get(lesson.revisionId),
@@ -123,6 +129,7 @@ export const localRepository = {
         id: lesson.revisionId,
         lesson,
         cachedAt: new Date().toISOString(),
+        ...(origin && { origin }),
       }),
     );
   },
@@ -143,6 +150,7 @@ export const localRepository = {
     return records.filter(isLessonRecord).map((record) => ({
       lesson: record.lesson,
       cachedAt: record.cachedAt ?? "",
+      origin: record.origin,
     }));
   },
   /** @param {string} id @returns {Promise<Lesson | undefined>} */

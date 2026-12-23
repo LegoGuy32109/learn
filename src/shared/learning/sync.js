@@ -78,21 +78,21 @@ export function compareCheckpointEvents(a, b, accepted) {
 }
 
 /**
- * The canonical resume position for one revision and epoch: the checkpoint event that depends on the
- * most accepted learning evidence, with the tie breaker above. Null when no checkpoint exists.
- * @template Checkpoint
- * @param {ReadonlyArray<CheckpointCandidate & { checkpoint?: Checkpoint | null }>} navigationEvents
+ * The checkpoint event that depends on the most accepted learning evidence, with the tie breaker above.
+ * Null when no checkpoint exists.
+ * @template {CheckpointCandidate} E
+ * @param {readonly E[]} navigationEvents
  * @param {ReadonlyArray<{ id: string }>} learningEvents  The learning events in the union; only their IDs matter
  * @param {string} [type]
- * @returns {Checkpoint | null}
+ * @returns {E | null}
  */
-export function selectCheckpoint(
+export function selectCheckpointEvent(
   navigationEvents,
   learningEvents,
   type = "navigation_checkpointed",
 ) {
   const accepted = new Set(learningEvents.map((event) => event.id));
-  /** @type {(typeof navigationEvents)[number] | null} */
+  /** @type {E | null} */
   let best = null;
   for (const event of navigationEvents) {
     if (event.type !== type) continue;
@@ -100,7 +100,22 @@ export function selectCheckpoint(
       best = event;
     }
   }
-  return best?.checkpoint ?? null;
+  return best;
+}
+
+/**
+ * The canonical resume position for one revision and epoch: that event's checkpoint.
+ * @template Checkpoint
+ * @param {ReadonlyArray<CheckpointCandidate & { checkpoint?: Checkpoint | null }>} navigationEvents
+ * @param {ReadonlyArray<{ id: string }>} learningEvents
+ * @param {string} [type]
+ * @returns {Checkpoint | null}
+ */
+export function selectCheckpoint(navigationEvents, learningEvents, type) {
+  return (
+    selectCheckpointEvent(navigationEvents, learningEvents, type)?.checkpoint ??
+    null
+  );
 }
 
 /**

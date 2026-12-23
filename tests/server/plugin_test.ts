@@ -480,8 +480,8 @@ class MemoryLessons implements LessonRepository {
   deletedLessons() {
     return Promise.resolve([]);
   }
-  owns() {
-    return Promise.resolve(true);
+  newestOf() {
+    return Promise.resolve(null);
   }
   contents() {
     return Promise.resolve([]);

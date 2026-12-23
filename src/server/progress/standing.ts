@@ -3,7 +3,7 @@
 // rule for corrections decides, the same one the browser runs, over the events and the wording of
 // each revision that has any.
 import type { RevisionEffect, ShelfProgress } from "../../shared/api/v1.d.ts";
-import { carry, standing } from "../../shared/learning/corrections.js";
+import { carry, settledOn } from "../../shared/learning/corrections.js";
 import { reduceProgress } from "../../shared/learning/progress.js";
 import type { Dependencies } from "../dependencies.ts";
 import type { RevisionContent } from "../repositories/lessons.ts";
@@ -75,7 +75,7 @@ export async function shelfProgress(
     const revisions = newestFirst(contentsOf.get(lessonId) ?? []);
     // Without one that takes every event, the learner is on the revision the stream names.
     const lesson =
-      standing(revisions, events) ??
+      settledOn(revisions, events) ??
       revisions.find(({ revisionId }) => revisionId === lessonRevisionId) ??
       revisions[0];
     if (!lesson) continue;
@@ -112,7 +112,7 @@ export async function effectOf(
     [...revisionsOf(events)].filter((id) => id !== revisionId),
   );
   const revisions = newestFirst([newest, ...earlier]);
-  if (standing(revisions, events)?.revisionId !== revisionId) {
+  if (settledOn(revisions, events)?.revisionId !== revisionId) {
     return { applies: false, corrected: 0, redo: [] };
   }
   const { redo, corrected } = carry(
