@@ -38,7 +38,9 @@ export interface StoredSyncEvent {
 
 export type PushOutcome =
   | { ok: true; accepted: number; duplicates: number; stream: ProgressStream }
-  | { ok: false; reason: "stale_epoch"; stream: ProgressStream };
+  | { ok: false; reason: "stale_epoch"; stream: ProgressStream }
+  /** The lesson or the account has as many events as it can store. */
+  | { ok: false; reason: "full" };
 
 /** How far the account got on one Lesson: its stream, and what its learning events add up to. */
 export interface ProgressSummary extends StreamScope {
@@ -81,6 +83,22 @@ export interface ProgressRepository {
     stream: StreamName,
     scope: Omit<StreamScope, "lessonId">,
   ): Promise<StoredSyncEvent[]>;
+}
+
+/** What one account can store as progress. A lesson read from start to end takes about 100 events and 60 KB. */
+export const MAX_LESSON_EVENTS = 10_000;
+export const MAX_ACCOUNT_EVENTS = 50_000;
+export const MAX_PROGRESS_BYTES = 25_000_000;
+/** What a row takes besides its payload, in round numbers. Migration 012 counts with the same. */
+const ROW_BYTES = 200;
+
+/** The events with the payload that is stored for each, and what they add to the counts. */
+function weighed(events: SyncEvent[]) {
+  const rows = events.map((event) => {
+    const payload = JSON.stringify(payloadOf(event));
+    return { event, payload, bytes: payload.length + ROW_BYTES };
+  });
+  return { rows, bytes: rows.reduce((sum, row) => sum + row.bytes, 0) };
 }
 
 const TABLES: Record<StreamName, string> = {
@@ -237,19 +255,43 @@ export class TursoProgressRepository implements ProgressRepository {
       });
     }
     const table = TABLES[stream];
-    const first = statements.length;
-    for (const event of events) {
+    const { rows, bytes } = weighed(events);
+    const pushId = crypto.randomUUID();
+    // The counts go up first, if everything fits. The events then look for this push's name.
+    if (rows.length) {
       statements.push({
-        sql: `INSERT OR IGNORE INTO ${table}(id, account_id, lesson_revision_id, epoch, type, payload_json, occurred_at, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        sql: `UPDATE progress_streams SET stored_events = stored_events + ?1, stored_bytes = stored_bytes + ?2, last_push = ?3
+          WHERE account_id = ?4 AND lesson_id = ?5 AND stored_events + ?1 <= ?6
+            AND (SELECT SUM(stored_events) FROM progress_streams WHERE account_id = ?4) + ?1 <= ?7
+            AND (SELECT SUM(stored_bytes) FROM progress_streams WHERE account_id = ?4) + ?2 <= ?8`,
+        args: [
+          rows.length,
+          bytes,
+          pushId,
+          accountId,
+          scope.lessonId,
+          MAX_LESSON_EVENTS,
+          MAX_ACCOUNT_EVENTS,
+          MAX_PROGRESS_BYTES,
+        ],
+      });
+    }
+    const first = statements.length;
+    for (const { event, payload } of rows) {
+      statements.push({
+        sql: `INSERT OR IGNORE INTO ${table}(id, account_id, lesson_revision_id, epoch, type, payload_json, occurred_at, received_at) SELECT ?, ?, ?, ?, ?, ?, ?, ? FROM progress_streams WHERE account_id = ? AND lesson_id = ? AND last_push = ?`,
         args: [
           event.id,
           accountId,
           scope.lessonRevisionId,
           scope.epoch,
           event.type,
-          JSON.stringify(payloadOf(event)),
+          payload,
           event.occurredAt,
           receivedAt,
+          accountId,
+          scope.lessonId,
+          pushId,
         ],
       });
     }
@@ -257,8 +299,25 @@ export class TursoProgressRepository implements ProgressRepository {
       return { ok: true, accepted: 0, duplicates: 0, stream: next };
     }
     const results = await this.db.batch(statements, "write");
-    let accepted = 0;
-    for (const result of results.slice(first)) accepted += result.rowsAffected;
+    if (rows.length && !results[first - 1].rowsAffected) {
+      return { ok: false, reason: "full" };
+    }
+    // An event that was here already was counted once more. That is taken back.
+    const again = rows.filter(
+      (_, index) => !results[first + index].rowsAffected,
+    );
+    if (again.length) {
+      await this.db.execute({
+        sql: "UPDATE progress_streams SET stored_events = stored_events - ?, stored_bytes = stored_bytes - ? WHERE account_id = ? AND lesson_id = ?",
+        args: [
+          again.length,
+          again.reduce((sum, row) => sum + row.bytes, 0),
+          accountId,
+          scope.lessonId,
+        ],
+      });
+    }
+    const accepted = events.length - again.length;
     return {
       ok: true,
       accepted,
@@ -314,7 +373,7 @@ export class MemoryProgressRepository
   private streams = new Map<string, ProgressStream>();
   private tables: Record<
     StreamName,
-    Array<StoredSyncEvent & { accountId: string }>
+    Array<StoredSyncEvent & { accountId: string; lessonId: string }>
   > = { learning: [], navigation: [] };
   private seq = 0;
 
@@ -359,6 +418,9 @@ export class MemoryProgressRepository
     const next = advanced(existing, scope, receivedAt);
     if (!next) return { ok: false, reason: "stale_epoch", stream: existing! };
     this.streams.set(`${accountId}/${scope.lessonId}`, next);
+    if (!this.fits(accountId, scope.lessonId, events)) {
+      return { ok: false, reason: "full" };
+    }
     const table = this.tables[stream];
     const known = new Set(
       table
@@ -374,6 +436,7 @@ export class MemoryProgressRepository
         seq: this.seq,
         receivedAt,
         accountId,
+        lessonId: scope.lessonId,
         event: structuredClone(event),
       });
       accepted += 1;
@@ -398,7 +461,9 @@ export class MemoryProgressRepository
     );
     const events = matching
       .slice(0, limit)
-      .map(({ accountId: _account, ...row }) => structuredClone(row));
+      .map(({ accountId: _account, lessonId: _lesson, ...row }) =>
+        structuredClone(row),
+      );
     return Promise.resolve({ events, hasMore: matching.length > limit });
   }
 
@@ -410,7 +475,9 @@ export class MemoryProgressRepository
     return Promise.resolve(
       this.tables[stream]
         .filter((row) => this.inScope(row, accountId, scope))
-        .map(({ accountId: _account, ...row }) => structuredClone(row)),
+        .map(({ accountId: _account, lessonId: _lesson, ...row }) =>
+          structuredClone(row),
+        ),
     );
   }
 
@@ -421,6 +488,24 @@ export class MemoryProgressRepository
     const others = (row: { accountId: string }) => row.accountId !== accountId;
     this.tables.learning = this.tables.learning.filter(others);
     this.tables.navigation = this.tables.navigation.filter(others);
+  }
+
+  private fits(
+    accountId: string,
+    lessonId: string,
+    events: SyncEvent[],
+  ): boolean {
+    if (!events.length) return true;
+    const mine = [...this.tables.learning, ...this.tables.navigation].filter(
+      (row) => row.accountId === accountId,
+    );
+    const lesson = mine.filter((row) => row.lessonId === lessonId).length;
+    const { bytes } = weighed([...mine.map(({ event }) => event), ...events]);
+    return (
+      lesson + events.length <= MAX_LESSON_EVENTS &&
+      mine.length + events.length <= MAX_ACCOUNT_EVENTS &&
+      bytes <= MAX_PROGRESS_BYTES
+    );
   }
 
   private inScope(

@@ -59,7 +59,7 @@ function screenOf(checkpoint: unknown): unknown {
 /** What `GET /api/v1/progress/checkpoint` answers. */
 interface ServedCheckpoint {
   checkpoint:
-    ({ screen?: string; marker?: string } & Record<string, unknown>) | null;
+    ({ screen?: string; attemptId?: string } & Record<string, unknown>) | null;
   frontier: number;
   learningEvents: number;
 }
@@ -575,11 +575,10 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
               cardIndex: 0,
               flowKind: "wrap_up",
               seed: 0,
-              attemptId: "",
+              attemptId: marker,
               queue: [],
               feedback: null,
               detour: null,
-              marker,
               learningEventFrontier: ids,
             },
           });
@@ -617,7 +616,7 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
             ),
           );
           expect(
-            served.checkpoint?.marker,
+            served.checkpoint?.attemptId,
             "equal frontiers and equal clocks break the tie by the greater event id",
           ).toStrictEqual("tie-high");
 
@@ -900,11 +899,10 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
               cardIndex: 0,
               flowKind: "cards",
               seed: 0,
-              attemptId: "",
+              attemptId: "late-stale",
               queue: [],
               feedback: null,
               detour: null,
-              marker: "late-stale",
               learningEventFrontier: [],
             },
           };
@@ -936,8 +934,8 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
             after.checkpoint?.screen,
             "a checkpoint with a smaller frontier never replaces one with a larger frontier, however late it arrives or however new its clock",
           ).toStrictEqual("summary");
-          expect(after.checkpoint?.marker).toStrictEqual(
-            seen.before?.checkpoint?.marker ?? undefined,
+          expect(after.checkpoint?.attemptId).toStrictEqual(
+            seen.before?.checkpoint?.attemptId ?? undefined,
           );
 
           const raw = await inspect(lesson.revisionId);
