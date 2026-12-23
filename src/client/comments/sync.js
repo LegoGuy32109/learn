@@ -4,10 +4,12 @@
 import { field } from "../../shared/json.js";
 import { apiFetch } from "../api.js";
 import { isComment } from "./place.js";
+import { after } from "./thread.js";
 
 /** @typedef {import("./place.js").Comment} Comment */
 /** @typedef {import("./store.js").CommentRecord} CommentRecord */
 /** @typedef {import("./store.js").CommentStore} CommentStore */
+/** @typedef {import("./thread.js").Step} Step */
 /** @typedef {import("../api.js").Fetch} Fetch */
 
 const PATH = "/api/v1/comments";
@@ -104,6 +106,80 @@ export function createCommentSync({
     return true;
   }
 
+  /** @param {string} path @param {Step} step */
+  function request(path, step) {
+    switch (step.kind) {
+      case "reply": {
+        const { replyId: id, body, writtenAt } = step;
+        return call("POST", `${path}/replies`, { id, body, writtenAt });
+      }
+      case "edit":
+        return call("PUT", `${path}/replies/${step.replyId}`, {
+          body: step.body,
+        });
+      case "remove":
+        return call("DELETE", `${path}/replies/${step.replyId}`);
+      case "settled":
+        return call("PUT", `${path}/settled`, { settled: step.settled });
+      case "read":
+        return call("PUT", `${path}/read`, { at: step.at });
+    }
+  }
+
+  /** Send what the learner did in one thread, in order. False when the rest has to wait too. @param {string} id */
+  async function pushThread(id) {
+    const record = (await store.all()).find((one) => one.id === id);
+    // The thread starts with the comment, so nothing goes before it, and nothing after it is gone.
+    if (!record?.sent || record.change === "delete") return true;
+    const path = `${PATH}/${encodeURIComponent(id)}`;
+    for (const step of record.steps ?? []) {
+      if (step.problem) continue;
+      const { status, body } = await request(path, step);
+      if (status === 401) {
+        enabled = false;
+        return false;
+      }
+      if (status === 0 || status === 429 || status >= 500) {
+        retry();
+        return false;
+      }
+      const done = status < 300;
+      // Another device deleted the comment. Of an edit it can also be the reply that is gone.
+      const gone = status === 404 && step.kind !== "edit";
+      const detail = field(body, "detail");
+      const words = step.kind === "reply" || step.kind === "edit";
+      await store.update(id, (now) => {
+        if (!now) return undefined;
+        if (gone) return null;
+        const steps = now.steps ?? [];
+        const others = steps.filter(({ key }) => key !== step.key);
+        if (done) {
+          const comment = isComment(body) ? body : after(now.comment, step);
+          return {
+            ...now,
+            comment: now.change
+              ? { ...comment, body: now.comment.body }
+              : comment,
+            steps: others,
+          };
+        }
+        if (!words || status === 404) return { ...now, steps: others };
+        const problem =
+          typeof detail === "string"
+            ? detail
+            : "The server did not take this reply.";
+        return {
+          ...now,
+          steps: steps.map((one) =>
+            one.key === step.key ? { ...one, problem } : one,
+          ),
+        };
+      });
+      if (gone) return true;
+    }
+    return true;
+  }
+
   /** @returns {Promise<Comment[]|null>} */
   async function list() {
     /** @type {Comment[]} */
@@ -140,8 +216,8 @@ export function createCommentSync({
       let clear = true;
       for (const record of await store.all()) {
         if (!enabled) return;
-        if (!record.change || record.problem) continue;
-        clear = await push(record);
+        if (record.change && !record.problem) clear = await push(record);
+        if (clear && record.steps?.length) clear = await pushThread(record.id);
         if (!clear) break;
       }
       if (clear && wantsList) {

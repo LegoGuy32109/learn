@@ -4,6 +4,7 @@
 import { field } from "../../shared/json.js";
 import { databaseName } from "../storage/holder.js";
 import { isComment } from "./place.js";
+import { areSteps } from "./thread.js";
 
 /** @typedef {import("./place.js").Comment} Comment */
 
@@ -15,6 +16,7 @@ import { isComment } from "./place.js";
  * @property {boolean} sent       The server has had it
  * @property {"save" | "delete" | null} change  What is still to be sent
  * @property {string | null} problem  Why the server refused the change; it is not sent again as it is
+ * @property {import("./thread.js").Step[]} [steps]  What the learner did in its thread since, still to be sent, in order
  */
 
 export const COMMENTS_DB = "learn-comments-v1";
@@ -23,7 +25,9 @@ const STORE = "comments";
 /** @param {unknown} value @returns {value is CommentRecord} */
 function isRecord(value) {
   return (
-    typeof field(value, "id") === "string" && isComment(field(value, "comment"))
+    typeof field(value, "id") === "string" &&
+    isComment(field(value, "comment")) &&
+    areSteps(field(value, "steps") ?? [])
   );
 }
 
@@ -81,22 +85,23 @@ function transact(mode, work) {
  * @returns {{ put: CommentRecord[], remove: string[] }}
  */
 export function merged(records, comments) {
-  const waiting = new Set(
-    records.filter(({ change }) => change).map(({ id }) => id),
-  );
+  const known = new Map(records.map((record) => [record.id, record]));
   const held = new Set(comments.map(({ id }) => id));
   return {
-    put: comments
-      .filter(({ id }) => !waiting.has(id))
-      .map((comment) => ({
-        id: comment.id,
-        comment,
-        sent: true,
-        change: null,
-        problem: null,
-      })),
+    put: comments.flatMap((comment) => {
+      const { id } = comment;
+      const now = known.get(id);
+      if (now?.change === "delete") return [];
+      // The thread is news, and a text that is still to be sent stays.
+      if (now?.change) {
+        const { body } = now.comment;
+        return { ...now, comment: { ...comment, body } };
+      }
+      const steps = now?.steps ?? [];
+      return { id, comment, sent: true, change: null, problem: null, steps };
+    }),
     remove: records
-      .filter(({ id }) => !waiting.has(id) && !held.has(id))
+      .filter(({ id, change }) => !change && !held.has(id))
       .map(({ id }) => id),
   };
 }
@@ -126,8 +131,8 @@ export const commentStore = {
     return transact("readwrite", (records, store) => {
       if (which === "all") store.clear();
       else {
-        for (const { id, change } of records.filter(isRecord)) {
-          if (!change) store.delete(id);
+        for (const { id, change, steps } of records.filter(isRecord)) {
+          if (!change && !steps?.length) store.delete(id);
         }
       }
     });

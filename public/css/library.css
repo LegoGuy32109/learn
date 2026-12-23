@@ -686,6 +686,66 @@
   color: var(--a-bad);
 }
 
+/* --- a thread: the messages scroll, and the reply stays in reach --- */
+.threadhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.threadsheet .thread {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 96px;
+  max-height: 38dvh;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.threadsheet .thread:focus {
+  outline: none;
+}
+.threadsheet li + li {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--a-line);
+}
+.threadsheet .by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  overflow-wrap: anywhere;
+}
+.threadsheet .by .fresh {
+  font-size: calc(var(--a-fs) * 0.85);
+}
+.threadsheet .acts {
+  display: flex;
+  gap: 14px;
+  margin-left: auto;
+}
+.threadsheet .acts .textbtn {
+  min-height: 32px;
+  font-size: calc(var(--a-fs) * 0.85);
+}
+.threadsheet .body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.threadsheet li textarea,
+.threadsheet .sure {
+  margin-top: 8px;
+}
+.threadsheet li .choices {
+  margin-top: 10px;
+}
+.threadsheet textarea[rows="2"] {
+  min-height: 64px;
+}
+
 /* --- the question before a lesson is deleted for good --- */
 .erasesheet .ask {
   display: flex;

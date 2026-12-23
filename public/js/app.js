@@ -98,6 +98,9 @@ const sync = createSyncClient({
 });
 sync.setEnabled(account.signedIn);
 comments.setSignedIn(account.signedIn);
+comments.watch(() => {
+  if (state.surface === "shelf" || state.surface === "overview") nav.refresh();
+});
 function wake() {
   sync.wake();
   comments.sync();

@@ -13,7 +13,7 @@ import { MAX_LABELS } from "../../src/shared/agents/label.js";
 
 /** @typedef {import("../../src/client/agents/labels-view.js").LabelsState} LabelsState */
 
-export const AGENTS_SECTION = `<section class="setting agents" aria-labelledby="agents-label"><h2 id="agents-label">Agents</h2><p>A label lets your own agent work with your lessons. It can read everything on your shelf, your answers, progress and comments included, and add, update, tag, archive and delete lessons. You can restore what it deletes. It can't record progress or sign in as you.</p><div id="agent-labels"></div><p class="sr" id="agents-said" role="status"></p></section>`;
+export const AGENTS_SECTION = `<section class="setting agents" aria-labelledby="agents-label"><h2 id="agents-label">Agents</h2><p>A label lets your own agent work with your lessons. It can read everything on your shelf, your answers, progress, comments and their replies included. It can answer your comments, and add, update, tag, archive and delete lessons. You can restore what it deletes. It can't record progress or sign in as you.</p><div id="agent-labels"></div><p class="sr" id="agents-said" role="status"></p></section>`;
 
 /** @returns {LabelsState} */
 function fresh() {

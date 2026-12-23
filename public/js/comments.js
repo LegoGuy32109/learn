@@ -1,18 +1,20 @@
 // @ts-check
 // Comments on a Card: highlighting text shows a small toolbar with a speech bubble and copy, the
-// commented text stays highlighted, and choosing it opens the comment. The toolbar and the sheet live
-// outside the surface, so a redraw never takes away what the learner is writing.
+// commented text stays highlighted, and choosing it opens the thread: public/js/thread.js. The toolbar
+// and the sheet live outside the surface, so a redraw never takes away what the learner is writing.
 import {
   cardComment,
-  commentsOn,
   partStart,
+  placed,
   quoteAt,
 } from "../../src/client/comments/place.js";
 import { commentStore } from "../../src/client/comments/store.js";
 import { createCommentSync } from "../../src/client/comments/sync.js";
+import { threadOf, unread } from "../../src/client/comments/thread.js";
 import { CHECK, escape, icon } from "../../src/client/ui/controls.js";
 import { MAX_COMMENT } from "../../src/shared/comments/comment.js";
 import { renderMarkup } from "../../src/shared/lessons/markup.js";
+import { counted, threadSheet } from "./thread.js";
 
 /** @typedef {import("../../src/shared/lessons/types.js").Lesson} Lesson */
 /** @typedef {import("../../src/client/comments/store.js").CommentRecord} CommentRecord */
@@ -50,7 +52,7 @@ let pressed = false;
 let holding = false;
 /** @type {ReturnType<typeof setTimeout>|undefined} */
 let timer;
-/** Text of a comment whose sheet closed without saving, by comment or by quote. @type {Map<string, string>} */
+/** Text whose sheet closed without saving, by where it was typed. @type {Map<string, string>} */
 const drafts = new Map();
 
 const bar = document.createElement("div");
@@ -61,8 +63,14 @@ bar.setAttribute("aria-label", "Highlighted text");
 const said = document.createElement("p");
 said.className = "sr";
 said.setAttribute("role", "status");
-/** @type {HTMLDialogElement|null} */
+/** The sheet that is open. @type {{ refresh(): void, close(): void }|null} */
 let sheet = null;
+/** Comments whose words are not in the lesson anymore. @type {Set<string>} */
+let earlier = new Set();
+/** Told when the number of new replies changed. @type {() => void} */
+let watcher = () => {};
+/** A guest has no threads, whatever an earlier learner left to send. */
+let mine = false;
 
 const sync = createCommentSync({
   store: commentStore,
@@ -81,17 +89,26 @@ function texts(parts) {
   return parts.map((part) => part.textContent ?? "");
 }
 
-/** A Card's text as the reader sees it, for one that is not on screen. @param {import("../../src/shared/lessons/types.js").Card} card */
+/** @typedef {import("../../src/shared/lessons/types.js").Card} Card */
+/** @type {WeakMap<Card, string[]>} */
+const read = new WeakMap();
+
+/** A Card's text as the reader sees it, for one that is not on screen. @param {Card} card */
 function readParts(card) {
-  return [card.heading, ...card.body].map((source) => {
+  const known = read.get(card);
+  if (known) return known;
+  const parts = [card.heading, ...card.body].map((source) => {
     const template = document.createElement("template");
     template.innerHTML = renderMarkup(source);
     return template.content.textContent ?? "";
   });
+  read.set(card, parts);
+  return parts;
 }
 
-/** Take the highlights off again. @param {HTMLElement} card */
+/** Take the highlights and what stands under the Card off again. @param {HTMLElement} card */
 function unmark(card) {
+  card.querySelector(".earlier")?.remove();
   for (const mark of card.querySelectorAll(".commented")) {
     const parent = mark.parentNode;
     mark.replaceWith(...mark.childNodes);
@@ -103,10 +120,12 @@ function unmark(card) {
  * Highlight a stretch of a Card's text. It can run through several tags and paragraphs, so each piece
  * of text gets its own highlight, and only the first is a stop for the keyboard.
  * @param {HTMLElement} card
- * @param {string} id
+ * @param {CommentRecord} record
  * @param {import("../../src/client/comments/place.js").Span} span
  */
-function mark(card, id, { start, end }) {
+function mark(card, record, { start, end }) {
+  const thread = threadOf(record);
+  const fresh = unread(thread).length > 0;
   let at = 0;
   let first = true;
   for (const part of partsOf(card)) {
@@ -123,12 +142,15 @@ function mark(card, id, { start, end }) {
       const piece = from ? node.splitText(from) : node;
       if (to - from < piece.length) piece.splitText(to - from);
       const highlight = document.createElement("span");
-      highlight.className = "commented";
-      highlight.dataset.comment = id;
+      highlight.className = `commented${fresh ? " fresh" : ""}${
+        thread.settledAt === null ? "" : " settled"
+      }`;
+      highlight.dataset.comment = record.id;
       if (first) {
         highlight.tabIndex = 0;
         highlight.setAttribute("role", "button");
         highlight.setAttribute("aria-haspopup", "dialog");
+        if (fresh) highlight.setAttribute("aria-description", "New reply");
       }
       first = false;
       piece.replaceWith(highlight);
@@ -147,26 +169,70 @@ function draw() {
     return;
   }
   stale = false;
-  const shown = place.write
-    ? records.filter(({ change }) => change !== "delete")
-    : [];
+  const all = place.write ? placed(place.lesson, standing(), readParts) : [];
+  earlier = new Set(
+    all.filter(({ span }) => !span).map(({ record }) => record.id),
+  );
   for (const card of surface.querySelectorAll("[data-card]")) {
     if (!(card instanceof HTMLElement)) continue;
     unmark(card);
-    for (const { record, span } of commentsOn(
-      place.lesson,
-      card.dataset.card ?? "",
-      shown,
-      readParts,
-    )) {
-      mark(card, record.id, span);
+    const here = all.filter(({ cardId }) => cardId === card.dataset.card);
+    for (const { record, span } of here) {
+      if (span) mark(card, record, span);
+    }
+    const old = here.filter(({ span }) => !span).map(({ record }) => record);
+    if (old.length && card.classList.contains("cardbody")) {
+      card.append(earlierButton(old));
     }
   }
 }
 
+/** The comments that are not being deleted. */
+function standing() {
+  return mine ? records.filter(({ change }) => change !== "delete") : [];
+}
+
+/** The way to the threads about words that a correction took out of the Card. @param {CommentRecord[]} old */
+function earlierButton(old) {
+  const fresh = old.reduce(
+    (sum, record) => sum + unread(threadOf(record)).length,
+    0,
+  );
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "textbtn earlier";
+  button.dataset.earlier = old.map(({ id }) => id).join(" ");
+  button.innerHTML = `${icon(BUBBLE)}<span>${
+    old.length === 1 ? "1 comment" : `${old.length} comments`
+  } about earlier wording</span>${freshText(fresh)}`;
+  return button;
+}
+
+/** "2 new replies", or nothing. @param {number} count */
+function freshText(count) {
+  if (!count) return "";
+  return `<span class="fresh">${count === 1 ? "1 new reply" : `${count} new replies`}</span>`;
+}
+
+/** How many new replies each lesson has. @returns {Map<string, number>} */
+function newReplies() {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const record of standing()) {
+    const { lessonId } = record.comment.context;
+    const fresh = unread(threadOf(record)).length;
+    if (!fresh || typeof lessonId !== "string") continue;
+    counts.set(lessonId, (counts.get(lessonId) ?? 0) + fresh);
+  }
+  return counts;
+}
+
 async function reload() {
+  const before = JSON.stringify([...newReplies()]);
   records = await commentStore.all();
   draw();
+  sheet?.refresh();
+  if (JSON.stringify([...newReplies()]) !== before) watcher();
 }
 
 /** What is selected inside one Card, or null. @returns {typeof chosen} */
@@ -290,7 +356,7 @@ bar.addEventListener("click", async (event) => {
   if (!button || !at) return;
   if (button.dataset.bar === "comment") {
     bar.hidden = true;
-    return openSheet(at.card, null, at.quote);
+    return openSheet(at.card, at.quote);
   }
   if (!(await copy(at.text))) {
     said.textContent = "Could not copy.";
@@ -320,99 +386,87 @@ function under(element) {
 
 /** @param {Element} element */
 function openFrom(element) {
-  const ids = under(element);
-  const card = element.closest("[data-card]");
-  if (ids.length && card instanceof HTMLElement) openSheet(card, ids, null);
+  const button = element.closest("[data-earlier]");
+  openThreads(
+    button instanceof HTMLElement
+      ? (button.dataset.earlier ?? "").split(" ")
+      : under(element),
+  );
+}
+
+/** Show the threads of these comments, one at a time. @param {string[]} ids */
+function openThreads(ids) {
+  if (sheet || !ids.length) return;
+  const from = document.activeElement;
+  sheet = threadSheet({
+    ids,
+    find: (id) => records.find((record) => record.id === id),
+    earlier: (id) => earlier.has(id),
+    drafts,
+    async change(id, change, done) {
+      await commentStore.update(id, (now) => now && change(now));
+      await reload();
+      said.textContent = done;
+      sync.push();
+    },
+    closed(id) {
+      sheet = null;
+      hideBar();
+      const back = [
+        surface?.querySelector(`[data-comment="${CSS.escape(id)}"][tabindex]`),
+        document.querySelector(`[data-action="thread:${CSS.escape(id)}"]`),
+        from?.isConnected ? from : null,
+      ].find((element) => element instanceof HTMLElement);
+      if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+    },
+  });
 }
 
 /**
- * The sheet for a new comment, or for the comments under one highlight.
+ * The sheet for a new comment.
  * @param {HTMLElement} card
- * @param {string[]|null} ids
- * @param {Quote|null} at
+ * @param {Quote} at
  */
-function openSheet(card, ids, at) {
+function openSheet(card, at) {
   const where = place;
   if (!where || sheet) return;
   const { lesson, path } = where;
   const cardId = card.dataset.card ?? "";
-  let index = 0;
-  let asking = false;
-  /** Saved or deleted, so there is no draft to keep. */
-  let settled = false;
+  const key = `${cardId}:${at.paragraph}:${at.start}:${at.quote}`;
+  let saved = false;
   const dialog = document.createElement("dialog");
-  sheet = dialog;
+  sheet = { refresh() {}, close: () => dialog.close() };
   dialog.className = "sheet commentsheet";
   dialog.setAttribute("aria-labelledby", "comment-title");
+  dialog.innerHTML = `<form><h2 id="comment-title">New comment</h2><blockquote>${escape(at.quote)}</blockquote><textarea maxlength="${MAX_COMMENT}" rows="4" placeholder="Leave comment for your agent" aria-label="Comment for your agent">${escape(
+    drafts.get(key) ?? "",
+  )}</textarea><p class="how left" aria-live="polite"></p><div class="choices"><button type="submit" class="go">Save</button><button type="button" class="go quiet" data-sheet="cancel">Cancel</button></div></form>`;
+  const field = /** @type {HTMLTextAreaElement} */ (
+    dialog.querySelector("textarea")
+  );
 
-  const open = () => {
-    const record = records.find(({ id }) => id === ids?.[index]);
-    const quote = record?.comment.quote ?? at?.quote ?? "";
-    const key =
-      record?.id ?? `${cardId}:${at?.paragraph}:${at?.start}:${quote}`;
-    return { record, quote, key };
-  };
-  const field = () =>
-    /** @type {HTMLTextAreaElement} */ (dialog.querySelector("textarea"));
-
-  /** Keep what was typed, so closing the sheet by accident loses nothing. */
-  const keep = () => {
-    const { record, key } = open();
-    const text = field().value;
-    if (text.trim() && text !== record?.comment.body) drafts.set(key, text);
-    else drafts.delete(key);
-  };
-
-  const count = () => {
-    const text = field().value;
-    const left = MAX_COMMENT - text.length;
-    const note = /** @type {HTMLElement} */ (dialog.querySelector("#left"));
-    note.textContent = left <= 100 ? `${left} left` : "";
-    const save = dialog.querySelector('[data-sheet="save"]');
-    if (save instanceof HTMLButtonElement) save.disabled = !text.trim();
-  };
-
-  const paint = () => {
-    const { record, quote, key } = open();
-    const text = drafts.get(key) ?? record?.comment.body ?? "";
-    const title = !record
-      ? "New comment"
-      : ids && ids.length > 1
-        ? `Comment ${index + 1} of ${ids.length}`
-        : "Comment";
-    const state = record?.problem
-      ? `<p class="notice bad" role="alert">${escape(record.problem)}</p>`
-      : record?.change
-        ? '<p class="how">Saved on this device. It is sent when there is a connection.</p>'
-        : "";
-    const next =
-      ids && ids.length > 1
-        ? '<button type="button" class="go quiet" data-sheet="next">Next</button>'
-        : "";
-    const actions = asking
-      ? '<p class="sure">Delete this comment for good?</p><div class="choices"><button type="button" class="go bad" data-sheet="yes">Delete</button><button type="button" class="go quiet" data-sheet="no">Keep it</button></div>'
-      : `<div class="choices"><button type="submit" class="go" data-sheet="save">Save</button><button type="button" class="go quiet" data-sheet="cancel">Cancel</button>${next}${
-          record
-            ? '<button type="button" class="go quiet away" data-sheet="delete">Delete</button>'
-            : ""
-        }</div>`;
-    dialog.innerHTML = `<form><h2 id="comment-title" tabindex="-1">${title}</h2><blockquote>${escape(quote)}</blockquote><textarea maxlength="${MAX_COMMENT}" rows="4" placeholder="Leave comment for your agent" aria-label="Comment for your agent"${
-      asking ? " readonly" : ""
-    }>${escape(text)}</textarea><p id="left" class="how" aria-live="polite"></p>${state}${actions}</form>`;
-    count();
-  };
-
-  /** @param {(now: CommentRecord | undefined) => CommentRecord | null | undefined} change @param {string} id @param {string} done */
-  const store = async (id, change, done) => {
-    if (settled) return;
-    settled = true;
-    drafts.delete(open().key);
-    await commentStore.update(id, change);
+  const save = async () => {
+    const body = field.value.trim();
+    if (!body || saved) return;
+    saved = true;
+    drafts.delete(key);
+    const id = crypto.randomUUID();
+    const comment = cardComment(lesson, cardId, at, body, {
+      id,
+      writtenAt: Date.now(),
+      path,
+    });
+    await commentStore.update(id, () => ({
+      id,
+      comment,
+      sent: false,
+      change: "save",
+      problem: null,
+      steps: [],
+    }));
     dialog.close();
-    getSelection()?.removeAllRanges();
-    chosen = null;
     await reload();
-    said.textContent = done;
+    said.textContent = "Comment saved.";
     const highlight = surface?.querySelector(
       `[data-comment="${CSS.escape(id)}"][tabindex]`,
     );
@@ -422,43 +476,9 @@ function openSheet(card, ids, at) {
     sync.push();
   };
 
-  const save = () => {
-    const { record } = open();
-    const body = field().value.trim();
-    if (!body) return;
-    if (record) {
-      if (body === record.comment.body && !record.problem) {
-        drafts.delete(record.id);
-        return dialog.close();
-      }
-      return store(
-        record.id,
-        (now) => ({
-          ...(now ?? record),
-          comment: { ...record.comment, body },
-          change: "save",
-          problem: null,
-        }),
-        "Comment saved.",
-      );
-    }
-    if (!at) return;
-    const id = crypto.randomUUID();
-    const comment = cardComment(lesson, cardId, at, body, {
-      id,
-      writtenAt: Date.now(),
-      path,
-    });
-    return store(
-      id,
-      () => ({ id, comment, sent: false, change: "save", problem: null }),
-      "Comment saved.",
-    );
-  };
-
-  dialog.addEventListener("input", count);
+  dialog.addEventListener("input", () => counted(dialog));
   dialog.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !asking) {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       save();
     }
@@ -469,51 +489,23 @@ function openSheet(card, ids, at) {
   });
   dialog.addEventListener("click", (event) => {
     const target = /** @type {Element} */ (event.target);
-    const button = target.closest("[data-sheet]");
-    if (!(button instanceof HTMLElement)) return;
-    const { record } = open();
-    switch (button.dataset.sheet) {
-      case "cancel":
-        field().value = record?.comment.body ?? "";
-        return dialog.close();
-      case "next":
-        keep();
-        index = (index + 1) % (ids?.length ?? 1);
-        return paint();
-      case "delete":
-      case "no":
-        keep();
-        asking = button.dataset.sheet === "delete";
-        paint();
-        return /** @type {HTMLElement} */ (
-          dialog.querySelector(asking ? '[data-sheet="no"]' : "textarea")
-        ).focus();
-      case "yes":
-        if (!record) return;
-        return store(
-          record.id,
-          (now) => ({
-            ...(now ?? record),
-            change: "delete",
-            problem: null,
-          }),
-          "Comment deleted.",
-        );
-    }
+    if (!target.closest('[data-sheet="cancel"]')) return;
+    field.value = "";
+    dialog.close();
   });
   dialog.addEventListener("close", () => {
-    if (!settled) keep();
+    // Keep what was typed, so closing the sheet by accident loses nothing.
+    if (!saved && field.value.trim()) drafts.set(key, field.value);
+    else drafts.delete(key);
     dialog.remove();
-    if (sheet === dialog) sheet = null;
+    sheet = null;
     getSelection()?.removeAllRanges();
     hideBar();
   });
-  paint();
+  counted(dialog);
   document.body.append(dialog);
   dialog.showModal();
-  // An open comment is read first, and a phone would cover it with the keyboard.
-  if (ids) /** @type {HTMLElement} */ (dialog.querySelector("h2")).focus();
-  else field().focus();
+  field.focus();
 }
 
 document.addEventListener("selectionchange", selectionMoved);
@@ -560,11 +552,35 @@ document.body.append(bar, said);
 export const comments = {
   /** Who is here. A guest sees no comments and leaves none. @param {boolean} signedIn */
   setSignedIn(signedIn) {
+    mine = signedIn;
     sync.setEnabled(signedIn);
   },
   /** Read this device, so the first Card is drawn with its highlights. */
   load: reload,
   sync: () => sync.sync(),
+  /** @param {() => void} changed  The number of new replies changed */
+  watch(changed) {
+    watcher = changed;
+  },
+  /** "2 new replies" for a lesson as HTML, or nothing. @param {string} lessonId */
+  fresh: (lessonId) => freshText(newReplies().get(lessonId) ?? 0),
+  /**
+   * What the overview lists: the threads with new replies, and those whose Card is gone.
+   * @param {Lesson} lesson
+   */
+  listed(lesson) {
+    const all = placed(lesson, standing(), readParts);
+    earlier = new Set(
+      all.filter(({ span }) => !span).map(({ record }) => record.id),
+    );
+    return all.flatMap(({ record, cardId }) => {
+      const thread = threadOf(record);
+      const fresh = freshText(unread(thread).length);
+      if (!fresh && cardId !== null) return [];
+      return { id: record.id, body: thread.body, fresh, gone: cardId === null };
+    });
+  },
+  open: openThreads,
   /** Highlight the comments on the Cards just drawn in `root`. @param {HTMLElement} root @param {Place} where */
   show(root, where) {
     surface = root;
@@ -591,7 +607,8 @@ export const comments = {
   async leave() {
     await sync.push();
     const waiting = (await commentStore.all()).some(
-      ({ change, problem }) => change && !problem,
+      ({ change, problem, steps }) =>
+        (change && !problem) || steps?.some((step) => !step.problem),
     );
     if (waiting) return false;
     await commentStore.forget("all");

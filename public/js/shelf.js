@@ -21,6 +21,7 @@ import {
   terms,
 } from "../../src/client/library/shelf-view.js";
 import { field } from "../../src/shared/json.js";
+import { comments } from "./comments.js";
 import { confirmErase } from "./erase.js";
 import { mountFirstAgent } from "./first-agent.js";
 import { openTags, tagText } from "./tags.js";
@@ -393,9 +394,9 @@ function rowView({ entry, concept }, current) {
   const main = `<span class="lmain"><span class="lname">${highlight(
     entry.title,
     words,
-  )}</span>${found}<span class="lsub">${status}<span class="lmeta">${facts}</span>${tags}</span>${
-    current ? rail(entry) : ""
-  }</span>`;
+  )}</span>${found}<span class="lsub">${status}<span class="lmeta">${facts}</span>${comments.fresh(
+    entry.lessonId,
+  )}${tags}</span>${current ? rail(entry) : ""}</span>`;
   const attributes = `class="lesson" data-lesson="${escape(entry.lessonId)}"`;
   if (picked) {
     const ticked = picked.has(entry.lessonId);

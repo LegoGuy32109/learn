@@ -33,6 +33,8 @@ interface World {
   browser: Browser;
   /** What the learner's agent reads with its label. */
   read(): Promise<CommentsReply["comments"]>;
+  /** What the agent writes in a thread after its last message. */
+  reply(id: string, body: string, settle?: boolean): Promise<void>;
   signIn(context: BrowserContext): Promise<void>;
 }
 
@@ -53,6 +55,27 @@ async function world(work: (world: World) => Promise<void>) {
           headers: { "x-learn-label": phrase },
         });
         return ((await reply.json()) as CommentsReply).comments;
+      },
+      async reply(id, body, settle = false) {
+        const headers = {
+          "x-learn-label": phrase,
+          "x-learn-agent": "<b>claude-code</b>",
+        };
+        const all = await fetch(`${origin}/api/v1/comments?since=0`, {
+          headers,
+        });
+        const { comments } = (await all.json()) as CommentsReply;
+        const thread = comments.find((comment) => comment.id === id)!;
+        const sent = await fetch(`${origin}/api/v1/comments/${id}/replies`, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({
+            body,
+            settle,
+            after: thread.replies.at(-1)?.id ?? id,
+          }),
+        });
+        if (sent.status !== 201) throw new Error(await sent.text());
       },
       async signIn(context) {
         const issued = await dependencies.sessions.issue(new Request(origin), {
@@ -105,6 +128,13 @@ const bar = (page: Page) =>
 const highlight = (page: Page) => page.locator(".cardbody .commented");
 const field = (page: Page) =>
   page.getByRole("textbox", { name: "Comment for your agent" });
+const sheet = (page: Page) => page.locator(".threadsheet");
+const messages = (page: Page) => sheet(page).locator(".thread li");
+const own = (page: Page) => page.getByRole("textbox", { name: "Your text" });
+const answer = (page: Page) =>
+  page.getByRole("textbox", { name: "Reply", exact: true });
+const press = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).click();
 
 test("for a finger the toolbar stands above the text, clear of the phone's own menu", async () => {
   await world(async ({ browser, origin, signIn }) => {
@@ -199,23 +229,30 @@ test("a comment on a Card stays highlighted and reaches the agent, edited and de
     await expect(highlight(second)).toHaveText(WORDS);
 
     await highlight(page).tap();
-    await expect(field(page)).toHaveValue(attack);
+    await expect(messages(page).locator(".body")).toHaveText(attack);
+    const edit = page.getByRole("button", { name: "Edit your comment" });
+    await edit.tap();
+    await expect(own(page)).toHaveValue(attack);
     // Closing by accident keeps what was typed.
-    await field(page).fill("Which header?");
+    await own(page).fill("Which header?");
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog")).toHaveCount(0);
     await highlight(page).tap();
-    await expect(field(page)).toHaveValue("Which header?");
+    await edit.tap();
+    await expect(own(page)).toHaveValue("Which header?");
     await save.tap();
+    await expect(messages(page).locator(".body")).toHaveText("Which header?");
+    await press(page, "Close");
     await expect
       .poll(async () => (await read()).map(({ body }) => body))
       .toEqual(["Which header?"]);
 
     await highlight(page).tap();
-    await page.getByRole("button", { name: "Delete" }).tap();
-    await page.getByRole("button", { name: "Keep it" }).tap();
-    await page.getByRole("button", { name: "Delete" }).tap();
-    await page.getByRole("button", { name: "Delete" }).tap();
+    const remove = page.getByRole("button", { name: "Delete your comment" });
+    await remove.tap();
+    await press(page, "Keep it");
+    await remove.tap();
+    await press(page, "Delete");
     await expect(highlight(page)).toHaveCount(0);
     await expect(page.locator(".cardbody [data-part]").nth(1)).toHaveText(
       CARD.body[0].replaceAll(/<[^>]+>/g, ""),
@@ -243,7 +280,7 @@ test("a comment written without a connection is sent when there is one, and sign
     await expect(page.locator(".commentsheet")).toContainText(
       "Saved on this device",
     );
-    await page.getByRole("button", { name: "Cancel" }).click();
+    await press(page, "Close");
     expect(await read()).toEqual([]);
     await context.setOffline(false);
     await expect
@@ -342,5 +379,172 @@ test("a mouse selects across paragraphs, two comments overlap, and a guest gets 
     await page.locator(".footer .back").click();
     await expect(page.locator(".cardbody h2")).toHaveText(CARD.heading);
     expect(await highlight(page).count()).toBeGreaterThan(1);
+  });
+});
+
+test("an agent answers under the highlight, and the learner writes back, settles and finds the news on the shelf", async () => {
+  await world(
+    async ({ browser, dependencies, origin, read, reply, signIn }) => {
+      const context = await browser.newContext(PHONE);
+      await signIn(context);
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (error: Error) => errors.push(error.message));
+      await openCard(page, origin);
+      await select(page, WORDS);
+      await bar(page).getByRole("button", { name: "Comment" }).click();
+      await field(page).fill("Why?");
+      await press(page, "Save");
+      await expect.poll(async () => (await read()).length).toBe(1);
+      const [{ id }] = await read();
+      const attack = '<a href="https://elsewhere.example">Because.</a>';
+      await reply(id, attack);
+
+      // The shelf says so, without a connection too.
+      await page.goto(`${origin}/`);
+      const news = page.locator(".lesson .fresh");
+      await expect(news).toHaveText("1 new reply");
+      await page.waitForFunction(() => navigator.serviceWorker.controller);
+      await context.setOffline(true);
+      await page.reload();
+      await expect(news).toHaveText("1 new reply");
+      await context.setOffline(false);
+
+      // So does the overview, which opens the thread.
+      await page.goto(`${origin}/learn/${DEMO_LESSON.lessonId}`);
+      await page.locator(".threads button").click();
+      await expect(messages(page)).toHaveCount(2);
+      const theirs = messages(page).nth(1);
+      await expect(theirs.locator(".body")).toHaveText(attack);
+      await expect(theirs).toContainText("<b>claude-code</b>, through Agent");
+      await expect(theirs.locator(".fresh")).toHaveText("New");
+      await expect(theirs.getByRole("button")).toHaveCount(1);
+      await expect(sheet(page).locator("a, b")).toHaveCount(0);
+      await press(page, "Close");
+      await expect(page.locator(".threads")).toHaveCount(0);
+
+      await page
+        .getByRole("button", { name: /^(Start lesson|Resume)$/ })
+        .click();
+      await highlight(page).click();
+      await expect(sheet(page).locator(".fresh")).toHaveCount(0);
+
+      // A reply that arrives leaves what the learner is typing alone.
+      await answer(page).fill("Still, ");
+      await reply(id, "One more thing.");
+      await page.evaluate(() => dispatchEvent(new Event("online")));
+      await expect(messages(page)).toHaveCount(3);
+      await expect(answer(page)).toHaveValue("Still, ");
+      await expect(answer(page)).toBeFocused();
+      await answer(page).fill("Still, why?");
+      await press(page, "Reply");
+      await expect(messages(page)).toHaveCount(4);
+      await expect(answer(page)).toHaveValue("");
+      await expect
+        .poll(async () => (await read())[0].replies.at(-1)?.body)
+        .toBe("Still, why?");
+
+      // Both kinds of message can go, and only the learner's own can be edited.
+      await page.getByRole("button", { name: "Edit your reply" }).click();
+      await own(page).fill("Edited.");
+      await press(page, "Save");
+      await messages(page)
+        .nth(1)
+        .getByRole("button", { name: /^Delete the reply/ })
+        .click();
+      await press(page, "Delete");
+      await expect(messages(page)).toHaveCount(3);
+      await expect
+        .poll(async () => (await read())[0].replies.map(({ body }) => body))
+        .toEqual(["One more thing.", "Edited."]);
+
+      await press(page, "Settle");
+      await expect(sheet(page)).toHaveCount(0);
+      await expect(highlight(page)).toHaveClass(/settled/);
+      await expect.poll(async () => (await read())[0].settledAt).not.toBeNull();
+      await highlight(page).click();
+      await expect(sheet(page)).toContainText(
+        "Settled. A reply opens it again.",
+      );
+      await press(page, "Open again");
+      await expect.poll(async () => (await read())[0].settledAt).toBeNull();
+      await expect(highlight(page)).not.toHaveClass(/settled/);
+
+      // Written on a train, two steps wait and are sent in order.
+      await context.setOffline(true);
+      await highlight(page).click();
+      await answer(page).fill("On a train.");
+      await press(page, "Reply");
+      await expect(sheet(page)).toContainText("Saved on this device");
+      await press(page, "Settle");
+      await context.setOffline(false);
+      await expect.poll(async () => (await read())[0].settledAt).not.toBeNull();
+      expect((await read())[0].replies.at(-1)?.body).toBe("On a train.");
+
+      // The comment takes its replies with it.
+      await highlight(page).click();
+      await page.getByRole("button", { name: "Delete your comment" }).click();
+      await expect(sheet(page)).toContainText("and its replies for good?");
+      await press(page, "Delete");
+      await expect.poll(async () => (await read()).length).toBe(0);
+      expect(
+        await dependencies.comments.find(FIXTURE_ACCOUNT.id, id),
+      ).toBeNull();
+      expect(errors).toEqual([]);
+    },
+  );
+});
+
+test("a thread whose words are gone stands under its Card, and one whose Card is gone on the overview", async () => {
+  await world(async ({ browser, dependencies, origin, reply, signIn }) => {
+    const { comments } = dependencies;
+    const write = async (body: string, quote: string, cardId: string) => {
+      const id = crypto.randomUUID();
+      await comments.save(FIXTURE_ACCOUNT.id, {
+        id,
+        body,
+        surface: "lesson.card",
+        path: "/learn/x",
+        place: "A card",
+        quote,
+        context: { lessonId: DEMO_LESSON.lessonId, cardId },
+        writtenAt: 1,
+      });
+      return id;
+    };
+    await write("One", "words that were corrected", CARD.id);
+    const two = await write("Two", "other words, corrected too", CARD.id);
+    await write("Lost", "words of a card that is gone", "no-such-card");
+    await reply(two, "The card says so now.", true);
+
+    const context = await browser.newContext(PHONE);
+    await signIn(context);
+    const page = await context.newPage();
+    await page.goto(`${origin}/learn/${DEMO_LESSON.lessonId}`);
+    const rows = page.locator(".threads button");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: "Lost" })).toContainText(
+      "About a card that is gone",
+    );
+    await expect(rows.filter({ hasText: "Two" })).toContainText("1 new reply");
+    await rows.filter({ hasText: "Lost" }).click();
+    await expect(sheet(page)).toContainText("About earlier wording");
+    await expect(sheet(page).locator("blockquote")).toHaveText(
+      "words of a card that is gone",
+    );
+    await press(page, "Close");
+
+    await openCard(page, origin);
+    await expect(highlight(page)).toHaveCount(0);
+    const earlier = page.locator(".cardbody .earlier");
+    await expect(earlier).toContainText("2 comments about earlier wording");
+    await earlier.click();
+    const title = page.locator("#comment-title");
+    await expect(title).toHaveText("Comment 1 of 2");
+    await press(page, "Next");
+    await expect(title).toHaveText("Comment 2 of 2");
+    await expect(sheet(page)).toContainText("Settled by <b>claude-code</b>.");
+    await press(page, "Close");
+    await expect(earlier).not.toContainText("new reply");
   });
 });
