@@ -3598,7 +3598,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             sounds: {
               type: "array",
               description:
-                "What the server read in each Sound, to compare with what you meant. Absent when the lesson has none it could read.",
+                "The notes the server read in each Sound and on each slide with a staff, to compare with what you meant. Absent when it read none.",
               items: {
                 type: "object",
                 required: ["path", "voices", "seconds"],
@@ -3606,7 +3606,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
                 properties: {
                   path: {
                     type: "string",
-                    description: "JSON Pointer to the Sound.",
+                    description: "JSON Pointer to the Sound or the slide.",
                   },
                   voices: {
                     type: "array",

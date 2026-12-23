@@ -260,6 +260,24 @@ color on a `<g>` changes the parts in it that have no color of their own.
 The resolver refuses anything else. It cannot see what a picture means: a valid drawing can still
 be wrong, so work out where each part stands on every slide before you send it.
 
+### Staves on Slides
+
+Slides can show notes on a staff in place of a drawing. Leave out `box` and `svg`, and give each
+slide its own notes in `abc`:
+
+```json
+"slides": {
+  "steps": [
+    { "say": "C and E.", "abc": "L:1/1\nK:C\n[CE]" },
+    { "say": "Add G for C major.", "abc": "L:1/1\nK:C\n[CEG]" }
+  ]
+}
+```
+
+`say` and `alt` work as on a drawing, and one set holds a drawing or staves, not both. The notes
+follow the rules under "Sound" below, and the server's reply lists them in `sounds` for every slide.
+Staves on Slides make no sound: add a Sound at the same place for that.
+
 ### Sound
 
 A Sound is a button that plays notes. The notes are ABC, a plain text notation for music, and the
@@ -390,7 +408,7 @@ input and `422` for invalid input. No authentication is needed.
 }
 ```
 
-A lesson with Sounds also gets `sounds`, valid or not: what the server read in each, as "Sound"
+A lesson with Sounds or staves also gets `sounds`, valid or not: what the server read in each, as "Sound"
 above describes.
 
 Resolution is deterministic and write-free. The fingerprint covers normalized

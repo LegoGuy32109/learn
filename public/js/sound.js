@@ -1,5 +1,5 @@
 // @ts-check
-// Sounds on the page: the staffs, the play buttons, and the one player behind all of them. Nothing
+// Notes on the page: the staves, the play buttons, and the one player behind all of them. Nothing
 // plays before a press. A second press stops it, and so does another Sound or leaving the screen.
 import { tuneReader } from "../../src/client/pwa/tune-reader.js";
 import { icon, PLAY, STOP } from "../../src/client/ui/controls.js";
@@ -47,15 +47,19 @@ export function stopSound() {
 export function bindSounds(root, lesson) {
   stopSound();
   const buttons = [...root.querySelectorAll("[data-sound]")];
-  const staffs = [...root.querySelectorAll("[data-staff]")];
-  if (!buttons.length) return;
+  const staves = [...root.querySelectorAll("[data-staff]")];
+  if (!buttons.length && !staves.length) return;
   // Asked for now, because a phone lets a sound start only right after a press.
   tuneReader().catch(() => {});
 
-  /** @param {string | undefined} number */
-  const abcOf = (number) => {
-    const entry = lesson.media?.[Number(number)];
-    return entry && "sound" in entry ? entry.sound.abc : "";
+  /** The notes at a place: "3" for a Sound, "3.0" for a slide of staves. @param {string} [place] */
+  const abcOf = (place = "") => {
+    const [number, slide] = place.split(".").map(Number);
+    const entry = lesson.media?.[number];
+    if (!entry) return "";
+    if ("sound" in entry) return entry.sound.abc;
+    const step = entry.slides.steps[slide];
+    return "abc" in step ? step.abc : "";
   };
   // The library measures its text on the page, so a staff in a closed part waits until that opens.
   const watch = new IntersectionObserver((entries) => {
@@ -65,13 +69,13 @@ export function bindSounds(root, lesson) {
       drawStaff(target, abcOf(target.dataset.staff));
     }
   });
-  for (const staff of staffs) watch.observe(staff);
+  for (const staff of staves) watch.observe(staff);
 
   for (const button of buttons) {
     if (!(button instanceof HTMLElement)) continue;
     button.addEventListener("click", () => {
       const { sound } = button.dataset;
-      const staff = staffs.find(
+      const staff = staves.find(
         (one) => one instanceof HTMLElement && one.dataset.staff === sound,
       );
       press(button, abcOf(sound), staff);
@@ -85,6 +89,7 @@ async function drawStaff(staff, abc) {
     const reader = await tuneReader();
     const [tune] = reader.renderAbc(staff, abc, STAFF);
     moments.set(staff, tune.setTiming());
+    if (staff.hasAttribute("aria-label")) return;
     const { voices } = readTune(reader, abc);
     staff.setAttribute("role", "img");
     staff.setAttribute("aria-label", `Staff: ${spokenTune(voices)}`);

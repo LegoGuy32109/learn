@@ -84,6 +84,7 @@ export type DiagnosticCode =
   | "slides.svg.drawing"
   | "slides.steps"
   | "slides.step"
+  | "slides.step.abc"
   | "slides.step.say"
   | "slides.step.alt"
   | "slides.step.do"

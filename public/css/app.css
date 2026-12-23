@@ -682,6 +682,18 @@ span.fresh {
 .slides .picture.off {
   display: none;
 }
+/* The library measures a staff on the page, so one that waits is there and not seen. */
+.staves {
+  display: grid;
+}
+.staves .picture {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.slides .staves .picture.off {
+  display: block;
+  visibility: hidden;
+}
 .picture svg,
 .slides svg {
   display: block;

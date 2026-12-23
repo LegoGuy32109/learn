@@ -16,6 +16,7 @@ import {
 } from "../../src/client/learning/flow.js";
 import { reduceProgress } from "../../src/shared/learning/progress.js";
 import {
+  CHORD,
   DOT,
   everywhere,
   ofType,
@@ -168,7 +169,7 @@ test("a lesson with something this copy does not know shows the rest", () => {
     media: [
       { at: { card, after: 1 }, video: {} },
       { at: { place: "nobody knows" }, slides: DOT },
-      { at: { card, after: 1 }, slides: { steps: [{ abc: "C" }] } },
+      { at: { card, after: 1 }, slides: { steps: [{ dance: "C" }] } },
       {},
     ],
   });
@@ -273,4 +274,23 @@ test("a staff that waits comes with the feedback, and an option is played beside
   expect(told).toContain("Eight notes");
   const chosen = 1 + options.findIndex(({ id }) => id === mcq.key);
   expect(told).toContain(`data-sound="${chosen}"`);
+});
+
+test("staves are slides whose notes are drawn on the page, and their names wait for the answer", () => {
+  const lesson = structuredClone(DEMO_LESSON) as Lesson;
+  const mcq = ofType(lesson, "mcq");
+  const [card] = lesson.concepts[0].cards;
+  lesson.media = [
+    { at: { card: card.id, after: 0 }, slides: CHORD },
+    { at: { question: mcq.id }, slides: CHORD },
+  ];
+  const html = firstCard(lesson);
+  expect(html).toContain('<span class="staff" data-staff="0.0"></span>');
+  expect(html).toContain(
+    '<div class="picture off"><span class="staff" data-staff="0.1">',
+  );
+  expect(html).toContain('aria-label="2 slides"');
+  expect(html).not.toContain("[CEG]");
+  const asked = questionScreen(lesson, mcq);
+  expect(asked).toContain('role="img" aria-label="Notes on a staff"');
 });

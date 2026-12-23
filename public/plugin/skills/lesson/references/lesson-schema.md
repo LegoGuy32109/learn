@@ -279,7 +279,7 @@ A button that plays notes. Nothing plays before the learner presses it.
 
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
-| `abc` | yes | string (non-empty) | The notes as ABC text. The part of ABC that is accepted is in the API document, under Sound. |
+| `abc` | yes | [abc](#abc) |  |
 | `say` | no | string (non-empty) | A sentence under the button, in plain text. On a Card it counts toward its words. In a Question with staff after, it shows after the answer. |
 | `staff` | no | `"shown"` or `"after"` | shown puts the notes on a staff above the button. after, in a Question only, shows the staff once the learner has answered. Left out, there is only the button. |
 
@@ -330,6 +330,44 @@ Unknown fields are rejected by the schema as likely typos.
 
 ### slides
 
+The `type` selects exactly one variant: [drawing](#drawing), [staves](#staves). A field that belongs to no variant is rejected.
+
+### staves
+
+One staff, or several that the learner goes through. They make no sound: that is a Sound.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `steps` | yes | array of [staffSlide](#staffslide) (min 1, max 10) | The slides in order, each with its own notes. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### staffSlide
+
+The `type` selects exactly one variant: [spokenStaff](#spokenstaff), [describedStaff](#describedstaff). A field that belongs to no variant is rejected.
+
+### spokenStaff
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `say` | yes | [say](#say) |  |
+| `abc` | yes | [abc](#abc) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### describedStaff
+
+Only in a Question or on an option.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `alt` | yes | [alt](#alt) |  |
+| `abc` | yes | [abc](#abc) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### drawing
+
 One still picture, or several that the learner goes through. They share one drawing, and each slide names what is different in it.
 
 | Field | Required | Type | Meaning |
@@ -348,7 +386,7 @@ The `type` selects exactly one variant: [spokenSlide](#spokenslide), [describedS
 
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
-| `say` | yes | string (non-empty) | The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words. |
+| `say` | yes | [say](#say) |  |
 | `do` | no | [changes](#changes) |  |
 
 Unknown fields are rejected by the schema as likely typos.
@@ -359,10 +397,28 @@ Only in a Question or on an option.
 
 | Field | Required | Type | Meaning |
 | --- | --- | --- | --- |
-| `alt` | yes | string (non-empty) | In place of say: what a screen reader says for a picture that shows no sentence. |
+| `alt` | yes | [alt](#alt) |  |
 | `do` | no | [changes](#changes) |  |
 
 Unknown fields are rejected by the schema as likely typos.
+
+### say
+
+The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words.
+
+Type: string (non-empty).
+
+### alt
+
+In place of say: what a screen reader says for a picture that shows no sentence.
+
+Type: string (non-empty).
+
+### abc
+
+The notes as ABC text. The part of ABC that is accepted is in the API document, under Sound.
+
+Type: string (non-empty).
 
 ### changes
 
