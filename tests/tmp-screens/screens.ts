@@ -54,7 +54,7 @@ async function walk(size: keyof typeof sizes, scheme: "light" | "dark") {
     await page.getByRole("button", { name: "Delete your comment" }).click();
     await shot("7-delete");
     await page.getByRole("button", { name: "Keep it" }).click();
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.locator(".cardbody .earlier").click();
     await shot("8-earlier");
   } catch (e) { console.log("FAILED", size, scheme, String(e).slice(0, 900)); }

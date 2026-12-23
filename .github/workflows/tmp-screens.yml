@@ -10,7 +10,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version: 1.4.x }
-      - timeout-minutes: 6
+      - timeout-minutes: 13
         run: bun install --frozen-lockfile && bunx playwright install --with-deps ${{ matrix.part == 'webkit' && 'webkit' || 'chromium' }}
       - name: Work
         run: |
