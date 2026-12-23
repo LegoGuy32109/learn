@@ -82,8 +82,9 @@ one more entry there.
 - **Agent**: An AI model that works with lessons through the API for the
   learner. It is not an account and never signs in. It gives its own name with
   every change, and the application takes its word for it.
-- **Label**: The public word an agent sends in `x-learn-label` to act on the
-  learner's lessons. It is not a key, a token or a tag, and it protects nothing.
+- **Label**: The generated phrase an agent sends in `x-learn-label` to act on one
+  account's lessons. The learner copies it from Settings, and can replace it or
+  turn it off. It is not a sign-in, a token or a tag. Anyone who has it can use it.
 - **Deleted**: A date on a lesson that takes it off the shelf and closes its
   learning URL. Its revisions and progress stay, and the learner can restore it
   from the Deleted tab. Archived is different: an archived lesson can still be

@@ -52,5 +52,5 @@ precaches the versioned shell, so an opened lesson reopens offline from
 IndexedDB. Library Listings, publication, verification, FSRS scheduling,
 activity tracking, and passkey account creation remain later work.
 
-An API for agents that have no key is designed in `docs/agent-api.md` and not
-built.
+Open sign-up with a passkey, and an API for agents that have no key, are designed
+in `docs/agent-api.md` and not built.
