@@ -8,6 +8,7 @@ import { apiFetch } from "../api.js";
 /** @typedef {import("../../shared/api/v1.d.ts").AgentLabelsReply} AgentLabels */
 /** @typedef {import("../../shared/api/v1.d.ts").FormerLabelReply} FormerLabel */
 /** @typedef {import("../../shared/api/v1.d.ts").AgentChangeReply} AgentChange */
+/** @typedef {import("../../shared/api/v1.d.ts").ThreadChangeReply} ThreadChange */
 /** @typedef {typeof apiFetch} ApiFetch */
 
 const PATH = "/api/v1/agent-labels";

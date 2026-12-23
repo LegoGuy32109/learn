@@ -144,6 +144,7 @@ export function mountAgents(root, reloadShelf) {
       span,
       since: Math.max(0, Date.now() - back) || 0,
       lessons: null,
+      threads: [],
     };
     state.undo = undo;
     state.confirm = state.problem = state.done = null;
@@ -151,7 +152,7 @@ export function mountAgents(root, reloadShelf) {
     const outcome = await labelChanges(id, undo.since);
     // The learner may have picked another stretch, or closed it, while this was on its way.
     if (state.undo !== undo) return;
-    if (outcome.ok) state.undo = { ...undo, lessons: outcome.value.lessons };
+    if (outcome.ok) state.undo = { ...undo, ...outcome.value };
     else {
       state.undo = null;
       state.problem = outcome.message;
@@ -165,10 +166,13 @@ export function mountAgents(root, reloadShelf) {
     const outcome = await run(() => undoLabel(undo.id, undo.since));
     if (!outcome) return;
     const { undone, failed } = outcome.value;
+    const one = undo.lessons?.length ? "lesson" : "comment";
+    const what =
+      undone === 1
+        ? `1 ${undo.lessons?.length && undo.threads.length ? "of them" : one} is`
+        : `${undone} ${undo.lessons?.length && undo.threads.length ? "lessons and comments" : `${one}s`} are`;
     state.undo = null;
-    state.done = `${undone === 1 ? "1 lesson is" : `${undone} lessons are`} back to how ${
-      undone === 1 ? "it was" : "they were"
-    }.${
+    state.done = `${what} back to how ${undone === 1 ? "it was" : "they were"}.${
       failed
         ? ` ${failed} could not be changed back, because something else changed or deleted ${failed === 1 ? "it" : "them"}.`
         : ""

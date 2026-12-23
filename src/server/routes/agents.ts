@@ -5,6 +5,8 @@ import type {
   AgentChangesReply,
   AgentLabelReply,
   AgentLabelsReply,
+  CommentReply,
+  ThreadChangeReply,
   UndoReply,
 } from "../../shared/api/v1.d.ts";
 import {
@@ -19,7 +21,12 @@ import { undoChanges } from "../agents/undo.ts";
 import { guide } from "../api-docs/guide.ts";
 import type { Dependencies } from "../dependencies.ts";
 import { json, jsonBody, problem } from "../http.ts";
-import type { Label, LoggedChange } from "../repositories/agents.ts";
+import type {
+  Label,
+  LessonAction,
+  LoggedChange,
+  ThreadAction,
+} from "../repositories/agents.ts";
 import { type Route, route } from "./route.ts";
 
 /** A label's name as the learner typed it, or null when it cannot be one. */
@@ -49,24 +56,54 @@ function byLesson(
   changes: LoggedChange[],
   titles: Map<string, string>,
 ): AgentChangeReply[] {
-  const entries = new Map<string, AgentChangeReply>();
-  for (const { lessonId, agent, action, changedAt } of changes) {
-    if (!lessonId) continue;
-    const entry = entries.get(lessonId) ?? {
-      lessonId,
-      title: titles.get(lessonId) ?? null,
+  return summed<LessonAction>(changes, "lessonId").map(([lessonId, entry]) => ({
+    lessonId,
+    title: titles.get(lessonId) ?? null,
+    ...entry,
+  }));
+}
+
+/** The same for comments. */
+function byThread(
+  changes: LoggedChange[],
+  comments: CommentReply[],
+): ThreadChangeReply[] {
+  const known = new Map(comments.map((comment) => [comment.id, comment]));
+  return summed<ThreadAction>(changes, "subjectId").flatMap(
+    ([commentId, entry]) => {
+      const comment = known.get(commentId);
+      return comment
+        ? { commentId, body: comment.body, place: comment.place, ...entry }
+        : [];
+    },
+  );
+}
+
+/** Who did what to each lesson or comment, the last changed first. */
+function summed<Action>(
+  changes: LoggedChange[],
+  about: "lessonId" | "subjectId",
+) {
+  const entries = new Map<
+    string,
+    { agents: string[]; actions: Action[]; lastChangedAt: number }
+  >();
+  for (const change of changes) {
+    const { agent, changedAt } = change;
+    const id = change[about];
+    if (!id) continue;
+    const entry = entries.get(id) ?? {
       agents: [],
       actions: [],
       lastChangedAt: changedAt,
     };
+    const action = change.action as Action;
     if (!entry.agents.includes(agent)) entry.agents.push(agent);
     if (!entry.actions.includes(action)) entry.actions.push(action);
     entry.lastChangedAt = Math.max(entry.lastChangedAt, changedAt);
-    entries.set(lessonId, entry);
+    entries.set(id, entry);
   }
-  return [...entries.values()].sort(
-    (a, b) => b.lastChangedAt - a.lastChangedAt,
-  );
+  return [...entries].sort(([, a], [, b]) => b.lastChangedAt - a.lastChangedAt);
 }
 
 const NO_LABEL = "No such label works on this account.";
@@ -175,6 +212,10 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
           dependencies.lessons.shelf(accountId),
           dependencies.lessons.deletedLessons(accountId),
         ]);
+        const ids = new Set(
+          changes.flatMap(({ subjectId }) => subjectId ?? []),
+        );
+        const comments = await dependencies.comments.named(accountId, [...ids]);
         const titles = new Map(
           [...shelf, ...deleted].map(({ lessonId, title }) => [
             lessonId,
@@ -182,7 +223,10 @@ export function agentRoutes(dependencies: Dependencies): Route[] {
           ]),
         );
         return json(
-          { lessons: byLesson(changes, titles) } satisfies AgentChangesReply,
+          {
+            lessons: byLesson(changes, titles),
+            threads: byThread(changes, comments),
+          } satisfies AgentChangesReply,
           200,
           privately,
         );

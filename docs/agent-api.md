@@ -9,8 +9,8 @@ Labels, the guide, the error codes, the change log, the hourly limit and delete 
 built: `docs/api-v1.md`, "Labels for agents" and "Deleted lessons".
 
 `docs/learning-with-your-ai.md` is the next design. It changes two things here: an
-update reaches a started lesson by itself, and agents reply to comments. Until a step there is
-built, this document says how it works.
+update reaches a started lesson by itself, and agents reply to comments. The second is built:
+`docs/api-v1.md`, "Threads". Until the first is, this document says how it works.
 
 ## Purpose
 
@@ -199,7 +199,7 @@ document still carries its `provenance`, which names the model that wrote it.
 | Limit | Where | What it stops |
 | --- | --- | --- |
 | 300 requests a minute from one address, on every `/api/` path | A Vercel firewall rule, before the function runs | A loop or a flood that would use up the plan's function calls and compute |
-| 100 changed lessons an hour for each account, shared by all its labels | The application, counted from the change log | A stranger who adds or deletes lessons slowly enough to pass the first limit |
+| 100 changes an hour for each account, shared by all its labels | The application, counted from the change log | A stranger who adds or deletes lessons slowly enough to pass the first limit |
 | 500 lessons for each account, deleted ones included | The application | One account that fills the database |
 | 20 new accounts a day, on the whole site | The application | A script that makes accounts |
 

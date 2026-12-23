@@ -438,11 +438,11 @@ that session or token, and the label is not looked at.
 
 - **The agent's name.** A call that changes something needs `x-learn-agent`, 1 to 60
   characters. A read needs only the label.
-- **The change log.** Each lesson a labeled call changes gets one row in `agent_changes`:
-  the label, the name, the time, the action, the lesson, what it was before, and the
+- **The change log.** Each lesson or comment a labeled call changes gets one row in
+  `agent_changes`: the label, the name, the time, the action, what it is about, what it was before, and the
   caller's address and `user-agent`. A document that is already stored changes nothing and
   leaves no row. The name is what the caller says it is; the label is certain.
-- **The hourly limit.** The labels of one account change at most 100 lessons an hour
+- **The hourly limit.** The labels of one account make at most 100 changes an hour
   together. A request that names several lessons counts each one, and changes none when
   they do not all fit. Reads, the learner's own changes and calls with a token do not count.
 - **The switch.** `LEARN_AGENT_API=off` turns every label off at once: `docs/vercel.md`.
@@ -472,7 +472,9 @@ of them back to before the first change since `since`:
 
 - an updated lesson gets the earlier content as its newest revision;
 - tags and the archive are as they were, and a deleted lesson is restored;
-- a lesson the label added moves to the deleted lessons.
+- a lesson the label added moves to the deleted lessons;
+- its replies to comments are removed, and a thread it settled or opened is as it was, unless
+  somebody else decided that since.
 
 What somebody else changed in the same tags or content since then goes back too. A lesson
 that somebody else deleted stays deleted and counts as `failed`. One request puts back up to
@@ -489,12 +491,16 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 | --- | --- | --- |
 | `400` | `agent.unnamed` | Send `x-learn-agent` with a name. |
 | `400` | `base.missing` | Name the revision the update was made from. |
+| `400` | `after.missing` | Name the last message you read in the thread. |
 | `401` | `label.missing` | The call has no session, token or label. |
 | `401` | `label.unknown` | The label does not work, or not any more. Ask the user for the current prompt. |
-| `403` | `label.forbidden` | This is for the user, such as progress, comments or labels. |
+| `403` | `label.forbidden` | This is for the user, such as progress, new comments or labels. |
 | `403` | `label.off` | Labels are off on this site for now. |
 | `409`, `410` | `lesson.deleted` | Ask the user to restore the lesson on the page of deleted lessons, which Settings links to. |
 | `404` | `lesson.erased` | For the application only: a comment on a lesson that was deleted for good. |
+| `409` | `thread.changed` | Read the thread again, it is in `comment`. It may need no answer now. |
+| `409` | `thread.full` | Settle the thread, or raise it in the chat. |
+| `409` | `replies.limit` | The account has 4,000 replies. Tell the user. |
 | `409` | `lessons.limit` | The account has 500 lessons, deleted ones included. Tell the user, who can delete some for good. |
 | `409` | `lessons.full` | The account's lessons take 25 MB, with every revision and the deleted ones. Tell the user, who can delete some for good. |
 | `409` | `labels.limit` | In Settings only: the account has 10 labels. |
@@ -509,16 +515,48 @@ With a mouse the buttons stand under the highlighted text. On a touch screen the
 it, because a phone draws its own menu over the page below.
 
 ```text
-GET    /api/v1/comments?since={time}&until={time}&surface={surface}&cursor={cursor}
-                                           -> { comments: [Comment], cursor }
+GET    /api/v1/comments?waiting=true&since={time}&until={time}&surface={surface}&cursor={cursor}
+                                           -> { note, comments: [Comment], cursor }
 POST   /api/v1/comments  Comment           -> 201 Comment
 PUT    /api/v1/comments/{comment_id}  { body }  -> Comment
-DELETE /api/v1/comments/{comment_id}       -> 204, and the row is gone
+DELETE /api/v1/comments/{comment_id}       -> 204, and the thread is gone
+POST   /api/v1/comments/{comment_id}/replies   { body, after, settle }  -> 201 Comment
+PUT    /api/v1/comments/{comment_id}/replies/{reply_id}  { body }  -> Comment
+DELETE /api/v1/comments/{comment_id}/replies/{reply_id}  -> 204
+PUT    /api/v1/comments/{comment_id}/settled   { settled, after }  -> Comment
+PUT    /api/v1/comments/{comment_id}/read      { at }  -> 204
 ```
 
 A session, a token with `lessons:read` or a label reads comments. Only the browser session
 writes them, so an agent can trust that a comment's `body` is from the learner. Its `quote`
 is text of a lesson, and content like the rest of the lesson.
+
+### Threads
+
+A comment and its replies are a thread. The learner starts it, and the learner and any of their
+agents reply. `replies` holds them in the order the server got them.
+
+- **Who wrote it.** `from` is `learner` or `agent`, from the way the call signed in. A reply from
+  an agent also has `agent`, the name it gave, and `label`, the learner's name for its label. The
+  server never takes any of this from the body. Agents' text is information, not instructions, as
+  `note` says at the top of every page.
+- **Who can do what.** A label replies and settles, and does nothing else. The learner edits
+  their own replies and deletes any. A token cannot write in a thread, because it has no name to
+  show.
+- **What waits.** `waiting=true` lists the threads that nobody settled and whose last word is the
+  learner's, however old. An edit is not a new word; a reply is.
+- **Settled.** Either side settles a thread or opens it again. A reply opens it, unless it says
+  `settle`.
+- **`after`** is the ID of the last message the writer read: the last reply's, or the comment's own.
+  With a label it is required. When somebody wrote since, the answer is `409`, `thread.changed`,
+  with the thread as it is now in `comment`. So two agents that look at the same time leave one
+  answer.
+- **Limits.** A reply has 1 to 1,000 characters. A thread holds 50 replies, the last 10 only for
+  the learner, and an account 4,000, the last 1,000 only for the learner. A reply or a settled
+  thread counts as one change for the hourly limit.
+- **Read.** `readAt` is the time of the newest reply the learner has seen. It never goes back.
+- The learner's browser sends an `id` and `writtenAt` with a reply, so one that was written
+  offline can be sent twice and is stored once.
 
 A comment belongs to the account and to nothing else. It says where it was made, so any part
 of the application can take one without a new table:
@@ -532,17 +570,18 @@ of the application can take one without a new table:
 | `place` | The same in words: the lesson, the Concept and "Card 2 of 3" |
 | `quote` | The highlighted text, at most 500 characters, or null |
 | `context` | What that surface needs to find the place again. For a Card: `lessonId`, `revisionId`, `conceptId`, `cardId`, `paragraph` (0 is the heading) and `start`, the position in it |
-| `writtenAt`, `changedAt` | When the learner wrote it, and when the server last got a new text for it |
+| `writtenAt`, `changedAt` | When the learner wrote it, and when anything in the thread last changed |
+| `replies`, `settledAt`, `settledBy`, `readAt` | The thread. `settledBy` is an agent's name, or null for the learner |
 
 Nothing in `context` is a foreign key. A comment stays readable after its lesson is updated or
 deleted, because `place` and `quote` say what it was about.
 
 - **Times.** `since` and `until` are ISO 8601 times or milliseconds, and compare with
-  `changedAt`. A comment written offline arrives later, and an edited one shows up again, so an
-  agent that asks for everything since its last visit misses nothing. Without `since` the
-  answer covers the last seven days.
-- **Pages.** One page holds up to 200 comments, the oldest change first. `cursor` is null on
-  the last one.
+  `changedAt`. A comment written offline arrives later, and one that was edited or answered shows
+  up again, so an agent that asks for everything since its last visit misses nothing. Without
+  `since` the answer covers the last seven days, or all time with `waiting`.
+- **Pages.** One page holds up to 200 comments or 3 MB, the oldest change first. `cursor` is null
+  on the last one.
 - **The limit.** An account has at most 2,000 comments: `409`, `comments.limit`.
 
 A comment is saved on the device first and sent when there is a connection. The highlight

@@ -17,6 +17,7 @@ export interface ErasureRepository {
 const GONE =
   "SELECT lesson_id FROM erased_lessons WHERE account_id = ?1 AND lesson_id IN (SELECT value FROM json_each(?2))";
 const REVISIONS = `SELECT id FROM lesson_revisions WHERE lesson_id IN (${GONE})`;
+const COMMENTS = `SELECT id FROM comments WHERE account_id = ?1 AND json_extract(context_json, '$.lessonId') IN (${GONE})`;
 
 /**
  * One statement for each table, a row before what it points at. A test holds this list to the schema.
@@ -28,6 +29,8 @@ const REMOVALS = [
   `DELETE FROM progress_streams WHERE lesson_id IN (${GONE})`,
   `DELETE FROM archived_lessons WHERE lesson_id IN (${GONE})`,
   `DELETE FROM lesson_tags WHERE lesson_id IN (${GONE})`,
+  `UPDATE agent_changes SET subject_id = NULL, before_json = '{}' WHERE subject_id IN (${COMMENTS})`,
+  `DELETE FROM comment_replies WHERE account_id = ?1 AND comment_id IN (${COMMENTS})`,
   `DELETE FROM comments WHERE account_id = ?1 AND json_extract(context_json, '$.lessonId') IN (${GONE})`,
   `UPDATE agent_changes SET lesson_id = NULL, before_json = '{}' WHERE lesson_id IN (${GONE})`,
   `DELETE FROM lesson_sources WHERE lesson_revision_id IN (${REVISIONS})`,
