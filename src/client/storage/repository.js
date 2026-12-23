@@ -10,6 +10,7 @@
 // server cursor per stream, revision and epoch.
 
 import { isRecord } from "../../shared/json.js";
+import { databaseName } from "./holder.js";
 import {
   isLessonRecord,
   isProgressStream,
@@ -20,7 +21,7 @@ import {
   upcastOutboxEntry,
 } from "./records.js";
 
-/** The device's database. Resetting the application deletes it whole. */
+/** The device's database; `databaseName` says which one for an account. Resetting the application deletes it whole. */
 export const DB = "learn-local-v1";
 // Version 2 added `drill_events` (the drill's own evidence and checkpoint stream) and
 // `progress_streams` (the revision and epoch each Lesson is pinned to).
@@ -78,7 +79,7 @@ function committed(transaction) {
 /** @returns {Promise<IDBDatabase>} */
 function open() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, VERSION);
+    const request = indexedDB.open(databaseName(DB), VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const name of STORES) {
@@ -290,6 +291,13 @@ export const localRepository = {
     for (const [name, ids] of Object.entries(tracesOf(lessonId, contents))) {
       for (const id of ids) transaction.objectStore(name).delete(id);
     }
+    await committed(transaction);
+  },
+  /** Erase everything the account kept on this device. The caller knows that the account is gone. */
+  async clear() {
+    const db = await open();
+    const transaction = db.transaction(STORES, "readwrite");
+    for (const name of STORES) transaction.objectStore(name).clear();
     await committed(transaction);
   },
 };

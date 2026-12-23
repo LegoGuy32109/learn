@@ -173,7 +173,9 @@
 }
 /* --- Settings: the labels an account's agents use --- */
 #agent-labels,
-#ways-in {
+#ways-in,
+#end-account,
+#end-account form {
   display: flex;
   flex-direction: column;
   gap: 12px;

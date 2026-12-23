@@ -1,8 +1,10 @@
 import type { Client, Row } from "../db.ts";
+import type { AccountMemory } from "./accounts.ts";
 import {
   DeletedLessonError,
   NotFoundError,
   StaleRevisionError,
+  TooManyLessonsError,
 } from "../errors.ts";
 import type {
   RevisionListing,
@@ -16,6 +18,9 @@ import type {
   NormalizedLesson,
   Source,
 } from "../../shared/lessons/types.d.ts";
+
+/** The most lessons one account can have, deleted ones included. */
+export const MAX_LESSONS = 500;
 
 export interface ResolvedLesson {
   schemaVersion: number;
@@ -78,8 +83,9 @@ export interface LessonStanding {
  * `learnableRevision` still find it. Sending its document again throws `DeletedLessonError`.
  */
 export interface LessonRepository {
-  /** The newest published revision, or null when nothing is published yet. */
-  featured(): Promise<Lesson | null>;
+  /** The account's newest published revision, or null when it has published nothing. */
+  featured(accountId: string): Promise<Lesson | null>;
+  /** Throws `TooManyLessonsError` when the account has `MAX_LESSONS`. */
   createLesson(
     accountId: string,
     resolved: ResolvedLesson,
@@ -155,7 +161,7 @@ export interface LessonRepository {
   tags(accountId: string): Promise<TagCount[]>;
   /**
    * One revision the account may record progress on: any revision of a lesson it owns, a deleted one
-   * included because a device may have been offline, or any published revision. Null otherwise, so progress on an unknown revision is refused.
+   * included because a device may have been offline. Null for every other, another account's among them.
    */
   learnableRevision(
     accountId: string,
@@ -240,10 +246,11 @@ function asResolved({ content, fingerprint }: StoredRevision): ResolvedLesson {
 export class TursoLessonRepository implements LessonRepository {
   constructor(private db: Client) {}
 
-  async featured(): Promise<Lesson | null> {
-    const result = await this.db.execute(
-      "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.status = 'published' AND l.deleted_at IS NULL ORDER BY r.published_at DESC LIMIT 1",
-    );
+  async featured(accountId: string): Promise<Lesson | null> {
+    const result = await this.db.execute({
+      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE l.owner_account_id = ? AND r.status = 'published' AND l.deleted_at IS NULL ORDER BY r.published_at DESC LIMIT 1",
+      args: [accountId],
+    });
     if (!result.rows.length) return null;
     return (await this.hydrate(result.rows[0])).content;
   }
@@ -568,7 +575,7 @@ export class TursoLessonRepository implements LessonRepository {
     revisionId: string,
   ): Promise<StoredRevision | null> {
     const result = await this.db.execute({
-      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = ? AND (r.status = 'published' OR l.owner_account_id = ?)",
+      sql: "SELECT r.* FROM lesson_revisions r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = ? AND l.owner_account_id = ?",
       args: [revisionId, accountId],
     });
     return result.rows.length ? await this.hydrate(result.rows[0]) : null;
@@ -619,15 +626,14 @@ export class TursoLessonRepository implements LessonRepository {
     > = [];
     if (newLesson) {
       statements.push({
-        sql: "INSERT INTO lessons(id, owner_account_id, created_at) VALUES (?, ?, ?)",
-        args: [lessonId, accountId, now],
+        sql: "INSERT INTO lessons(id, owner_account_id, created_at) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM lessons WHERE owner_account_id = ?) < ?",
+        args: [lessonId, accountId, now, accountId, MAX_LESSONS],
       });
     }
     statements.push({
-      sql: "INSERT INTO lesson_revisions(id, lesson_id, author_account_id, revision_number, status, schema_version, fingerprint, instructional_title, assumed_knowledge, content_json, provenance_json, created_at) VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)",
+      sql: "INSERT INTO lesson_revisions(id, lesson_id, author_account_id, revision_number, status, schema_version, fingerprint, instructional_title, assumed_knowledge, content_json, provenance_json, created_at) SELECT ?, id, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ? FROM lessons WHERE id = ?",
       args: [
         revisionId,
-        lessonId,
         accountId,
         revisionNumber,
         resolved.schemaVersion,
@@ -639,23 +645,30 @@ export class TursoLessonRepository implements LessonRepository {
         JSON.stringify(content),
         JSON.stringify(provenance),
         now,
+        lessonId,
       ],
     });
     for (const [index, source] of sources.entries()) {
       statements.push({
-        sql: "INSERT INTO lesson_sources(id, lesson_revision_id, source_order, type, title, locator, captured_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        sql: "INSERT INTO lesson_sources(id, lesson_revision_id, source_order, type, title, locator, captured_text) SELECT ?, id, ?, ?, ?, ?, ? FROM lesson_revisions WHERE id = ?",
         args: [
           crypto.randomUUID(),
-          revisionId,
           index,
           String(source.type),
           String(source.title),
           String(source.locator),
           source.capturedText == null ? null : String(source.capturedText),
+          revisionId,
         ],
       });
     }
-    await this.db.batch(statements, "immediate");
+    // Over the limit the first statement adds no lesson, and then the others find none to add to.
+    const [first] = await this.db.batch(statements, "immediate");
+    if (!first.rowsAffected) {
+      throw newLesson
+        ? new TooManyLessonsError(MAX_LESSONS)
+        : new NotFoundError("Lesson not found");
+    }
     return {
       lessonId,
       revisionId,
@@ -691,7 +704,9 @@ export const FIXTURE_OWNER_ID = "fixture-owner";
  * the fixture account. Drafts created through the API live only for the life of the process. It
  * backs the database-free application that browser and server tests run against.
  */
-export class FixtureLessonRepository implements LessonRepository {
+export class FixtureLessonRepository
+  implements LessonRepository, AccountMemory
+{
   private owners = new Map<string, string>();
   private revisions: StoredRevision[] = [];
   private archived = new Set<string>();
@@ -718,8 +733,8 @@ export class FixtureLessonRepository implements LessonRepository {
     });
   }
 
-  featured(): Promise<Lesson | null> {
-    const published = this.revisions.filter(
+  featured(accountId: string): Promise<Lesson | null> {
+    const published = this.owned(accountId).filter(
       ({ status, lessonId }) =>
         status === "published" && !this.deleted.has(lessonId),
     );
@@ -732,6 +747,9 @@ export class FixtureLessonRepository implements LessonRepository {
   ): Promise<StoredRevision> {
     const duplicate = this.byFingerprint(accountId, resolved.fingerprint);
     if (duplicate) return this.live(duplicate);
+    if (this.everyLesson(accountId).length >= MAX_LESSONS) {
+      return Promise.reject(new TooManyLessonsError(MAX_LESSONS));
+    }
     const lessonId = crypto.randomUUID();
     this.owners.set(lessonId, accountId);
     return Promise.resolve(this.insert(lessonId, 1, resolved));
@@ -971,16 +989,23 @@ export class FixtureLessonRepository implements LessonRepository {
     accountId: string,
     revisionId: string,
   ): Promise<StoredRevision | null> {
-    const revision = this.revisions.find(
-      (candidate) => candidate.revisionId === revisionId,
+    return Promise.resolve(
+      this.owned(accountId).find(
+        (revision) => revision.revisionId === revisionId,
+      ) ?? null,
     );
-    if (!revision) return Promise.resolve(null);
-    if (
-      revision.status !== "published" &&
-      this.owners.get(revision.lessonId) !== accountId
-    )
-      return Promise.resolve(null);
-    return Promise.resolve(revision);
+  }
+
+  forgetAccount(accountId: string): void {
+    for (const { lessonId } of this.owned(accountId)) {
+      this.owners.delete(lessonId);
+      this.archived.delete(lessonId);
+      this.tagged.delete(lessonId);
+      this.deleted.delete(lessonId);
+    }
+    this.revisions = this.revisions.filter(({ lessonId }) =>
+      this.owners.has(lessonId),
+    );
   }
 
   private owned(accountId: string): StoredRevision[] {

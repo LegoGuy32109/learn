@@ -7,6 +7,7 @@ import {
   FIXTURE_OWNER_ID,
   FixtureLessonRepository,
 } from "./server/repositories/lessons.ts";
+import { MemoryAccountRepository } from "./server/repositories/accounts.ts";
 import { MemoryAgentRepository } from "./server/repositories/agents.ts";
 import { MemoryCommentRepository } from "./server/repositories/comments.ts";
 import { MemoryIdentityRepository } from "./server/repositories/identity.ts";
@@ -21,6 +22,7 @@ import {
   DeletedLessonError,
   NotFoundError,
   StaleRevisionError,
+  TooManyLessonsError,
 } from "./server/errors.ts";
 import { problem } from "./server/http.ts";
 import { API_REVISION, API_REVISION_HEADER } from "./shared/api/revision.js";
@@ -173,6 +175,11 @@ export function createApp(dependencies: Dependencies) {
           code: "lesson.deleted",
         });
       }
+      if (error instanceof TooManyLessonsError) {
+        return problem(409, "Too many lessons", error.message, {
+          code: "lessons.limit",
+        });
+      }
       if (error instanceof StaleRevisionError) {
         return problem(409, "Stale revision", error.message, {
           code: "revision.stale",
@@ -213,12 +220,23 @@ export async function fixtureDependencies(): Promise<Dependencies> {
     ).text(),
   ) as Lesson;
   const identity = new MemoryIdentityRepository([FIXTURE_ACCOUNT]);
+  const lessons = new FixtureLessonRepository(fixture);
+  const progress = new MemoryProgressRepository();
+  const agents = new MemoryAgentRepository([FIXTURE_ACCOUNT]);
+  const comments = new MemoryCommentRepository();
   return {
-    lessons: new FixtureLessonRepository(fixture),
-    progress: new MemoryProgressRepository(),
+    accounts: new MemoryAccountRepository([
+      lessons,
+      progress,
+      agents,
+      comments,
+      identity,
+    ]),
+    lessons,
+    progress,
     auth: new RejectingAuthenticator(),
-    agents: new MemoryAgentRepository([FIXTURE_ACCOUNT]),
-    comments: new MemoryCommentRepository(),
+    agents,
+    comments,
     sessions: new HmacSessionCookies(
       randomSessionKey(),
       Date.now,

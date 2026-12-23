@@ -7,6 +7,7 @@
 // shared reducers on every read, so a stored projection can never be the only source of truth.
 import { reduceProgress } from "../../shared/learning/progress.js";
 import type { Client } from "../db.ts";
+import type { AccountMemory } from "./accounts.ts";
 import {
   LEARNING_STREAM,
   type StreamName,
@@ -307,7 +308,9 @@ export class TursoProgressRepository implements ProgressRepository {
 }
 
 /** In-memory adapter with the same semantics, for the database-free test application. */
-export class MemoryProgressRepository implements ProgressRepository {
+export class MemoryProgressRepository
+  implements ProgressRepository, AccountMemory
+{
   private streams = new Map<string, ProgressStream>();
   private tables: Record<
     StreamName,
@@ -409,6 +412,15 @@ export class MemoryProgressRepository implements ProgressRepository {
         .filter((row) => this.inScope(row, accountId, scope))
         .map(({ accountId: _account, ...row }) => structuredClone(row)),
     );
+  }
+
+  forgetAccount(accountId: string): void {
+    for (const key of this.streams.keys()) {
+      if (key.startsWith(`${accountId}/`)) this.streams.delete(key);
+    }
+    const others = (row: { accountId: string }) => row.accountId !== accountId;
+    this.tables.learning = this.tables.learning.filter(others);
+    this.tables.navigation = this.tables.navigation.filter(others);
   }
 
   private inScope(

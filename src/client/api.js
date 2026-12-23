@@ -5,6 +5,7 @@
 import { API_REVISION, API_REVISION_HEADER } from "../shared/api/revision.js";
 import { field } from "../shared/json.js";
 import { COMMENTS_DB } from "./comments/store.js";
+import { databaseName } from "./storage/holder.js";
 import { DB } from "./storage/repository.js";
 
 /** The one shape of `fetch` the application calls. `typeof fetch` would also demand a runtime's extras.
@@ -24,7 +25,7 @@ export async function isOutdated(response) {
 }
 
 /**
- * Reset this device to a first launch: sign out, delete the local databases, the shell caches and
+ * Reset this device to a first launch: sign out, delete the account's local databases, the shell caches and
  * the service worker, and load the shelf again from the network. Progress not yet synced is lost;
  * the learner signs in again.
  */
@@ -39,7 +40,7 @@ export async function resetDevice() {
   // An open connection blocks the deletion; it completes once the reload below closes them.
   for (const name of [DB, COMMENTS_DB]) {
     await new Promise((resolve) => {
-      const request = indexedDB.deleteDatabase(name);
+      const request = indexedDB.deleteDatabase(databaseName(name));
       request.onsuccess =
         request.onerror =
         request.onblocked =

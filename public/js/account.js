@@ -47,10 +47,8 @@ export async function handleAccount(action, nav) {
       await nav.refresh();
       return true;
     }
-    nav.account = { signedIn: true, displayName: outcome.displayName };
-    await nav.reloadShelf();
-    const wanted = location.pathname.match(/^\/learn\/([^/]+)/);
-    if (wanted) await nav.open(decodeURIComponent(wanted[1]));
+    // A fresh load, because the page keeps to one account: it opens that account's own databases.
+    location.reload();
     return true;
   }
   if (action === "sign-out") {

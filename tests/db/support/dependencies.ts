@@ -8,6 +8,7 @@ import {
   HmacSessionCookies,
   randomSessionKey,
 } from "../../../src/server/identity/sessions.ts";
+import { TursoAccountRepository } from "../../../src/server/repositories/accounts.ts";
 import { TursoAgentRepository } from "../../../src/server/repositories/agents.ts";
 import { TursoCommentRepository } from "../../../src/server/repositories/comments.ts";
 import { TursoIdentityRepository } from "../../../src/server/repositories/identity.ts";
@@ -20,6 +21,7 @@ export function tursoDependencies(
 ): Dependencies {
   const identity = new TursoIdentityRepository(db);
   return {
+    accounts: new TursoAccountRepository(db),
     lessons: new TursoLessonRepository(db),
     progress: new TursoProgressRepository(db),
     auth: new TokenAuthenticator(db, clock),

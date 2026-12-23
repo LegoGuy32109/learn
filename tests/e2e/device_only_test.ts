@@ -24,6 +24,10 @@ async function withDeviceOnlyLesson(
   work: (page: Page, origin: string) => Promise<void>,
 ) {
   const dependencies = await madeUpLibrary(COUNT, "somebody-else");
+  // A guest is shown the demo lesson. Whoever signs in is only ever given lessons of their own.
+  const { lessons } = dependencies;
+  const featured = lessons.featured.bind(lessons);
+  lessons.featured = () => Promise.resolve(DEMO_LESSON);
   const server = Bun.serve({ port: 0, fetch: createApp(dependencies) });
   const origin = `http://127.0.0.1:${server.port}`;
   const browser = await chromium.launch({ headless: true });
@@ -41,7 +45,7 @@ async function withDeviceOnlyLesson(
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect.poll(async () => (await traces(page)).length).toBe(7);
     // From here on the server knows nothing of the lesson, as after a move to another database.
-    const { lessons } = dependencies;
+    lessons.featured = featured;
     const learnable = lessons.learnableRevision.bind(lessons);
     lessons.learnableRevision = (accountId, revisionId) =>
       revisionId === DEMO_LESSON.revisionId

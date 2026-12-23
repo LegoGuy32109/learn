@@ -27,6 +27,8 @@ export function escapeHtml(text: string): string {
 export interface PageSession {
   signedIn: boolean;
   displayName: string | null;
+  /** Keeps the lessons of two accounts on one device apart. It opens nothing. */
+  accountId?: string;
 }
 
 /**

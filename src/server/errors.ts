@@ -16,6 +16,16 @@ export class DeletedLessonError extends Error {
   }
 }
 
+/** The account has as many lessons as it can have. `createApp` answers it with a 409 problem. */
+export class TooManyLessonsError extends Error {
+  constructor(limit: number) {
+    super(
+      `An account can have ${limit} lessons, deleted ones included. Tell your user. A new revision of a lesson still works. Nothing was stored.`,
+    );
+    this.name = "TooManyLessonsError";
+  }
+}
+
 /** An update was made from a revision that is not the newest anymore. `createApp` answers it with a 409 problem. */
 export class StaleRevisionError extends Error {
   constructor(readonly latestRevisionId: string) {

@@ -3,6 +3,7 @@ import type { BuildProvider } from "./build.ts";
 import type { PasskeyService } from "./identity/passkeys.ts";
 import type { RelyingParty } from "./identity/relying-party.ts";
 import type { SessionCookies } from "./identity/sessions.ts";
+import type { AccountRepository } from "./repositories/accounts.ts";
 import type { AgentRepository } from "./repositories/agents.ts";
 import type { CommentRepository } from "./repositories/comments.ts";
 import type { LessonRepository } from "./repositories/lessons.ts";
@@ -10,6 +11,7 @@ import type { ProgressRepository } from "./repositories/progress.ts";
 
 /** Everything a route group needs from the outside world. Bootstrap decides the concrete adapters. */
 export interface Dependencies {
+  accounts: AccountRepository;
   lessons: LessonRepository;
   /** Synchronized learning and navigation events, one stream per account and Lesson. */
   progress: ProgressRepository;
@@ -29,7 +31,7 @@ export interface Dependencies {
   /** Names the serving revision in the `x-learn-revision` response header. Omitted, the header says `local`. */
   revision?: string;
   /**
-   * What a visitor who is not signed in gets at `/` and `/learn/*`: the featured lesson (`demo`), or a
+   * What a visitor who is not signed in gets at `/` and `/learn/*`: the demo lesson (`demo`), or a
    * private page with only a passkey sign-in (`closed`). Omitted, it is `demo`, which tests use;
    * server.ts always closes the site.
    */

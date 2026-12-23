@@ -18,7 +18,12 @@ import {
   resolveLesson,
 } from "../../src/shared/authoring/resolver.js";
 import { DIAGNOSTIC_CODES } from "../../src/shared/authoring/diagnostics.js";
-import { app, createApp, fixtureDependencies } from "../../src/app.ts";
+import {
+  app,
+  createApp,
+  FIXTURE_ACCOUNT,
+  fixtureDependencies,
+} from "../../src/app.ts";
 import type {
   LessonRepository,
   ResolvedLesson,
@@ -549,7 +554,9 @@ class MemoryLessons implements LessonRepository {
 
 async function draftApp() {
   const dependencies = await fixtureDependencies();
-  const lessons = new MemoryLessons((await dependencies.lessons.featured())!);
+  const lessons = new MemoryLessons(
+    (await dependencies.lessons.featured(FIXTURE_ACCOUNT.id))!,
+  );
   const application = createApp({
     ...dependencies,
     lessons,
