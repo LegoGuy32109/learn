@@ -3,12 +3,12 @@
 // and in which order and groups they appear. Pure over its input, so every rule is unit-tested.
 
 /** @typedef {import("./shelf-model.js").ShelfEntry} ShelfEntry */
-/** @typedef {"all"|"in_progress"|"not_started"|"learned"|"archived"|"deleted"} Filter */
+/** @typedef {"all"|"in_progress"|"not_started"|"learned"|"archived"} Filter */
 /** @typedef {"newest"|"studied"|"title"} Sort */
 
 /**
- * One filter tab. A lesson can be in more than one; an archived one is only in Archived
- * and a deleted one only in Deleted.
+ * One filter tab. A lesson can be in more than one; an archived one is only in Archived. A deleted one
+ * is in none: it has a page of its own.
  * @type {ReadonlyArray<{ id: Filter, label: string, holds: (entry: ShelfEntry) => boolean }>}
  */
 export const FILTERS = [
@@ -32,11 +32,6 @@ export const FILTERS = [
     id: "archived",
     label: "Archived",
     holds: (entry) => entry.archived && entry.deletedAt === null,
-  },
-  {
-    id: "deleted",
-    label: "Deleted",
-    holds: (entry) => entry.deletedAt !== null,
   },
 ];
 
@@ -99,9 +94,18 @@ function studied(entry) {
   return !entry.archived && entry.deletedAt === null;
 }
 
-/** What "newest" means for a lesson: when it was deleted, or else when it last changed. @param {ShelfEntry} entry */
-function arrived(entry) {
-  return entry.deletedAt ?? entry.updatedAt;
+/**
+ * The deleted lessons, the last one deleted first.
+ * @param {ShelfEntry[]} entries
+ */
+export function deletedLessons(entries) {
+  return entries
+    .filter(({ deletedAt }) => deletedAt !== null)
+    .sort(
+      (a, b) =>
+        (b.deletedAt ?? 0) - (a.deletedAt ?? 0) ||
+        a.title.localeCompare(b.title),
+    );
 }
 
 /** Started and not finished, with every Card read or not. @param {ShelfEntry} entry */
@@ -155,7 +159,7 @@ export function match(entry, words) {
 
 /** @type {Record<Sort, (a: ShelfEntry, b: ShelfEntry) => number>} */
 const COMPARE = {
-  newest: (a, b) => arrived(b) - arrived(a) || a.title.localeCompare(b.title),
+  newest: (a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title),
   studied: (a, b) =>
     b.lastActivityAt - a.lastActivityAt || b.updatedAt - a.updatedAt,
   title: (a, b) =>
@@ -221,12 +225,9 @@ export function arrange(entries, view, now = Date.now()) {
       lessons,
     ]),
   );
-  // Every tag stays listed, so the row does not move while the learner types. A deleted lesson brings
-  // its tags only to the Deleted tab.
+  // Every tag stays listed, so the row does not move while the learner types.
   const tags = tagCounts(
-    entries.filter(
-      ({ deletedAt }) => deletedAt === null || filter.id === "deleted",
-    ),
+    entries.filter(({ deletedAt }) => deletedAt === null),
   ).map(({ tag }) => ({
     tag,
     lessons: here.get(tag) ?? 0,
@@ -265,7 +266,7 @@ export function arrange(entries, view, now = Date.now()) {
     const heading =
       words.length || view.sort !== "newest"
         ? { id: "rest", label: current.length ? "Everything else" : null }
-        : period(arrived(entry), now);
+        : period(entry.updatedAt, now);
     place(heading, { entry, concept });
   }
   return {

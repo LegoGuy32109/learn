@@ -8,9 +8,9 @@ When a part is built, its contract moves there.
 Labels, the guide, the error codes, the change log, the hourly limit and delete are
 built: `docs/api-v1.md`, "Labels for agents" and "Deleted lessons".
 
-`docs/learning-with-your-ai.md` is the next design. It changes three things here: the Deleted tab
-becomes a page with a permanent delete, an update reaches a started lesson by itself, and agents
-reply to comments. Until a step there is built, this document says how it works.
+`docs/learning-with-your-ai.md` is the next design. It changes two things here: an
+update reaches a started lesson by itself, and agents reply to comments. Until a step there is
+built, this document says how it works.
 
 ## Purpose
 
@@ -117,7 +117,8 @@ takes it for one the server never had. It still opens and syncs there, and archi
 offers to erase that device's copy. Synchronized progress is safe on the server.
 
 Accepted cost: anyone who has the label can delete every lesson of that account. The
-learner selects them all in the Deleted tab and restores them.
+learner selects them all on the page of deleted lessons and restores them. Only the learner can
+delete a lesson for good.
 
 ### An update is a new revision, and progress stays where it is
 
@@ -185,7 +186,7 @@ and shows the header to add. A read needs only the label.
 
 The server keeps a log of labeled changes: the label used, the agent's name, the
 time, the action, the lesson, what it was before (such as the tags it had), and
-the caller's address and `user-agent`. The log feeds the Deleted tab, lets
+the caller's address and `user-agent`. The log feeds the page of deleted lessons, lets
 someone undo one agent's changes since a given time, and gives an address to
 block.
 
@@ -287,7 +288,7 @@ allow. There `learn.joshhale.me` has to be on the list first.
 4. **Built.** The guide and the error codes. Now one account can use the agent API. The
    check for a stale revision came with it, because an update has to name its base from
    its first day.
-5. **Built.** Delete, with the Deleted tab.
+5. **Built.** Delete, with a way back for the learner.
 6. **Built.** Undoing an update, and undoing what one label changed.
 7. **Built.** Comments: the table and routes, then the tooltip and the highlights.
 8. **Built.** Adding and removing devices, and the recovery code.

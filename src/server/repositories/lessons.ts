@@ -20,6 +20,8 @@ import type {
   Source,
 } from "../../shared/lessons/types.d.ts";
 
+import type { LessonMemory } from "./erasures.ts";
+
 /** The most lessons one account can have, deleted ones included. */
 export const MAX_LESSONS = 500;
 
@@ -742,7 +744,7 @@ export const FIXTURE_OWNER_ID = "fixture-owner";
  * backs the database-free application that browser and server tests run against.
  */
 export class FixtureLessonRepository
-  implements LessonRepository, AccountMemory
+  implements LessonRepository, AccountMemory, LessonMemory
 {
   private owners = new Map<string, string>();
   private revisions: StoredRevision[] = [];
@@ -1044,6 +1046,25 @@ export class FixtureLessonRepository
       this.owned(accountId).find(
         (revision) => revision.revisionId === revisionId,
       ) ?? null,
+    );
+  }
+
+  putAway(accountId: string, lessonId: string): string[] | null {
+    if (this.owners.get(lessonId) !== accountId) return null;
+    if (!this.archived.has(lessonId) && !this.deleted.has(lessonId))
+      return null;
+    return this.revisions
+      .filter((revision) => revision.lessonId === lessonId)
+      .map(({ revisionId }) => revisionId);
+  }
+
+  forgetLesson(_accountId: string, lessonId: string): void {
+    this.owners.delete(lessonId);
+    this.archived.delete(lessonId);
+    this.tagged.delete(lessonId);
+    this.deleted.delete(lessonId);
+    this.revisions = this.revisions.filter(
+      (revision) => revision.lessonId !== lessonId,
     );
   }
 

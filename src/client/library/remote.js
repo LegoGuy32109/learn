@@ -59,16 +59,16 @@ function write(path, body) {
 }
 
 /**
- * The account's lessons, newest first.
+ * The account's lessons, newest first, and the IDs of those that the learner deleted for good.
  * The account's deleted lessons are in the same list, each with `deletedAt`.
- * @returns {Promise<Fetched<import("./shelf-model.js").RemoteLesson[]>>}
+ * @returns {Promise<Fetched<{ lessons: import("./shelf-model.js").RemoteLesson[], erased: string[] }>>}
  */
 export async function fetchShelf() {
   /** @type {Fetched<import("../../shared/api/v1.d.ts").ShelfReply>} */
   const fetched = await read("/api/v1/shelf");
   if (!fetched.ok) return fetched;
-  const { lessons, deleted = [] } = fetched.value;
-  return { ok: true, value: [...lessons, ...deleted] };
+  const { lessons, deleted = [], erased = [] } = fetched.value;
+  return { ok: true, value: { lessons: [...lessons, ...deleted], erased } };
 }
 
 /**
@@ -78,6 +78,15 @@ export async function fetchShelf() {
  */
 export function restoreLessons(lessonIds) {
   return write("/api/v1/shelf/restore", { lessonIds });
+}
+
+/**
+ * Delete archived or deleted lessons for good.
+ * @param {string[]} lessonIds
+ * @returns {Promise<Fetched<import("../../shared/api/v1.d.ts").EraseReply>>}
+ */
+export function eraseLessons(lessonIds) {
+  return write("/api/v1/shelf/erase", { lessonIds });
 }
 
 /**

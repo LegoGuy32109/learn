@@ -10,7 +10,7 @@ export class NotFoundError extends Error {
 export class DeletedLessonError extends Error {
   constructor() {
     super(
-      "This lesson was deleted. Ask your user to restore it in the Deleted tab of their shelf. Nothing was stored.",
+      "This lesson was deleted. Ask your user to restore it on the page of deleted lessons, which Settings links to. Nothing was stored.",
     );
     this.name = "DeletedLessonError";
   }

@@ -9,6 +9,7 @@ import {
 } from "./server/repositories/lessons.ts";
 import { MemoryAccountRepository } from "./server/repositories/accounts.ts";
 import { MemoryAgentRepository } from "./server/repositories/agents.ts";
+import { MemoryErasureRepository } from "./server/repositories/erasures.ts";
 import { MemoryCommentRepository } from "./server/repositories/comments.ts";
 import { MemoryIdentityRepository } from "./server/repositories/identity.ts";
 import { MemoryProgressRepository } from "./server/repositories/progress.ts";
@@ -230,15 +231,22 @@ export async function fixtureDependencies(): Promise<Dependencies> {
   const progress = new MemoryProgressRepository();
   const agents = new MemoryAgentRepository([FIXTURE_ACCOUNT]);
   const comments = new MemoryCommentRepository();
+  const erasures = new MemoryErasureRepository(lessons, [
+    progress,
+    agents,
+    comments,
+  ]);
   return {
     accounts: new MemoryAccountRepository([
       lessons,
       progress,
       agents,
       comments,
+      erasures,
       identity,
     ]),
     lessons,
+    erasures,
     progress,
     auth: new RejectingAuthenticator(),
     agents,

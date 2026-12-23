@@ -13,6 +13,10 @@ import {
   TursoCommentRepository,
 } from "../../src/server/repositories/comments.ts";
 import {
+  MemoryErasureRepository,
+  TursoErasureRepository,
+} from "../../src/server/repositories/erasures.ts";
+import {
   FixtureLessonRepository,
   type StoredRevision,
   TursoLessonRepository,
@@ -106,6 +110,11 @@ export async function agentApp(
     agents: new MemoryAgentRepository(ACCOUNTS, tick),
     comments: new MemoryCommentRepository(tick),
   };
+  const erasures = new MemoryErasureRepository(memory.lessons, [
+    memory.progress,
+    memory.agents,
+    memory.comments,
+  ]);
   const memoryIdentity = new MemoryIdentityRepository(ACCOUNTS);
   const identity = db ? new TursoIdentityRepository(db) : memoryIdentity;
   const dependencies: Dependencies = {
@@ -120,6 +129,7 @@ export async function agentApp(
       ? {
           accounts: new TursoAccountRepository(db),
           lessons: new TursoLessonRepository(db),
+          erasures: new TursoErasureRepository(db, tick),
           progress: new TursoProgressRepository(db),
           auth: new TokenAuthenticator(db, tick),
           agents: new TursoAgentRepository(db, tick),
@@ -127,8 +137,10 @@ export async function agentApp(
         }
       : {
           ...memory,
+          erasures,
           accounts: new MemoryAccountRepository([
             ...Object.values(memory),
+            erasures,
             memoryIdentity,
           ]),
           auth: stubAuthenticator({ [token]: { accountId: OWNER, scopes } }),

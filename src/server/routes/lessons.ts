@@ -3,6 +3,7 @@
 // session cookie or a bearer token, through the one current-account resolver.
 import type {
   ArchiveReply,
+  EraseReply,
   LessonDeletedReply,
   LessonsReply,
   RestoreReply,
@@ -166,7 +167,7 @@ async function missing(
         410,
         "Deleted lesson",
         "lesson.deleted",
-        "This lesson was deleted. It can be restored in the Deleted tab of the shelf.",
+        "This lesson was deleted. It can be restored on the page of deleted lessons, which Settings links to.",
       )
     : problem(404, "Not found", detail);
 }
@@ -238,9 +239,10 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     route("GET", "/api/v1/shelf", async (request) => {
       const accountId = await reader(request, dependencies);
       if (accountId instanceof Response) return accountId;
-      const [lessons, deleted, summaries] = await Promise.all([
+      const [lessons, deleted, erased, summaries] = await Promise.all([
         dependencies.lessons.shelf(accountId),
         dependencies.lessons.deletedLessons(accountId),
+        dependencies.erasures.erased(accountId),
         dependencies.progress.summaries(accountId),
       ]);
       const byLesson = new Map(
@@ -253,6 +255,7 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
       return privateJson({
         lessons: lessons.map(withProgress),
         deleted: deleted.map(withProgress),
+        erased,
       } satisfies ShelfReply);
     }),
 
@@ -278,6 +281,36 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
       const count = await dependencies.lessons.restore(accountId, lessonIds);
       if (!count) return notOnShelf();
       return privateJson({ count } satisfies RestoreReply);
+    }),
+
+    route("PUT", "/api/v1/shelf/erase", async (request) => {
+      const accountId = await learner(
+        request,
+        dependencies,
+        "delete a lesson for good",
+      );
+      if (accountId instanceof Response) return accountId;
+      const parsed = await jsonBody(request);
+      if (parsed instanceof Response) return parsed;
+      const lessonIds = isRecord(parsed)
+        ? namedLessons(parsed.lessonIds)
+        : null;
+      if (!lessonIds) {
+        return problem(
+          422,
+          "Invalid request to delete for good",
+          `Send lessonIds, 1 to ${MAX_NAMED_LESSONS} lesson IDs.`,
+        );
+      }
+      const erased = await dependencies.erasures.erase(accountId, lessonIds);
+      if (!erased.length) {
+        return problem(
+          404,
+          "Not found",
+          "None of these is an archived or deleted lesson of this account.",
+        );
+      }
+      return privateJson({ erased } satisfies EraseReply);
     }),
 
     route("PUT", "/api/v1/shelf/archive", async (request) => {
@@ -466,7 +499,7 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
           lessonId,
           deleted: true,
           detail:
-            "The lesson is off the shelf. Your user can restore it, with its tags and progress, in the Deleted tab.",
+            "The lesson is off the shelf. Your user can restore it, with its tags and progress, on the page of deleted lessons, which Settings links to.",
         } satisfies LessonDeletedReply);
       // Deleting it again succeeds, changes nothing and leaves no trace.
       if (await lessons.isDeleted(caller.accountId, lessonId)) return reply();

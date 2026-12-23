@@ -302,9 +302,10 @@ then a `lessons:read` bearer token, then an agent's label. Nobody gets `401`; a
 token without the scope gets `403`. Responses carry `cache-control: private, no-store`.
 
 ```text
-GET /api/v1/shelf                                -> { lessons: [ShelfLesson], deleted: [DeletedLesson] }
+GET /api/v1/shelf                                -> { lessons: [ShelfLesson], deleted: [DeletedLesson], erased: [lesson_id] }
 DELETE /api/v1/lessons/{lesson_id}               -> { lessonId, deleted, detail }
 PUT /api/v1/shelf/restore  { lessonIds }         -> { count }
+PUT /api/v1/shelf/erase    { lessonIds }         -> { erased: [lesson_id] }
 PUT /api/v1/shelf/archive  { lessonIds, archived } -> { archived, count }
 PUT /api/v1/shelf/tags     { lessonIds, add, remove } -> { lessons: [{ lessonId, tags }] }
 GET /api/v1/tags                                 -> { tags: [{ tag, lessons }] }
@@ -333,8 +334,8 @@ does not own are skipped; when it owns none of them the answer is `404`.
 
 `DELETE /api/v1/lessons/{lesson_id}` takes a token with `lessons:write` or a label, never
 the browser session. The lesson leaves `lessons`, the tags and its learning URL at once and
-moves to `deleted`, which the shelf shows as its **Deleted** tab. Its revisions, tags and
-progress stay. Nothing is purged.
+moves to `deleted`, which the application shows on a page of its own, `/deleted`. **Settings**
+links to it. Its revisions, tags and progress stay until the learner deletes the lesson for good.
 
 - A `DeletedLesson` is a `ShelfLesson` with `deletedAt` and `deletedBy`, the name the agent
   gave, or null when a token deleted it. They are a list of their own, so a copy of the
@@ -345,6 +346,27 @@ progress stay. Nothing is purged.
 - Reading one answers `410`. An update to it, or its document sent again, answers `409`. Both
   carry `code: "lesson.deleted"`. Tag and archive requests skip it.
 - Progress for it is still accepted, because a device may have been offline.
+
+### Deleting for good
+
+`PUT /api/v1/shelf/erase` removes up to 500 lessons that are archived or deleted. It cannot be
+undone, so it takes the browser session only: a label and a token get `403`. The application
+offers it under **Archived** on the shelf and on `/deleted`, for the selected lessons or for all,
+and asks first.
+
+- One transaction removes the lesson with its revisions, sources, tags, progress and the comments
+  made on its Cards. The room it took is free at once.
+- A lesson that is neither archived nor deleted is skipped and stays. So is one of another
+  account. When no lesson in the request is gone, the answer is `404`.
+- `erased` in the answer names the lessons that are gone, also from an earlier try, so a request
+  can be sent again.
+- `erased` on the shelf names every lesson the account ever deleted for good. A device forgets its
+  own copies of those. The server keeps the ID and the time, and nothing else of the lesson.
+- Progress that a device sends late for one is refused, because its revision is unknown. A
+  comment on it gets `404` with `code: "lesson.erased"`.
+- The rows of the change log stay, without the lesson, because they count for the hourly limit.
+  **Undo changes** does not name the lesson.
+- The same document sent again makes a new lesson with a new ID and no progress.
 
 ### Tags
 
@@ -450,7 +472,7 @@ of them back to before the first change since `since`:
 
 - an updated lesson gets the earlier content as its newest revision;
 - tags and the archive are as they were, and a deleted lesson is restored;
-- a lesson the label added moves to the **Deleted** tab.
+- a lesson the label added moves to the deleted lessons.
 
 What somebody else changed in the same tags or content since then goes back too. A lesson
 that somebody else deleted stays deleted and counts as `failed`. One request puts back up to
@@ -471,9 +493,10 @@ A refused labeled call carries a stable `code`, and its `detail` says what to do
 | `401` | `label.unknown` | The label does not work, or not any more. Ask the user for the current prompt. |
 | `403` | `label.forbidden` | This is for the user, such as progress, comments or labels. |
 | `403` | `label.off` | Labels are off on this site for now. |
-| `409`, `410` | `lesson.deleted` | Ask the user to restore the lesson in the Deleted tab. |
-| `409` | `lessons.limit` | The account has 500 lessons, deleted ones included. Tell the user. |
-| `409` | `lessons.full` | The account's lessons take 25 MB, with every revision and the deleted ones. Tell the user. |
+| `409`, `410` | `lesson.deleted` | Ask the user to restore the lesson on the page of deleted lessons, which Settings links to. |
+| `404` | `lesson.erased` | For the application only: a comment on a lesson that was deleted for good. |
+| `409` | `lessons.limit` | The account has 500 lessons, deleted ones included. Tell the user, who can delete some for good. |
+| `409` | `lessons.full` | The account's lessons take 25 MB, with every revision and the deleted ones. Tell the user, who can delete some for good. |
 | `409` | `labels.limit` | In Settings only: the account has 10 labels. |
 | `409` | `revision.stale` | Read the lesson again and repeat the change on `latestRevisionId`. |
 | `429` | `changes.limit` | Wait for the seconds in `retry-after`. |
