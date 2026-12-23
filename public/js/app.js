@@ -921,7 +921,7 @@ async function openFromUrl(lessonId, recorded) {
 
 async function main() {
   const inlined = page.__LESSON__;
-  if (inlined) await localRepository.seed(inlined);
+  if (inlined) await localRepository.seed(inlined, page.__ORIGIN__);
   await comments.load();
   // The page puts itself back where it was; the browser would do it before the lessons are drawn.
   history.scrollRestoration = "manual";

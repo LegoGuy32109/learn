@@ -153,7 +153,9 @@ test("renderWorker substitutes both placeholders and refuses a source without th
 test("the inlined lesson keeps ordinary spaces and escapes only the line separators", async () => {
   const home = await (await app(new Request("http://local/"))).text();
   const inlined =
-    home.match(/window\.__LESSON__=(.*?);window\.__SESSION__=/)?.[1] ?? "";
+    home.match(
+      /window\.__LESSON__=(.*?);window\.__(?:ORIGIN|SESSION)__=/,
+    )?.[1] ?? "";
   expect(inlined).toContain('"How browser HTTP caching works"');
   expect(inlined.includes(" ")).toStrictEqual(false);
   expect(inlined.includes(" ")).toStrictEqual(false);

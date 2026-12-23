@@ -4,6 +4,8 @@
 export interface PageGlobals {
   /** The lesson the page inlined for its first paint; absent on the offline `/shell` document. */
   __LESSON__?: import("../../src/shared/lessons/types.d.ts").Lesson;
+  /** Who sent that lesson and when, for one of the account's own. */
+  __ORIGIN__?: import("../../src/client/storage/repository.js").Origin;
   /** The signed-in account as the server rendered it. Never carries a credential. */
   __SESSION__?: {
     signedIn: boolean;

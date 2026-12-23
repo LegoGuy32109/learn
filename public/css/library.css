@@ -65,6 +65,9 @@
 #shelf-actions:empty {
   display: none;
 }
+#corrected-notice {
+  display: block;
+}
 .notice.undo {
   align-items: center;
   justify-content: space-between;
