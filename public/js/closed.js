@@ -1,9 +1,11 @@
 // @ts-check
-// Closed-site page: a device that already has a passkey signs in, and a learner who lost every device
-// uses the recovery code to add a passkey here. Then the shelf opens.
+// The first page, for a visitor who is not signed in: make an account, sign in with the passkey of one,
+// or use the recovery code to add a passkey here. Then the shelf opens.
+import { createLabel } from "../../src/client/agents/labels.js";
 import {
   registerWithInvite,
   signInWithPasskey,
+  signUp,
 } from "../../src/client/identity/passkey.js";
 import { recover } from "../../src/client/identity/devices.js";
 
@@ -17,6 +19,47 @@ const register = part("#recover-register");
 const add = /** @type {HTMLButtonElement} */ (register.querySelector("button"));
 /** What the right code was traded for. A cancelled passkey can be tried again with it. */
 let invite = "";
+/** What has to be done before the shelf opens. @type {Promise<unknown>} */
+let ready = Promise.resolve();
+
+/** Signed in, with a recovery code to save. Nothing else is left to do here. @param {string} [code] */
+function showCode(code) {
+  status.textContent = "";
+  for (const done of [part("#welcome"), part("#recover"), part(".actions")]) {
+    done.hidden = true;
+  }
+  part("#new-code").textContent = code ?? "";
+  part("#recover-done").hidden = false;
+  part("#copy-code").focus();
+}
+
+const account = /** @type {HTMLFormElement} */ (part("#sign-up"));
+account.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = /** @type {HTMLInputElement} */ (part("#sign-up-name"));
+  const submit = /** @type {HTMLButtonElement} */ (
+    account.querySelector("button")
+  );
+  if (submit.disabled) return;
+  if (!input.value.trim()) {
+    status.textContent = "Type your name first. Any name will do.";
+    return input.focus();
+  }
+  submit.disabled = true;
+  status.textContent = "Waiting for your passkey…";
+  const outcome = await signUp(input.value);
+  submit.disabled = false;
+  if (!outcome.ok) {
+    status.textContent = outcome.message;
+    return;
+  }
+  // The empty shelf shows this label's prompt. Without a label it offers to make one.
+  ready = createLabel("My agent");
+  part("#code-title").textContent = `Welcome, ${outcome.displayName}`;
+  part("#code-why").textContent =
+    "Save this recovery code somewhere that is not this device. If you lose your device, only this code brings you back. Without your device and the code, your account is lost. The code is not shown again.";
+  showCode(outcome.recoveryCode);
+});
 
 if (location.hash === "#account-deleted") {
   status.textContent =
@@ -69,13 +112,7 @@ add.addEventListener("click", async () => {
     status.textContent = outcome.message;
     return;
   }
-  status.textContent = "";
-  for (const done of [part("#recover"), part(".actions"), part(".notice")]) {
-    done.hidden = true;
-  }
-  part("#new-code").textContent = outcome.recoveryCode ?? "";
-  part("#recover-done").hidden = false;
-  part("#copy-code").focus();
+  showCode(outcome.recoveryCode);
 });
 
 part("#copy-code").addEventListener("click", async () => {
@@ -88,6 +125,7 @@ part("#copy-code").addEventListener("click", async () => {
   }
 });
 
-part("#open-shelf").addEventListener("click", () => {
+part("#open-shelf").addEventListener("click", async () => {
+  await ready;
   location.replace("/");
 });

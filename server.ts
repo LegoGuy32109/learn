@@ -36,15 +36,14 @@ const app = createApp({
   sessions: new HmacSessionCookies(sessionKey, Date.now, (account, passkey) =>
     identity.sessionStands(account, passkey),
   ),
-  passkeys: new PasskeyService(identity),
+  passkeys: new PasskeyService(identity, Date.now, sessionKey),
   relyingParty: configuredRelyingParty({
     rpId: process.env.WEBAUTHN_RP_ID,
     origins: process.env.WEBAUTHN_ORIGINS,
   }),
   // Vercel names the deployment; a local run says `local`.
   revision: process.env.VERCEL_DEPLOYMENT_ID ?? "local",
-  // A visitor who is not signed in sees only a passkey sign-in; the featured lesson is the owner's
-  // newest published revision.
+  // A visitor who is not signed in gets the first page, which makes an account or signs in.
   guests: "closed",
 });
 Bun.serve({

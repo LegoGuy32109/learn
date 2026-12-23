@@ -81,7 +81,9 @@ test("a link adds a device, removing it signs it out, and a recovery code brings
       .click();
     await expect(rows).toHaveCount(1);
     await laptop.goto(`${origin}/`);
-    await expect(laptop.getByText("This site is private.")).toBeVisible();
+    await expect(
+      laptop.getByRole("button", { name: "Create account" }),
+    ).toBeVisible();
 
     await phone.getByRole("button", { name: "Make a recovery code" }).click();
     const code = await phone

@@ -1,5 +1,5 @@
 // Identity routes: one-time links for a new device, the list of devices, the recovery code, passkey registration and sign-in
-// ceremonies, the browser session they issue, and the end of an account. Agents keep using bearer tokens;
+// ceremonies, the browser session they issue, and the start and end of an account. Agents keep using bearer tokens;
 // these routes give a browser the same account through a signed cookie.
 import type {
   DevicesReply,
@@ -63,6 +63,7 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
   const signIn = async (
     request: Request,
     { account, credentialId, recoveryCode }: SignedIn,
+    status = 200,
   ): Promise<Response> => {
     const { id: accountId, displayName } = account;
     const cookie = await sessions.issue(request, {
@@ -76,7 +77,7 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
         displayName,
         ...(recoveryCode ? { recoveryCode } : {}),
       } satisfies SessionReply,
-      200,
+      status,
       { "set-cookie": cookie, "cache-control": "private, no-store" },
     );
   };
@@ -162,6 +163,46 @@ export function identityRoutes(dependencies: Dependencies): Route[] {
           request.headers.get("user-agent"),
         );
         return await signIn(request, signedIn);
+      } catch (error) {
+        return fromPasskeyError(error);
+      }
+    }),
+
+    route("POST", "/api/v1/accounts/options", async (request) => {
+      const refused = crossSite(request);
+      if (refused) return refused;
+      const rp = relyingParty(request, dependencies);
+      if (rp instanceof Response) return rp;
+      const parsed = await jsonBody(request);
+      if (parsed instanceof Response) return parsed;
+      try {
+        const options = await passkeys.signUpOptions(
+          rp,
+          body(parsed).displayName,
+          callerAddress(request) ?? "unknown",
+        );
+        return json({ options }, 200, privately);
+      } catch (error) {
+        return fromPasskeyError(error);
+      }
+    }),
+
+    route("POST", "/api/v1/accounts", async (request) => {
+      const refused = crossSite(request);
+      if (refused) return refused;
+      const rp = relyingParty(request, dependencies);
+      if (rp instanceof Response) return rp;
+      const parsed = await jsonBody(request);
+      if (parsed instanceof Response) return parsed;
+      try {
+        const signedIn = await passkeys.signUp(
+          rp,
+          body(parsed).displayName,
+          body(parsed).credential,
+          callerAddress(request) ?? "unknown",
+          request.headers.get("user-agent"),
+        );
+        return await signIn(request, signedIn, 201);
       } catch (error) {
         return fromPasskeyError(error);
       }

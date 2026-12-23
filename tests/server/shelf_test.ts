@@ -221,7 +221,7 @@ test("a closed site shows a visitor who is not signed in no lesson, and the owne
     const guest = await h.call(path);
     expect(guest.status).toStrictEqual(200);
     const guestHtml = await guest.text();
-    expect(guestHtml).toContain("This site is private.");
+    expect(guestHtml).toContain("Create account");
     expect(guestHtml).toContain("/js/closed.js");
     expect(guestHtml.includes("__LESSON__")).toStrictEqual(false);
     expect(guestHtml.includes(fixture.title)).toStrictEqual(false);

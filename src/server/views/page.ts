@@ -1,3 +1,4 @@
+import { MAX_ACCOUNT_NAME } from "../identity/sign-up.ts";
 import {
   ACCENTS,
   DEFAULT_THEME,
@@ -97,15 +98,16 @@ export function page(lesson: unknown | null, session: PageSession): string {
  */
 export function closedPage(): string {
   const body = [
-    '<main id="app" class="page invite"><div class="libhead"><div><p class="eyebrow">Private</p><h1 class="libtitle">learn</h1></div></div>',
-    '<div class="notice"><span>This site is private.</span></div>',
+    '<main id="app" class="page invite"><div class="libhead"><div><h1 class="libtitle">learn</h1></div></div>',
+    '<div class="firstpage" id="welcome"><p class="lead">Lessons on anything, written for you by the AI you already use.</p><p>Tell your AI what you want to learn. The lesson comes to your shelf here, as short cards with questions that check what stayed with you.</p>',
+    `<form id="sign-up"><label for="sign-up-name">Your name</label><div class="nameline"><input id="sign-up-name" type="text" autocomplete="nickname" enterkeyhint="go" maxlength="${MAX_ACCOUNT_NAME}"><button class="go" type="submit">Create account</button></div><p class="how">You sign in with a passkey on your device, so there is no email and no password.</p></form></div>`,
     '<p id="sign-in-status" class="state" aria-live="polite"></p>',
     '<div class="actions"><button class="go quiet" id="sign-in" type="button">Sign in with a passkey</button></div>',
     // Every part is in the page; closed.js shows the one that is next.
     '<details class="more recover" id="recover"><summary>Lost your passkey?</summary>',
     '<form id="recover-form"><label for="recovery-code">Your recovery code</label><input id="recovery-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"><button class="go" type="submit">Use code</button></form>',
     '<div class="recoverstep" id="recover-register" hidden><p>The code is right. Now add a passkey on this device.</p><button class="go" type="button">Add a passkey</button></div></details>',
-    '<div class="recoverstep" id="recover-done" hidden><p><strong>You are signed in.</strong> The code you used no longer works. Save this new one somewhere that is not this device. It is not shown again.</p><pre class="prompt-text" id="new-code" tabindex="0" aria-label="New recovery code"></pre><div class="choices"><button class="go" id="copy-code" type="button">Copy</button><button class="go quiet" id="open-shelf" type="button">I saved it</button></div></div></main>',
+    '<div class="recoverstep" id="recover-done" hidden><h2 id="code-title">You are signed in</h2><p id="code-why">The code you used no longer works. Save this new one somewhere that is not this device. It is not shown again.</p><pre class="prompt-text" id="new-code" tabindex="0" aria-label="New recovery code"></pre><div class="choices"><button class="go" id="copy-code" type="button">Copy</button><button class="go quiet" id="open-shelf" type="button">I saved it</button></div></div></main>',
     '<script type="module" src="/js/closed.js"></script>',
   ].join("");
   return document(body, { title: "learn" });

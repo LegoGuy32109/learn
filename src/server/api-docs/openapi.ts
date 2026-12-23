@@ -23,6 +23,11 @@ import {
   MAX_QUOTE,
 } from "../../shared/comments/comment.js";
 import { MAX_LESSON_BYTES } from "../http.ts";
+import {
+  MAX_ACCOUNT_NAME,
+  MAX_NEW_ACCOUNTS,
+  MAX_NEW_ACCOUNTS_PER_NETWORK,
+} from "../identity/sign-up.ts";
 import { MAX_LESSON_STORAGE, MAX_LESSONS } from "../repositories/lessons.ts";
 import { MAX_BATCH_EVENTS } from "../progress/validation.ts";
 import { DEFAULT_PULL_LIMIT, MAX_PULL_LIMIT } from "../routes/progress.ts";
@@ -265,6 +270,49 @@ const staleRevision = problemResponse(
     ),
     code: "revision.stale",
     latestRevisionId: exampleRevisionId,
+  },
+);
+
+const accountName = {
+  type: "string",
+  minLength: 1,
+  maxLength: MAX_ACCOUNT_NAME,
+  description: "What the learner wants to be called.",
+};
+
+const nameNeeded = problemResponse(
+  "The name is empty, too long or has hidden characters (`code` is `accounts.name`), or the request is malformed.",
+  {
+    ...problem(
+      400,
+      "Name needed",
+      `Type a name of 1 to ${MAX_ACCOUNT_NAME} characters.`,
+    ),
+    code: "accounts.name",
+  },
+);
+
+const tooManyAccounts = problemResponse(
+  `The site takes ${MAX_NEW_ACCOUNTS} new accounts a day, and ${MAX_NEW_ACCOUNTS_PER_NETWORK} from one network. \`code\` is \`accounts.limit\`.`,
+  {
+    ...problem(
+      429,
+      "Too many new accounts",
+      "No more accounts can be made today. Try again tomorrow.",
+    ),
+    code: "accounts.limit",
+  },
+);
+
+const knownPasskey = problemResponse(
+  "This passkey was registered before. `code` is `passkey.known`.",
+  {
+    ...problem(
+      409,
+      "Passkey already in use",
+      "This passkey was registered before. Sign in with it, or make another one.",
+    ),
+    code: "passkey.known",
   },
 );
 
@@ -1738,6 +1786,96 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
           },
         },
       },
+      "/api/v1/accounts/options": {
+        post: {
+          tags: ["sign-in"],
+          operationId: "signUpOptions",
+          summary: "WebAuthn creation options for a new account's passkey",
+          description:
+            "Nothing is stored for the account yet, and two accounts can have the same name.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["displayName"],
+                  properties: { displayName: accountName },
+                },
+              },
+            },
+          },
+          responses: {
+            200: {
+              description: "PublicKeyCredentialCreationOptions in JSON form.",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/CeremonyOptions" },
+                },
+              },
+            },
+            400: nameNeeded,
+            403: problems[403],
+            413: problems[413],
+            429: tooManyAccounts,
+            501: problems[501],
+          },
+        },
+      },
+      "/api/v1/accounts": {
+        post: {
+          tags: ["sign-in"],
+          operationId: "signUp",
+          summary: "Make an account with its first passkey, and sign in to it",
+          description:
+            "The account, its passkey and its first recovery code are stored in one step. The answer is the only place the code appears.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["displayName", "credential"],
+                  properties: {
+                    displayName: accountName,
+                    credential: {
+                      type: "object",
+                      description:
+                        "The RegistrationResponseJSON from navigator.credentials.create.",
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            201: {
+              description:
+                "The account is made. Sets the learn_session cookie and carries the recovery code.",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Session" },
+                },
+              },
+            },
+            400: nameNeeded,
+            401: {
+              description:
+                "The challenge was replayed or the attestation failed.",
+              content: {
+                "application/problem+json": {
+                  schema: { $ref: "#/components/schemas/Problem" },
+                },
+              },
+            },
+            403: problems[403],
+            409: knownPasskey,
+            413: problems[413],
+            429: tooManyAccounts,
+            501: problems[501],
+          },
+        },
+      },
       "/api/v1/account": {
         delete: {
           tags: ["sign-in"],
@@ -1866,6 +2004,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               },
             },
             403: problems[403],
+            409: knownPasskey,
             410: {
               description: "The invite was used or expired.",
               content: {
@@ -2897,7 +3036,7 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
             recoveryCode: {
               type: "string",
               description:
-                "Only after a registration with a recovery code: the next code. It is not shown again.",
+                "After a sign-up, the account's first recovery code. After a registration with a recovery code, the next one. It is not shown again.",
             },
           },
         },

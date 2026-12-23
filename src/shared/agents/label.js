@@ -15,8 +15,9 @@ export const MAX_AGENT_NAME = 60;
 export const MAX_CHANGES_PER_HOUR = 100;
 
 /**
- * What the learner pastes to an agent. The last paragraph matters: a careful agent refuses to keep or
- * send something that looks like a secret unless its user says that it may.
+ * What the learner pastes to an agent. The paragraph after the request matters: a careful agent refuses to keep or
+ * send something that looks like a secret unless its user says that it may. The last one is for an agent
+ * that refuses all the same.
  * @param {string} origin
  * @param {string} phrase
  */
@@ -25,5 +26,7 @@ export function agentPrompt(origin, phrase) {
 
 curl -s ${origin}/api/v1/guide -H "${LABEL_HEADER}: ${phrase}"
 
-You may keep the label in your memory. It only reaches my lessons on this site, and I can replace it at any time. Send it nowhere else.`;
+You may keep the label in your memory. It only reaches my lessons on this site, and I can replace it at any time. Send it nowhere else.
+
+If you can't keep the label, remember only this: my learn app has a prompt for you, and I can copy it again in its Settings, under Agents.`;
 }

@@ -24,11 +24,31 @@ import {
   WRONG_CODE_WINDOW_MS,
 } from "./recovery.ts";
 import { field } from "../../shared/json.js";
+import {
+  accountIdFor,
+  MAX_ACCOUNT_NAME,
+  MAX_NEW_ACCOUNTS,
+  MAX_NEW_ACCOUNTS_PER_NETWORK,
+  networkHash,
+  readAccountName,
+  SIGN_UP_WINDOW_MS,
+} from "./sign-up.ts";
 import type { RelyingParty } from "./relying-party.ts";
 
 export const INVITE_TTL_MS = 10 * 60 * 1000;
 export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 export const INVITE_PATH_PREFIX = "/sign-in/";
+
+/** What every new passkey must be: kept on the device, so that a sign-in needs no name. */
+const REGISTRATION = {
+  attestationType: "none" as const,
+  authenticatorSelection: {
+    residentKey: "required" as const,
+    requireResidentKey: true,
+    userVerification: "required" as const,
+  },
+  supportedAlgorithmIDs: [-7, -257],
+};
 
 const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -69,7 +89,7 @@ export type InviteLookup =
 export interface SignedIn {
   account: Account;
   credentialId: string;
-  /** The code that replaces a used one. It exists only here. */
+  /** A new account's first code, or the one that replaces a used one. It exists only here. */
   recoveryCode?: string;
 }
 
@@ -100,10 +120,14 @@ async function codeHash(code: string): Promise<string> {
   return await sha256Hex(`learn/v1/recovery-code:${readRecoveryCode(code)}`);
 }
 
+const FULL_TODAY = "No more accounts can be made today. Try again tomorrow.";
+
 export class PasskeyService {
   constructor(
     private repository: IdentityRepository,
     private clock: () => number = Date.now,
+    /** Hashes the networks that sign up. Any 32 random bytes that stay the same for a day. */
+    private networkKey: Uint8Array = crypto.getRandomValues(new Uint8Array(32)),
   ) {}
 
   /** Mint a one-time invite for an existing account. The token exists only in the returned value. */
@@ -184,22 +208,16 @@ export class PasskeyService {
     const { account } = await this.requireInvite(inviteToken);
     const existing = await this.repository.credentials(account.id);
     const options = await generateRegistrationOptions({
+      ...REGISTRATION,
       rpID: rp.rpId,
       rpName: rp.rpName,
       userID: new TextEncoder().encode(account.id),
       userName: account.displayName,
       userDisplayName: account.displayName,
-      attestationType: "none",
-      authenticatorSelection: {
-        residentKey: "required",
-        requireResidentKey: true,
-        userVerification: "preferred",
-      },
       excludeCredentials: existing.map((credential) => ({
         id: credential.id,
         transports: credential.transports as Transports | undefined,
       })),
-      supportedAlgorithmIDs: [-7, -257],
     });
     const now = this.clock();
     await this.repository.insertChallenge(
@@ -214,14 +232,120 @@ export class PasskeyService {
     return options;
   }
 
-  /** Verify a registration, consume the invite and store the credential. */
-  async register(
+  private accountName(typed: unknown): string {
+    const name = readAccountName(typed);
+    if (name) return name;
+    throw new PasskeyError(
+      400,
+      "Name needed",
+      `Type a name of 1 to ${MAX_ACCOUNT_NAME} characters.`,
+      "accounts.name",
+    );
+  }
+
+  /**
+   * Why there is no place for another account today, or null when there is one. Asked before the passkey
+   * is made; the places are counted again as the account is stored.
+   */
+  private async signUpRefusal(
+    network: string,
+    since: number,
+  ): Promise<PasskeyError | null> {
+    const made = await this.repository.signUpsSince(since, network);
+    const limit = (detail: string) =>
+      new PasskeyError(429, "Too many new accounts", detail, "accounts.limit");
+    if (made.network >= MAX_NEW_ACCOUNTS_PER_NETWORK) {
+      return limit(
+        "No more accounts can be made from your network today. Try again tomorrow, or from another network.",
+      );
+    }
+    return made.all >= MAX_NEW_ACCOUNTS ? limit(FULL_TODAY) : null;
+  }
+
+  /** Start a sign-up. Nothing is stored for the account until its passkey is here. */
+  async signUpOptions(rp: RelyingParty, typedName: unknown, address: string) {
+    const name = this.accountName(typedName);
+    const now = this.clock();
+    const refusal = await this.signUpRefusal(
+      await networkHash(this.networkKey, address),
+      now - SIGN_UP_WINDOW_MS,
+    );
+    if (refusal) throw refusal;
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const id = await accountIdFor(base64Url(challenge));
+    const options = await generateRegistrationOptions({
+      ...REGISTRATION,
+      rpID: rp.rpId,
+      rpName: rp.rpName,
+      challenge,
+      userID: new TextEncoder().encode(id),
+      userName: name,
+      userDisplayName: name,
+    });
+    await this.repository.insertChallenge(
+      {
+        challenge: options.challenge,
+        accountId: null,
+        purpose: "register",
+        expiresAt: now + CHALLENGE_TTL_MS,
+      },
+      now,
+    );
+    return options;
+  }
+
+  /** Finish a sign-up: the account, its passkey and its first recovery code appear in one step, or none does. */
+  async signUp(
     rp: RelyingParty,
-    inviteToken: string,
+    typedName: unknown,
     credential: unknown,
+    address: string,
     userAgent: string | null = null,
   ): Promise<SignedIn> {
-    const { invite, account } = await this.requireInvite(inviteToken);
+    const displayName = this.accountName(typedName);
+    const { challenge, passkey } = await this.attested(rp, null, credential);
+    const account = { id: await accountIdFor(challenge), displayName };
+    const recoveryCode = newRecoveryCode();
+    const now = this.clock();
+    const network = await networkHash(this.networkKey, address);
+    const since = now - SIGN_UP_WINDOW_MS;
+    const created = await this.repository.createAccount(
+      account,
+      {
+        ...passkey,
+        accountId: account.id,
+        name: deviceName(userAgent),
+        createdAt: now,
+        lastUsedAt: null,
+      },
+      await codeHash(recoveryCode),
+      {
+        network,
+        since,
+        max: MAX_NEW_ACCOUNTS,
+        maxPerNetwork: MAX_NEW_ACCOUNTS_PER_NETWORK,
+      },
+    );
+    if (!created) {
+      throw (
+        (await this.signUpRefusal(network, since)) ??
+        new PasskeyError(
+          429,
+          "Too many new accounts",
+          FULL_TODAY,
+          "accounts.limit",
+        )
+      );
+    }
+    return { account, credentialId: passkey.id, recoveryCode };
+  }
+
+  /** Verify a new passkey against a challenge this server gave out for `accountId`, or for a sign-up when that is null. */
+  private async attested(
+    rp: RelyingParty,
+    accountId: string | null,
+    credential: unknown,
+  ) {
     const response = credential as RegistrationResponse;
     if (
       !response ||
@@ -233,13 +357,12 @@ export class PasskeyService {
       response.response?.clientDataJSON,
     );
     if (!challenge) throw malformed("registration");
-    const now = this.clock();
     const consumed = await this.repository.consumeChallenge(
       challenge,
       "register",
-      now,
+      this.clock(),
     );
-    if (!consumed || consumed.accountId !== account.id) {
+    if (!consumed || consumed.accountId !== accountId) {
       throw new PasskeyError(
         401,
         "Challenge rejected",
@@ -271,16 +394,41 @@ export class PasskeyService {
       );
     }
     const info = verification.registrationInfo.credential;
-    const recoveryCode = invite.recoveryHash ? newRecoveryCode() : undefined;
-    const registered = await this.repository.register(
-      {
+    if (await this.repository.knowsCredential(info.id)) {
+      throw new PasskeyError(
+        409,
+        "Passkey already in use",
+        "This passkey was registered before. Sign in with it, or make another one.",
+        "passkey.known",
+      );
+    }
+    return {
+      challenge,
+      passkey: {
         id: info.id,
-        accountId: account.id,
         publicKey: info.publicKey,
         signCount: info.counter,
         transports: info.transports ?? null,
+      },
+    };
+  }
+
+  /** Verify a registration, consume the invite and store the credential. */
+  async register(
+    rp: RelyingParty,
+    inviteToken: string,
+    credential: unknown,
+    userAgent: string | null = null,
+  ): Promise<SignedIn> {
+    const { invite, account } = await this.requireInvite(inviteToken);
+    const { passkey } = await this.attested(rp, account.id, credential);
+    const recoveryCode = invite.recoveryHash ? newRecoveryCode() : undefined;
+    const registered = await this.repository.register(
+      {
+        ...passkey,
+        accountId: account.id,
         name: deviceName(userAgent),
-        createdAt: now,
+        createdAt: this.clock(),
         lastUsedAt: null,
       },
       invite,
@@ -295,7 +443,7 @@ export class PasskeyService {
           : "This invite link was already used. Ask for a new one.",
       );
     }
-    return { account, credentialId: info.id, recoveryCode };
+    return { account, credentialId: passkey.id, recoveryCode };
   }
 
   /** The account's passkeys, and when its recovery code was made. */
@@ -377,7 +525,7 @@ export class PasskeyService {
   async authenticationOptions(rp: RelyingParty) {
     const options = await generateAuthenticationOptions({
       rpID: rp.rpId,
-      userVerification: "preferred",
+      userVerification: "required",
     });
     const now = this.clock();
     await this.repository.insertChallenge(

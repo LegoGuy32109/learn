@@ -6,7 +6,7 @@ import { apiFetch } from "../api.js";
 import { isRecord } from "../../shared/json.js";
 
 /**
- * `recoveryCode` comes only after a recovery: the code that replaces the used one.
+ * `recoveryCode` comes after a sign-up, and after a recovery: the code that replaces the used one.
  * @typedef {{ ok: true, displayName: string, recoveryCode?: string } | { ok: false, message: string }} Outcome
  */
 
@@ -180,7 +180,33 @@ function problemMessage(failed, fallback) {
  * @param {string} invite
  * @returns {Promise<Outcome>}
  */
-export async function registerWithInvite(invite) {
+export function registerWithInvite(invite) {
+  return create(
+    "/api/v1/passkeys/registration-options",
+    "/api/v1/passkeys/registrations",
+    { invite },
+  );
+}
+
+/**
+ * Make an account with a passkey on this device, and sign in to it.
+ * @param {string} displayName
+ * @returns {Promise<Outcome>}
+ */
+export function signUp(displayName) {
+  return create("/api/v1/accounts/options", "/api/v1/accounts", {
+    displayName,
+  });
+}
+
+/**
+ * Ask the browser for a new passkey, between the call that starts it and the one that stores it.
+ * @param {string} start
+ * @param {string} finish
+ * @param {Record<string, string>} whose  What both calls name: an invite, or a new account
+ * @returns {Promise<Outcome>}
+ */
+async function create(start, finish, whose) {
   if (!isPasskeySupported()) {
     return {
       ok: false,
@@ -189,7 +215,7 @@ export async function registerWithInvite(invite) {
   }
   const options =
     /** @type {Posted<{ options: PublicKeyCredentialCreationOptionsJSON }>} */ (
-      await post("/api/v1/passkeys/registration-options", { invite })
+      await post(start, whose)
     );
   if (!options.ok) {
     return {
@@ -210,8 +236,8 @@ export async function registerWithInvite(invite) {
   }
   const verified =
     /** @type {Posted<{ displayName: string, recoveryCode?: string }>} */ (
-      await post("/api/v1/passkeys/registrations", {
-        invite,
+      await post(finish, {
+        ...whose,
         credential: encodeCredential(credential),
       })
     );

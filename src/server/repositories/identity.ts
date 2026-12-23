@@ -5,6 +5,7 @@
 import type { Client } from "../db.ts";
 import type { AccountMemory } from "./accounts.ts";
 import { MAX_WRONG_CODES, WRONG_CODE_WINDOW_MS } from "../identity/recovery.ts";
+import { SIGN_UP_WINDOW_MS } from "../identity/sign-up.ts";
 
 export interface Account {
   id: string;
@@ -47,6 +48,14 @@ export interface Challenge {
   expiresAt: number;
 }
 
+/** The places for new accounts after a time, and the network that takes one. */
+export interface SignUpLimit {
+  network: string;
+  since: number;
+  max: number;
+  maxPerNetwork: number;
+}
+
 export interface IdentityRepository {
   account(id: string): Promise<Account | null>;
   /** The passkeys that work, oldest first. */
@@ -83,6 +92,20 @@ export interface IdentityRepository {
     now: number,
   ): Promise<void>;
   recoveryByHash(codeHash: string): Promise<RecoveryCode | null>;
+  /** Whether any account has this passkey, or had it. */
+  knowsCredential(id: string): Promise<boolean>;
+  /** How many sign-ups there were after a time, in all and from one network. Accounts that were deleted since count. */
+  signUpsSince(
+    since: number,
+    network: string,
+  ): Promise<{ all: number; network: number }>;
+  /** Store an account with its first passkey and recovery code, or nothing when there is no place left. */
+  createAccount(
+    account: Account,
+    credential: PasskeyCredential,
+    codeHash: string,
+    limit: SignUpLimit,
+  ): Promise<boolean>;
   /** Count one try from an address before the code is looked up. Null when it has had too many wrong ones. */
   startAttempt(address: string, now: number): Promise<string | null>;
   /** The try was right, so it does not count. */
@@ -100,7 +123,10 @@ export interface IdentityRepository {
     mintedByPrefix: string | null,
   ): Promise<void>;
   inviteByHash(tokenHash: string): Promise<Invite | null>;
-  /** Keep a challenge until it is used or expires. Every other open ceremony goes on. */
+  /**
+   * Keep a challenge until it is used or expires. Every other open ceremony goes on. Challenges that
+   * expired and sign-ups older than a day are cleared with it.
+   */
   insertChallenge(challenge: Challenge, now: number): Promise<void>;
   /** Remove one challenge and return it. Returns null when it is unknown, expired at `now`, or for another purpose. */
   consumeChallenge(
@@ -298,6 +324,78 @@ export class TursoIdentityRepository implements IdentityRepository {
     };
   }
 
+  async knowsCredential(id: string): Promise<boolean> {
+    const result = await this.db.execute({
+      sql: "SELECT 1 FROM passkey_credentials WHERE id = ?",
+      args: [id],
+    });
+    return result.rows.length > 0;
+  }
+
+  async signUpsSince(since: number, network: string) {
+    const result = await this.db.execute({
+      sql: "SELECT COUNT(*) AS everyone, COUNT(CASE WHEN address_hash = ? THEN 1 END) AS network FROM sign_ups WHERE signed_up_at > ?",
+      args: [network, since],
+    });
+    const [row] = result.rows;
+    return { all: Number(row.everyone), network: Number(row.network) };
+  }
+
+  async createAccount(
+    account: Account,
+    credential: PasskeyCredential,
+    codeHash: string,
+    { network, since, max, maxPerNetwork }: SignUpLimit,
+  ): Promise<boolean> {
+    const now = credential.createdAt;
+    const signUp = crypto.randomUUID();
+    // With no place left the first statement adds nothing, and then the others find nothing to add to.
+    const [added] = await this.db.batch(
+      [
+        {
+          sql: `INSERT INTO sign_ups(id, address_hash, signed_up_at) SELECT ?, ?, ?
+            WHERE (SELECT COUNT(*) FROM sign_ups WHERE signed_up_at > ?) < ?
+              AND (SELECT COUNT(*) FROM sign_ups WHERE signed_up_at > ? AND address_hash = ?) < ?`,
+          args: [
+            signUp,
+            network,
+            now,
+            since,
+            max,
+            since,
+            network,
+            maxPerNetwork,
+          ],
+        },
+        {
+          sql: "INSERT INTO accounts(id, display_name, created_at) SELECT ?, ?, ? FROM sign_ups WHERE id = ?",
+          args: [account.id, account.displayName, now, signUp],
+        },
+        {
+          sql: "INSERT INTO passkey_credentials(id, account_id, public_key, sign_count, transports_json, name, created_at, last_used_at) SELECT ?, id, ?, ?, ?, ?, ?, ? FROM accounts WHERE id = ?",
+          args: [
+            credential.id,
+            credential.publicKey,
+            credential.signCount,
+            credential.transports == null
+              ? null
+              : JSON.stringify(credential.transports),
+            credential.name,
+            now,
+            credential.lastUsedAt,
+            account.id,
+          ],
+        },
+        {
+          sql: "INSERT INTO recovery_codes(account_id, code_hash, created_at) SELECT id, ?, ? FROM accounts WHERE id = ?",
+          args: [codeHash, now, account.id],
+        },
+      ],
+      "immediate",
+    );
+    return added.rowsAffected === 1;
+  }
+
   async startAttempt(address: string, now: number): Promise<string | null> {
     const id = crypto.randomUUID();
     const since = now - WRONG_CODE_WINDOW_MS;
@@ -371,6 +469,10 @@ export class TursoIdentityRepository implements IdentityRepository {
       args: [now],
     });
     await this.db.execute({
+      sql: "DELETE FROM sign_ups WHERE signed_up_at <= ?",
+      args: [now - SIGN_UP_WINDOW_MS],
+    });
+    await this.db.execute({
       sql: "INSERT INTO webauthn_challenges(challenge, account_id, purpose, expires_at) VALUES (?, ?, ?, ?)",
       args: [
         challenge.challenge,
@@ -412,6 +514,7 @@ export class MemoryIdentityRepository
   implements IdentityRepository, AccountMemory
 {
   private accounts = new Map<string, Account>();
+  private signUps: { network: string; at: number }[] = [];
   private credentialRows = new Map<string, PasskeyCredential>();
   private invites = new Map<string, Invite>();
   private inviteHashes = new Map<string, string>();
@@ -532,6 +635,40 @@ export class MemoryIdentityRepository
     return Promise.resolve(null);
   }
 
+  knowsCredential(id: string): Promise<boolean> {
+    return Promise.resolve(this.credentialRows.has(id) || this.removed.has(id));
+  }
+
+  signUpsSince(since: number, network: string) {
+    const recent = this.signUps.filter(({ at }) => at > since);
+    return Promise.resolve({
+      all: recent.length,
+      network: recent.filter((signUp) => signUp.network === network).length,
+    });
+  }
+
+  async createAccount(
+    account: Account,
+    credential: PasskeyCredential,
+    hash: string,
+    { network, since, max, maxPerNetwork }: SignUpLimit,
+  ): Promise<boolean> {
+    const made = await this.signUpsSince(since, network);
+    if (made.all >= max || made.network >= maxPerNetwork) return false;
+    if (
+      this.credentialRows.has(credential.id) ||
+      this.removed.has(credential.id)
+    ) {
+      throw new Error("credential already exists");
+    }
+    const { createdAt } = credential;
+    this.accounts.set(account.id, account);
+    this.signUps.push({ network, at: createdAt });
+    this.credentialRows.set(credential.id, { ...credential });
+    this.codes.set(account.id, { hash, createdAt });
+    return true;
+  }
+
   startAttempt(address: string, now: number): Promise<string | null> {
     for (const [id, { at }] of this.attempts) {
       if (at <= now - WRONG_CODE_WINDOW_MS) this.attempts.delete(id);
@@ -583,6 +720,9 @@ export class MemoryIdentityRepository
     for (const [key, { expiresAt }] of this.challenges) {
       if (expiresAt <= now) this.challenges.delete(key);
     }
+    this.signUps = this.signUps.filter(
+      ({ at }) => at > now - SIGN_UP_WINDOW_MS,
+    );
     this.challenges.set(challenge.challenge, { ...challenge });
     return Promise.resolve();
   }

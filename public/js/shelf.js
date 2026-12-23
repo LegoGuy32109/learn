@@ -22,6 +22,7 @@ import {
 } from "../../src/client/library/shelf-view.js";
 import { field } from "../../src/shared/json.js";
 import { confirmErase } from "./erase.js";
+import { mountFirstAgent } from "./first-agent.js";
 import { openTags, tagText } from "./tags.js";
 import { accountMessage, accountPanel, handleAccount } from "./account.js";
 
@@ -227,6 +228,11 @@ function update(nav) {
   else if (!entries.length) list = emptyShelf(nav);
   else if (!arranged.shown.length) list = nothingFound(arranged);
   paint("shelf-list", list);
+  const first = region("first-agent");
+  if (first && !first.dataset.mounted) {
+    first.dataset.mounted = "yes";
+    mountFirstAgent(first);
+  }
   paint("shelf-actions", selectionBar(arranged));
   keepView();
 }
@@ -502,7 +508,9 @@ function emptyShelf(nav) {
   let text =
     "Lessons you open while signed in stay on this device. Sign in with your passkey while connected to load your shelf.";
   if (nav.account.signedIn && nav.remoteStatus === "ok") {
-    text = "Create a lesson with the agent plugin, then refresh this shelf.";
+    return `<div class="empty" id="shelf-empty"><span class="mark">${icon(
+      BOOK,
+    )}</span><h2>Your shelf is empty</h2><div id="first-agent" aria-live="polite"></div></div>`;
   } else if (nav.account.signedIn) {
     text =
       "You are offline and no lesson is on this device yet. Reconnect and refresh.";

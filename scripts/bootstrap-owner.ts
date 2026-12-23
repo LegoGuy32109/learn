@@ -33,7 +33,7 @@ const envPath =
     ?.slice("--env-path=".length) ?? ".env";
 await migrateDatabase(db);
 const existing = await db.execute({
-  sql: "SELECT id FROM accounts WHERE display_name = ? LIMIT 1",
+  sql: "SELECT id FROM accounts WHERE display_name = ? ORDER BY created_at LIMIT 1",
   args: ["Josh Hale"],
 });
 const accountId = existing.rows.length

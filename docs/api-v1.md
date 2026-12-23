@@ -380,8 +380,8 @@ lesson Outdated when progress exists on an older revision than
 old evidence is kept but never read again.
 
 The page shell at `/learn/{lesson_id}` inlines the newest revision of that
-lesson for its signed-in owner. No page and no reply carries another account's lesson. A visitor who is not signed in gets a private
-page with nothing but a passkey sign-in; a new device joins through an invite
+lesson for its signed-in owner. No page and no reply carries another account's lesson. A visitor who is not signed in gets
+the first page, which makes an account or signs in; a new device joins through an invite
 link. Only tests serve a demo lesson to guests.
 
 ## Labels for agents
@@ -539,6 +539,8 @@ session cookie first and the bearer token second, so later shelf and sync routes
 never inspect either directly.
 
 ```text
+POST   /api/v1/accounts/options                 { displayName } -> { options }
+POST   /api/v1/accounts                         { displayName, credential } -> 201, session cookie and { recoveryCode }
 POST   /api/v1/sign-in-invites                  session, or bearer with account:owner -> 201 { url, path, expiresAt }
 GET    /api/v1/passkeys                         session -> { devices: [Device], recoveryCodeMadeAt }
 DELETE /api/v1/passkeys/{passkey_id}            session -> 204
@@ -575,6 +577,29 @@ DELETE /api/v1/account                          session -> 204, clears the cooki
 - A session names the passkey that opened it, and every request checks that the account
   still has it. A session from before that change ends when the account removes any device.
 
+### Making an account
+
+Anyone can make an account on the first page: a name, then a passkey, and nothing else.
+
+1. `POST /api/v1/accounts/options` starts it. Nothing is stored for the account yet, so a
+   cancelled passkey leaves nothing behind.
+2. `POST /api/v1/accounts` stores the account, its passkey and the hash of its first
+   recovery code in one transaction, and signs the browser in. The reply carries the code,
+   which the page shows once.
+
+A name has 1 to 40 characters, without hidden ones, or the answer is `400`,
+`accounts.name`. Two accounts can have the same name, so nothing looks an account up by it.
+The account's ID follows from the challenge, so a browser cannot choose one. A passkey that was
+registered before is refused with `409`, `passkey.known`.
+
+The site takes 20 new accounts in 24 hours, and 3 from one network; then the answer is `429`,
+`accounts.limit`. Sign-ups are counted apart from the accounts, so an account that was deleted
+still counts for its day. A network is an IPv4 address, or the first half of an IPv6 one. It is
+stored as a keyed hash and cleared after the day.
+
+The page then makes the first label, **My agent**. The empty shelf shows that label's prompt,
+and a learner without a label gets a button that makes one.
+
 ### Devices
 
 **Settings** lists every passkey as a device, with a name taken from the browser that
@@ -585,10 +610,10 @@ last device cannot be removed: `409`, `passkey.last`.
 ### The recovery code
 
 A learner who lost every device gets back in with a recovery code: 20 characters in five
-groups, made in **Settings** and shown once. The server keeps only its hash. Capital
+groups, made with the account or in **Settings**, and shown once. The server keeps only its hash. Capital
 letters, spaces and hyphens do not matter, and `O`, `I` and `L` are read as `0` and `1`.
 
-1. The closed page's **Lost your passkey?** sends the code to `POST /api/v1/recoveries` and
+1. The first page's **Lost your passkey?** sends the code to `POST /api/v1/recoveries` and
    gets an invite for ten minutes.
 2. The invite registers a passkey like one from a link. In the same step the code is used up
    and the reply carries the next one, `recoveryCode`, which the page shows once.
@@ -694,7 +719,8 @@ Current status meanings:
 - `410`: invite already used or expired, or a deleted lesson.
 - `413`: request exceeds the size limit.
 - `422`: lesson document failed resolution, or progress events rejected against their revision.
-- `429`: the hourly limit on labeled changes, or the firewall's limit on requests from one
+- `429`: the hourly limit on labeled changes, the daily limit on new accounts, too many wrong
+  recovery codes, or the firewall's limit on requests from one
   address. The firewall answers in its own words, without a problem document.
 - `500`: the server could not complete the request, including a database or
   network failure during authentication. A failed token lookup is never `401`.
