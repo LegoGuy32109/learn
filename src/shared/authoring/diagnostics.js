@@ -578,7 +578,7 @@ export const DIAGNOSTICS = [
   {
     code: "sound.unread",
     severity: "warning",
-    path: "/media/<i>/sound/abc",
+    path: "/media/<i>",
     schema: false,
     meaning:
       "This validator does not read notes. It has only checked the letters.",
@@ -691,8 +691,8 @@ export const DIAGNOSTICS = [
     path: "/media/<i>/slides",
     schema: true,
     meaning:
-      "slides is not an object with box, svg and steps, or has another property.",
-    fix: "Send box, svg and steps, and nothing else.",
+      "slides is neither a drawing with box, svg and steps nor staves with steps, or has another property.",
+    fix: "Send box, svg and steps for a drawing, or steps alone for staves.",
   },
   {
     code: "slides.box",
@@ -733,8 +733,17 @@ export const DIAGNOSTICS = [
     path: "/media/<i>/slides/steps/<j>",
     schema: true,
     meaning:
-      "A slide is not an object, or has a property other than say, alt and do.",
-    fix: "Give the slide say or alt, and do when something changes.",
+      "A slide is not an object, or has a property that does not belong to its kind.",
+    fix: "Give the slide say or alt. With a drawing add do when something changes, and without one add abc.",
+  },
+  {
+    code: "slides.step.abc",
+    severity: "error",
+    path: "/media/<i>/slides/steps/<j>/abc",
+    schema: true,
+    meaning:
+      "The notes on the slide are missing, outside the accepted part of ABC, or do not add up.",
+    fix: "Follow the message, which names the first five problems. The accepted part is in /docs/api-v1.md, under Sound.",
   },
   {
     code: "slides.step.say",

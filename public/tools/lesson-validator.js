@@ -1011,7 +1011,7 @@ const UNBOUND_REFERENCE =
  * @typedef {(AcceptedLesson | RejectedLesson) & { sounds?: SoundReading[] }} Resolution
  */
 /**
- * What a Sound says, for the author to compare with what was meant: each voice in note names, and how
+ * What a Sound or a staff says, for the author to compare with what was meant: each voice in note names, and how
  * long it plays.
  * @typedef {{ path: string, voices: string[], seconds: number }} SoundReading
  */
@@ -1802,7 +1802,11 @@ function tells(words, answers) {
 function wordsOfSlides(raw) {
   const slides = object(raw);
   const steps = Array.isArray(slides?.steps) ? slides.steps.map(object) : [];
-  const said = steps.flatMap((step) => [step?.say, step?.alt]);
+  const said = steps.flatMap((step) => [
+    step?.say,
+    step?.alt,
+    text(step?.abc) ? tuneWords(step.abc) : "",
+  ]);
   const drawn = text(slides?.svg) ? drawingWords(slides.svg) : "";
   return [...said, drawn].filter(text).join(" . ");
 }
@@ -1950,7 +1954,9 @@ function resolveMedia(report, media, places, readNotes) {
     }
     const within = `${path}/${component}`;
     if (component === "slides") {
-      resolveSlides(report, entry.slides, within, place?.kind);
+      sounds.push(
+        ...resolveSlides(report, entry.slides, within, place?.kind, readNotes),
+      );
     } else {
       const reading = resolveSound(
         report,
@@ -1960,18 +1966,20 @@ function resolveMedia(report, media, places, readNotes) {
         readNotes,
       );
       if (reading) {
-        const { voices, seconds, notes } = reading;
-        sounds.push({
-          path: within,
-          voices,
-          seconds: Math.round(seconds * 10) / 10,
-        });
+        sounds.push(soundReading(within, reading));
         if (place) {
-          const played = notes.map(({ pitch }) => pitch).join(" ");
+          const played = reading.notes.map(({ pitch }) => pitch).join(" ");
           const before = heard.get(place.key) ?? [];
           heard.set(place.key, [...before, { played, path }]);
         }
       }
+    }
+    if (!readNotes && (component === "sound" || !drawn(entry.slides))) {
+      report.warning(
+        "sound.unread",
+        path,
+        "The notes are not read here. Send the document to POST /api/v1/lesson-resolutions, which checks the bars and lists the notes it found.",
+      );
     }
     const words =
       component === "slides"
@@ -2060,22 +2068,30 @@ function resolveSound(report, raw, path, kind, readNotes) {
       `say is the sentence under the button, 1 to ${SAY_MAX} characters. It can be left out.`,
     );
   }
-  if (!text(abc)) {
-    report.error("sound.abc", `${path}/abc`, "abc is the notes as ABC text.");
-    return null;
-  }
+  const { wrong, reading } = resolveNotes(abc, readNotes);
+  if (wrong) report.error("sound.abc", `${path}/abc`, wrong);
+  return reading;
+}
+
+/** @param {string} path @param {import("../lessons/tune.js").TuneReading} reading @returns {SoundReading} */
+function soundReading(path, { voices, seconds }) {
+  return { path, voices, seconds: Math.round(seconds * 10) / 10 };
+}
+
+/**
+ * Notes as ABC text, in a Sound or on a slide: what is wrong with them, or null, and what they say.
+ * @param {unknown} abc
+ * @param {ReadNotes} [readNotes]
+ */
+function resolveNotes(abc, readNotes) {
+  if (!text(abc))
+    return { wrong: "abc is the notes as ABC text.", reading: null };
   const reading = readNotes?.(abc);
   const problems = reading?.problems ?? tuneProblems(abc);
-  if (problems.length) {
-    report.error("sound.abc", `${path}/abc`, problems.slice(0, 5).join(" "));
-  } else if (!reading) {
-    report.warning(
-      "sound.unread",
-      `${path}/abc`,
-      "The notes are not read here. Send the document to POST /api/v1/lesson-resolutions, which checks the bars and lists the notes it found.",
-    );
-  }
-  return reading?.voices.length ? reading : null;
+  return {
+    wrong: problems.length ? problems.slice(0, 5).join(" ") : null,
+    reading: reading?.voices.length ? reading : null,
+  };
 }
 
 /**
@@ -2095,23 +2111,84 @@ function warnTold(report, words, answers, path) {
   );
 }
 
+/** Whether Slides are of a drawing, and not of staves. @param {unknown} raw */
+function drawn(raw) {
+  const slides = object(raw);
+  return !slides || "svg" in slides || "box" in slides;
+}
+
 /**
  * @param {Report} report
  * @param {unknown} raw
  * @param {string} path
  * @param {string} [kind]  Where they stand: card, question, feedback or option
+ * @param {ReadNotes} [readNotes]
+ * @returns {SoundReading[]}  What was read on the staves
  */
-function resolveSlides(report, raw, path, kind) {
+function resolveSlides(report, raw, path, kind, readNotes) {
   const slides = object(raw);
-  if (!slides || !onlyKeys(slides, ["box", "svg", "steps"])) {
+  const staves = !!slides && !("svg" in slides) && !("box" in slides);
+  if (
+    !slides ||
+    !onlyKeys(slides, staves ? ["steps"] : ["box", "svg", "steps"])
+  ) {
     report.error(
       "slides.shape",
       path,
-      "slides is { box, svg, steps } and nothing else.",
+      "slides is { box, svg, steps } for a drawing, or { steps } for staves, and nothing else.",
     );
-    return;
+    return [];
   }
-  const { box, svg, steps } = slides;
+  const ids = staves ? null : resolveDrawing(report, slides, path);
+  const { steps } = slides;
+  if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS) {
+    report.error(
+      "slides.steps",
+      `${path}/steps`,
+      `steps is a list of 1 to ${MAX_STEPS} slides. One slide is one picture.`,
+    );
+    return [];
+  }
+  if (kind === "option" && steps.length > 1) {
+    report.error(
+      "media.option.single",
+      `${path}/steps`,
+      "An option shows one picture, so it has one slide.",
+    );
+  }
+  const own = staves ? "abc" : "do";
+  return steps.flatMap((raw, index) => {
+    const step = object(raw);
+    const stepPath = `${path}/steps/${index}`;
+    if (!step || !onlyKeys(step, ["say", "alt", own])) {
+      report.error(
+        "slides.step",
+        stepPath,
+        staves
+          ? "Without svg and box, a slide is a staff: { say, abc }, or { alt, abc } in a Question or an option, and nothing else."
+          : "A slide is { say, do }, or { alt, do } in a Question or an option, and nothing else. do can be left out.",
+      );
+      return [];
+    }
+    resolveSlideWords(report, step, stepPath, kind);
+    if (!staves) {
+      resolveChanges(report, step.do, `${stepPath}/do`, ids);
+      return [];
+    }
+    const { wrong, reading } = resolveNotes(step.abc, readNotes);
+    if (wrong) report.error("slides.step.abc", `${stepPath}/abc`, wrong);
+    return reading ? soundReading(stepPath, reading) : [];
+  });
+}
+
+/**
+ * The size and the drawing of a set of Slides. Returns the IDs of its parts, or null when it has no
+ * drawing to name parts of.
+ * @param {Report} report
+ * @param {Record<string, unknown>} slides
+ * @param {string} path
+ */
+function resolveDrawing(report, { box, svg }, path) {
   if (
     !Array.isArray(box) ||
     box.length !== 2 ||
@@ -2124,99 +2201,89 @@ function resolveSlides(report, raw, path, kind) {
       `box is [width, height]: a width of ${BOX.width.join(" to ")} and a height of ${BOX.height.join(" to ")}. 320 wide fits a phone.`,
     );
   }
-  /** @type {Set<string>|null} */
-  let ids = null;
   if (!text(svg) || svg.length > DRAWING_CHARACTERS) {
     report.error(
       "slides.svg",
       `${path}/svg`,
       `svg is the drawing as text, 1 to ${DRAWING_CHARACTERS} characters.`,
     );
-  } else {
-    const drawing = readDrawing(svg);
-    ids = drawing.ids;
-    if (drawing.problems.length) {
-      report.error(
-        "slides.svg.drawing",
-        `${path}/svg`,
-        drawing.problems.slice(0, 5).join(" "),
-      );
-    }
+    return null;
   }
-  if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS) {
+  const { ids, problems } = readDrawing(svg);
+  if (problems.length) {
     report.error(
-      "slides.steps",
-      `${path}/steps`,
-      `steps is a list of 1 to ${MAX_STEPS} slides. One slide is one picture.`,
+      "slides.svg.drawing",
+      `${path}/svg`,
+      problems.slice(0, 5).join(" "),
+    );
+  }
+  return ids;
+}
+
+/**
+ * The sentence of a slide, or what a screen reader says in its place.
+ * @param {Report} report
+ * @param {Record<string, unknown>} step
+ * @param {string} path
+ * @param {string} [kind]
+ */
+function resolveSlideWords(report, { say, alt }, path, kind) {
+  const spoken = kind === "question" || kind === "option";
+  const words = alt === undefined ? say : alt;
+  if (alt !== undefined && (say !== undefined || !spoken)) {
+    report.error(
+      "slides.step.alt",
+      `${path}/alt`,
+      "alt is what a screen reader says for a picture without a sentence. It stands in place of say, and only in a Question or an option.",
+    );
+  } else if (!text(words) || words.length > SAY_MAX) {
+    report.error(
+      "slides.step.say",
+      path,
+      `say is the sentence under the picture, 1 to ${SAY_MAX} characters.${
+        spoken
+          ? " When the learner should not read one, write alt instead, for a screen reader."
+          : ""
+      }`,
+    );
+  }
+}
+
+/**
+ * What changes on a slide of a drawing.
+ * @param {Report} report
+ * @param {unknown} changes
+ * @param {string} path
+ * @param {Set<string> | null} ids  The parts of the drawing, when it could be read
+ */
+function resolveChanges(report, changes, path, ids) {
+  if (changes === undefined) return;
+  if (!Array.isArray(changes) || changes.length > MAX_CHANGES) {
+    report.error(
+      "slides.step.do",
+      path,
+      `do is a list of at most ${MAX_CHANGES} changes.`,
     );
     return;
   }
-  if (kind === "option" && steps.length > 1) {
-    report.error(
-      "media.option.single",
-      `${path}/steps`,
-      "An option shows one picture, so it has one slide.",
-    );
-  }
-  const spoken = kind === "question" || kind === "option";
-  steps.forEach((rawStep, index) => {
-    const step = object(rawStep);
-    const stepPath = `${path}/steps/${index}`;
-    if (!step || !onlyKeys(step, ["say", "alt", "do"])) {
+  changes.forEach((change, index) => {
+    if (!isChange(change)) {
       report.error(
-        "slides.step",
-        stepPath,
-        "A slide is { say, do }, or { alt, do } in a Question or an option, and nothing else. do can be left out.",
+        "slides.change",
+        `${path}/${index}`,
+        `A change names a part with id and has one or more of ${CHANGES_ALLOWED}. show and hide are true, move is [x, y], turn is [degrees, x, y] and scale is [factor, x, y], both around the point x, y, and a color is none or one of ${DRAWING_COLORS.join(", ")}.`,
       );
-      return;
-    }
-    const words = step.alt === undefined ? step.say : step.alt;
-    if (step.alt !== undefined && (step.say !== undefined || !spoken)) {
+    } else if (ids && !ids.has(change.id)) {
       report.error(
-        "slides.step.alt",
-        `${stepPath}/alt`,
-        "alt is what a screen reader says for a picture without a sentence. It stands in place of say, and only in a Question or an option.",
-      );
-    } else if (!text(words) || words.length > SAY_MAX) {
-      report.error(
-        "slides.step.say",
-        stepPath,
-        `say is the sentence under the picture, 1 to ${SAY_MAX} characters.${
-          spoken
-            ? " When the learner should not read one, write alt instead, for a screen reader."
-            : ""
+        "slides.change.part",
+        `${path}/${index}/id`,
+        `No part of the drawing has the ID ${change.id}. ${
+          ids.size
+            ? `It has ${[...ids].slice(0, 20).join(", ")}.`
+            : "Give the part an id attribute."
         }`,
       );
     }
-    if (step.do === undefined) return;
-    if (!Array.isArray(step.do) || step.do.length > MAX_CHANGES) {
-      report.error(
-        "slides.step.do",
-        `${stepPath}/do`,
-        `do is a list of at most ${MAX_CHANGES} changes.`,
-      );
-      return;
-    }
-    step.do.forEach((change, changeIndex) => {
-      const changePath = `${stepPath}/do/${changeIndex}`;
-      if (!isChange(change)) {
-        report.error(
-          "slides.change",
-          changePath,
-          `A change names a part with id and has one or more of ${CHANGES_ALLOWED}. show and hide are true, move is [x, y], turn is [degrees, x, y] and scale is [factor, x, y], both around the point x, y, and a color is none or one of ${DRAWING_COLORS.join(", ")}.`,
-        );
-      } else if (ids && !ids.has(change.id)) {
-        report.error(
-          "slides.change.part",
-          `${changePath}/id`,
-          `No part of the drawing has the ID ${change.id}. ${
-            ids.size
-              ? `It has ${[...ids].slice(0, 20).join(", ")}.`
-              : "Give the part an id attribute."
-          }`,
-        );
-      }
-    });
   });
 }
 
@@ -2225,29 +2292,44 @@ function normalizeMedia(entry) {
   const at = { ...entry.at };
   if ("sound" in entry) {
     const { abc, say, staff } = entry.sound;
-    const lines = abc.trim().split(/\s*\r?\n\s*/);
     return {
       at,
       sound: {
-        abc: lines.join("\n"),
+        abc: tidyNotes(abc),
         ...(say && { say: say.trim() }),
         ...(staff && { staff }),
       },
     };
   }
   const { slides } = entry;
+  /** @param {{ say: string } | { alt: string }} step */
+  const words = (step) =>
+    "say" in step ? { say: step.say.trim() } : { alt: step.alt.trim() };
+  if (!("svg" in slides)) {
+    const steps = slides.steps.map((step) => ({
+      ...words(step),
+      abc: tidyNotes(step.abc),
+    }));
+    return { at, slides: { steps } };
+  }
   return {
     at,
     slides: {
       box: slides.box,
       svg: slides.svg.trim(),
-      steps: slides.steps.map((step) => {
-        const words =
-          "say" in step ? { say: step.say.trim() } : { alt: step.alt.trim() };
-        return step.do?.length ? { ...words, do: step.do } : words;
-      }),
+      steps: slides.steps.map((step) =>
+        step.do?.length ? { ...words(step), do: step.do } : words(step),
+      ),
     },
   };
+}
+
+/** ABC without the spaces around its lines. @param {string} abc */
+function tidyNotes(abc) {
+  return abc
+    .trim()
+    .split(/\s*\r?\n\s*/)
+    .join("\n");
 }
 
 /** @param {import("../lessons/types.d.ts").ConceptInput} concept */
@@ -2843,14 +2925,7 @@ export const lessonSchema = /** @type {const} */ ({
       description:
         "A button that plays notes. Nothing plays before the learner presses it.",
       properties: {
-        abc: {
-          type: "string",
-          minLength: 1,
-          maxLength: ABC_CHARACTERS,
-          pattern: "\\S",
-          description:
-            "The notes as ABC text. The part of ABC that is accepted is in the API document, under Sound.",
-        },
+        abc: { $ref: "#/$defs/abc" },
         say: {
           type: "string",
           minLength: 1,
@@ -2916,6 +2991,50 @@ export const lessonSchema = /** @type {const} */ ({
       },
     },
     slides: {
+      oneOf: [{ $ref: "#/$defs/drawing" }, { $ref: "#/$defs/staves" }],
+    },
+    staves: {
+      type: "object",
+      additionalProperties: false,
+      required: ["steps"],
+      description:
+        "One staff, or several that the learner goes through. They make no sound: that is a Sound.",
+      properties: {
+        steps: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_STEPS,
+          items: { $ref: "#/$defs/staffSlide" },
+          description: "The slides in order, each with its own notes.",
+        },
+      },
+    },
+    staffSlide: {
+      oneOf: [
+        { $ref: "#/$defs/spokenStaff" },
+        { $ref: "#/$defs/describedStaff" },
+      ],
+    },
+    spokenStaff: {
+      type: "object",
+      additionalProperties: false,
+      required: ["say", "abc"],
+      properties: {
+        say: { $ref: "#/$defs/say" },
+        abc: { $ref: "#/$defs/abc" },
+      },
+    },
+    describedStaff: {
+      type: "object",
+      additionalProperties: false,
+      required: ["alt", "abc"],
+      description: "Only in a Question or on an option.",
+      properties: {
+        alt: { $ref: "#/$defs/alt" },
+        abc: { $ref: "#/$defs/abc" },
+      },
+    },
+    drawing: {
       type: "object",
       additionalProperties: false,
       required: ["box", "svg", "steps"],
@@ -2970,14 +3089,7 @@ export const lessonSchema = /** @type {const} */ ({
       additionalProperties: false,
       required: ["say"],
       properties: {
-        say: {
-          type: "string",
-          minLength: 1,
-          maxLength: SAY_MAX,
-          pattern: "\\S",
-          description:
-            "The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words.",
-        },
+        say: { $ref: "#/$defs/say" },
         do: { $ref: "#/$defs/changes" },
       },
     },
@@ -2987,16 +3099,33 @@ export const lessonSchema = /** @type {const} */ ({
       required: ["alt"],
       description: "Only in a Question or on an option.",
       properties: {
-        alt: {
-          type: "string",
-          minLength: 1,
-          maxLength: SAY_MAX,
-          pattern: "\\S",
-          description:
-            "In place of say: what a screen reader says for a picture that shows no sentence.",
-        },
+        alt: { $ref: "#/$defs/alt" },
         do: { $ref: "#/$defs/changes" },
       },
+    },
+    say: {
+      type: "string",
+      minLength: 1,
+      maxLength: SAY_MAX,
+      pattern: "\\S",
+      description:
+        "The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words.",
+    },
+    alt: {
+      type: "string",
+      minLength: 1,
+      maxLength: SAY_MAX,
+      pattern: "\\S",
+      description:
+        "In place of say: what a screen reader says for a picture that shows no sentence.",
+    },
+    abc: {
+      type: "string",
+      minLength: 1,
+      maxLength: ABC_CHARACTERS,
+      pattern: "\\S",
+      description:
+        "The notes as ABC text. The part of ABC that is accepted is in the API document, under Sound.",
     },
     changes: {
       type: "array",

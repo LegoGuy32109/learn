@@ -1,14 +1,15 @@
 // Slides and Sounds for tests: a valid one of each, and every way to break them with the code that
 // names the mistake.
 import type {
+  Drawing,
   Question,
-  Slides as SlideSet,
   Sound,
+  Staves,
 } from "../../src/shared/lessons/types.d.ts";
 import type { AuthoredLesson } from "./demo-lesson.ts";
 
 /** Three slides about a dot that crosses a line, and a label that appears on the way. */
-export const DOT: SlideSet = {
+export const DOT: Drawing = {
   box: [320, 120],
   svg: '<path d="M20 80H300" stroke="line" stroke-width="2"/><circle id="dot" cx="40" cy="80" r="8" fill="blue"/><text id="word" x="160" y="30" text-anchor="middle">halfway</text>',
   steps: [
@@ -35,6 +36,14 @@ export const SCALE: Sound = {
   abc: "M:4/4\nL:1/4\nQ:1/4=120\nK:C\nC D E F | G A B c |]",
   say: "Eight notes going up.",
   staff: "shown",
+};
+
+/** A chord that grows by a note. */
+export const CHORD: Staves = {
+  steps: [
+    { say: "C and E.", abc: "L:1/1\nK:C\n[CE]" },
+    { say: "With G it is C major.", abc: "L:1/1\nK:C\n[CEG]" },
+  ],
 };
 
 /** The demo lesson with these Slides on its first Card, after `after` paragraphs. */
@@ -179,6 +188,17 @@ export const BROKEN_SLIDES: [
     false,
     (entry) => (entry.slides.steps[0] = { alt: "The dot." }),
   ],
+  ["slides.step", true, (entry) => (entry.slides = { steps: [DOT.steps[1]] })],
+  [
+    "slides.step.abc",
+    true,
+    (entry) => (entry.slides = { steps: [{ say: "Empty.", abc: "" }] }),
+  ],
+  [
+    "slides.step.abc",
+    true,
+    (entry) => (entry.slides = { steps: [{ say: "None." }] }),
+  ],
   ["slides.shape", true, (entry) => (entry.slides.style = "wide")],
   ["slides.box", true, (entry) => (entry.slides.box = [320])],
   ["slides.box", true, (entry) => (entry.slides.box = [1000, 500])],
@@ -222,7 +242,7 @@ export function broken(
 
 /** The demo lesson with one picture at every place a picture can stand. None of them names an answer. */
 export function everywhere(lesson: AuthoredLesson): AuthoredLesson {
-  const picture = (words: { say: string } | { alt: string }): SlideSet => ({
+  const picture = (words: { say: string } | { alt: string }): Drawing => ({
     ...DOT,
     steps: [words],
   });

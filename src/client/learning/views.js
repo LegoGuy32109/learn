@@ -53,31 +53,39 @@ export function cardParts(lesson, flow) {
 /** Slides, or a Sound with everything it can show. @param {Lesson} lesson @param {Shown} shown */
 function mediaView(lesson, shown) {
   return "slides" in shown
-    ? slidesView(shown.slides)
+    ? slidesView(lesson, shown.slides)
     : soundView(lesson, shown.sound);
 }
 
 /**
- * Where a Sound is in the lesson. The page holds this number in place of the notes, so nothing on it
- * gives an answer away. `public/js/sound.js` plays the notes and draws the staff.
+ * Where a Sound or Slides are in the lesson. The page holds this number in place of the notes, so
+ * nothing on it gives an answer away. `public/js/sound.js` plays the notes and draws the staves.
  * @param {Lesson} lesson
- * @param {Sound} sound
+ * @param {Sound | Slides} shown
  */
-function soundNumber(lesson, sound) {
+function mediaNumber(lesson, shown) {
   return (lesson.media ?? []).findIndex(
-    (entry) => "sound" in entry && entry.sound === sound,
+    (entry) => ("sound" in entry ? entry.sound : entry.slides) === shown,
   );
 }
 
-/** @param {Lesson} lesson @param {Sound} sound */
-function staffView(lesson, sound) {
-  return `<span class="staff" data-staff="${soundNumber(lesson, sound)}"></span>`;
+/**
+ * The place of a staff. A screen reader hears its notes, or `label` when there is one: before an
+ * answer the names would give it away.
+ * @param {number | string} number
+ * @param {string} [label]
+ */
+function staffView(number, label) {
+  const named = label ? ` role="img" aria-label="${escape(label)}"` : "";
+  return `<span class="staff" data-staff="${number}"${named}></span>`;
 }
+
+const UNNAMED = "Notes on a staff";
 
 /** @param {Lesson} lesson @param {Sound} sound @param {string} label @param {boolean} [short]  Only the sign on the button */
 function playButton(lesson, sound, label, short = false) {
   const words = short ? "" : `<span>${label}</span>`;
-  return `<button type="button" class="play" data-sound="${soundNumber(lesson, sound)}" aria-label="${label}">${icon(PLAY)}${words}</button>`;
+  return `<button type="button" class="play" data-sound="${mediaNumber(lesson, sound)}" aria-label="${label}">${icon(PLAY)}${words}</button>`;
 }
 
 /**
@@ -90,25 +98,46 @@ function playButton(lesson, sound, label, short = false) {
 export function soundView(lesson, sound, waits = false) {
   const { staff, say } = sound;
   const hidden = waits && staff === "after";
-  const notes = staff && !hidden ? staffView(lesson, sound) : "";
+  const label = waits ? UNNAMED : undefined;
+  const notes =
+    staff && !hidden ? staffView(mediaNumber(lesson, sound), label) : "";
   const words = say && !hidden ? `<p data-part>${escape(say)}</p>` : "";
   return `<div class="sound">${notes}${playButton(lesson, sound, "Play the sound")}<p class="soundnote" role="status"></p>${words}</div>`;
+}
+
+/**
+ * The picture of one slide: a drawing, or the place of a staff.
+ * @param {Lesson} lesson
+ * @param {Slides} slides
+ * @param {number} index
+ * @param {boolean} waits
+ */
+function pictureView(lesson, slides, index, waits) {
+  if ("svg" in slides) return drawSlide(slides, index);
+  const step = slides.steps[index];
+  const label = "alt" in step ? step.alt : waits ? UNNAMED : undefined;
+  return staffView(`${mediaNumber(lesson, slides)}.${index}`, label);
 }
 
 /**
  * One picture, or several with arrows and dots. Every slide is on the page, and `public/js/slides.js`
  * chooses the one that shows. The longest sentence keeps the box at one size, and a comment finds its
  * words on any slide.
+ * @param {Lesson} lesson
  * @param {Slides} slides
+ * @param {boolean} [waits]  The learner has not answered yet
  */
-export function slidesView(slides) {
+export function slidesView(lesson, slides, waits = false) {
   const { steps } = slides;
-  const pictures = steps
+  const drawn = steps
     .map(
       (_, index) =>
-        `<div class="picture${index ? " off" : ""}">${drawSlide(slides, index)}</div>`,
+        `<div class="picture${index ? " off" : ""}">${pictureView(lesson, slides, index, waits)}</div>`,
     )
     .join("");
+  // Staves differ in height, so they stand on each other and the tallest one keeps the place.
+  const pictures =
+    "svg" in slides ? drawn : `<div class="staves">${drawn}</div>`;
   const says = steps
     .map(
       (step, index) =>
@@ -273,11 +302,13 @@ function optionView(lesson, concept, option, index) {
   if ("slides" in media) {
     const [step] = media.slides.steps;
     return button(
-      `<span>${name}</span><span class="picture">${drawSlide(media.slides, 0)}</span>${words("say" in step ? step.say : undefined)}`,
+      `<span>${name}</span><span class="picture">${pictureView(lesson, media.slides, 0, true)}</span>${words("say" in step ? step.say : undefined)}`,
     );
   }
   const { sound } = media;
-  const notes = sound.staff ? staffView(lesson, sound) : "";
+  const notes = sound.staff
+    ? staffView(mediaNumber(lesson, sound), UNNAMED)
+    : "";
   return `<div class="optrow">${playButton(lesson, sound, `Play option ${index + 1}`, true)}${button(
     `<span>${name}</span>${notes}${words(sound.say)}`,
   )}</div>`;
@@ -327,7 +358,7 @@ export function questionView(lesson, concept, question, flow) {
     .map((one) =>
       "sound" in one
         ? soundView(lesson, one.sound, true)
-        : slidesView(one.slides),
+        : slidesView(lesson, one.slides, true),
     )
     .join("")}${answerForm(lesson, concept, question, flow)}`;
 }

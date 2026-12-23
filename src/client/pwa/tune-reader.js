@@ -13,7 +13,9 @@ let loading = null;
 
 /** Whether a lesson has notes to read. @param {Pick<import("../../shared/lessons/types.d.ts").Lesson, "media">} lesson */
 export function hasNotes(lesson) {
-  return (lesson.media ?? []).some((entry) => "sound" in entry);
+  return (lesson.media ?? []).some(
+    (entry) => "sound" in entry || (entry.slides && !("svg" in entry.slides)),
+  );
 }
 
 /** The library, loaded once. A failed try leaves the next one free to work. */

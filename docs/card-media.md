@@ -280,7 +280,7 @@ that exists today changes.
    abcjs kept on the device with the lesson, and the player.
 6. **Built.** **Sound in Questions, feedback and options.** With it, the Question that plays first and shows its
    staff after the answer.
-7. **Staves on Slides.** It joins the two.
+7. **Built.** **Staves on Slides.** It joins the two.
 
 Slides come first because they are wanted most. They also need no library, so every part of the
 list and the checker is proven before the notes arrive.

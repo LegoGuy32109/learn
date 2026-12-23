@@ -5,7 +5,7 @@ import {
   authoredLesson,
   DEMO_LESSON as lesson,
 } from "../support/demo-lesson.ts";
-import { DOT, ofType, onFirstCard, SCALE } from "../support/slides.ts";
+import { CHORD, DOT, ofType, onFirstCard, SCALE } from "../support/slides.ts";
 import { readNotes } from "../../src/server/tunes.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import {
@@ -459,4 +459,23 @@ test("a Question that plays or names its answer brings a warning, and a staff th
   const say = `This is: ${right?.text}`;
   expect(await asks({ abc: abc("G"), say })).toStrictEqual(["media.answer"]);
   expect(await asks({ abc: abc("G"), say, staff: "after" })).toStrictEqual([]);
+});
+
+test("staves on slides are read back slide by slide, and a mistake names its slide", async () => {
+  const input = onFirstCard(authoredLesson(lesson.title), CHORD);
+  const good = await resolveLesson(input, readNotes);
+  assert(good.valid, JSON.stringify(good.diagnostics));
+  expect(good.normalizedLesson.media?.[0]).toMatchObject({ slides: CHORD });
+  expect(good.sounds?.map(({ path, voices }) => [path, ...voices])).toEqual([
+    ["/media/0/slides/steps/0", "[C4 E4]"],
+    ["/media/0/slides/steps/1", "[C4 E4 G4]"],
+  ]);
+  const steps = [CHORD.steps[0], { say: "Wrong.", abc: "K:C\nH" }];
+  const bad = await resolveLesson(
+    onFirstCard(authoredLesson(lesson.title), { steps }),
+    readNotes,
+  );
+  expect(bad.diagnostics.map(({ code, path }) => [code, path])).toEqual([
+    ["slides.step.abc", "/media/0/slides/steps/1/abc"],
+  ]);
 });

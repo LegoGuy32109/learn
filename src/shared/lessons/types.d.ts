@@ -6,13 +6,15 @@ import type { FromSchema } from "json-schema-to-ts";
 import type { lessonSchema } from "../authoring/resolver.js";
 
 type Schema = typeof lessonSchema;
-/** The document without `media`, and one entry of `media`. In one piece they are too deep for TypeScript. */
+/** The document without `media`: in one piece they are too deep for TypeScript. */
 type Contract = Omit<Schema, "properties"> & {
   readonly properties: Omit<Schema["properties"], "media">;
 };
-type MediaContract = Schema["$defs"]["media"] & {
-  readonly $defs: Schema["$defs"];
-};
+type Definitions = Schema["$defs"];
+/** One of the schema's definitions, as a type. Nothing in `media` has a default. */
+type Part<Name extends keyof Definitions> = FromSchema<
+  Definitions[Name] & { readonly $defs: Definitions }
+>;
 
 // ------------------------------------------------------------------------------------------------
 // The authored document, as an agent writes it and as the resolver reads it once validation has
@@ -25,8 +27,10 @@ export type LessonInput = FromSchema<
 export type ConceptInput = LessonInput["concepts"][number];
 export type QuestionInput = LessonInput["questions"][number];
 export type SourceInput = LessonInput["sources"][number];
-/** Slides or a Sound, and where in the lesson they stand. Nothing in it has a default. */
-export type MediaInput = FromSchema<MediaContract>;
+/** Slides or a Sound, and where in the lesson they stand. */
+export type MediaInput = { at: Part<"place"> } & (
+  { slides: Slides } | { sound: Sound }
+);
 
 // ------------------------------------------------------------------------------------------------
 // The normalized lesson the resolver emits (`normalizedLesson`), and as the server stores and serves
@@ -54,8 +58,17 @@ export type Source = Omit<Defaulted["sources"][number], "capturedText"> & {
 };
 
 export type Media = MediaInput;
-export type Slides = Extract<Media, { slides: unknown }>["slides"];
-export type Sound = Extract<Media, { sound: unknown }>["sound"];
+/** Slides of one drawing, or of staves. */
+export type Slides = Drawing | Staves;
+export interface Drawing {
+  box: number[];
+  svg: string;
+  steps: (Part<"spokenSlide"> | Part<"describedSlide">)[];
+}
+export interface Staves {
+  steps: (Part<"spokenStaff"> | Part<"describedStaff">)[];
+}
+export type Sound = Part<"sound">;
 
 export type Provenance = Defaulted["provenance"];
 

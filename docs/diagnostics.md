@@ -24,7 +24,7 @@ schema is necessary, not sufficient.
 In paths, `<i>` and `<j>` stand for array indexes and `<optionId>` for an option
 ID of the Concept.
 
-## Errors (95)
+## Errors (96)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
@@ -102,12 +102,13 @@ ID of the Concept.
 | `media.limit` | error | `/media/<i>` | resolver only | The place already has as many as it can: three on a Card, two in a Question, one in a feedback or an option. | Join two sets into one with more slides, or move one. |
 | `media.option.some` | error | `/media/<i>` | resolver only | Some options of the Concept have a picture or a Sound and some do not. | Give all three options a picture, all three a Sound, or none of them anything. |
 | `media.option.single` | error | `/media/<i>/slides/steps` | resolver only | An option has several slides. | Keep one slide. Several belong under the text of the Question. |
-| `slides.shape` | error | `/media/<i>/slides` | schema and resolver | slides is not an object with box, svg and steps, or has another property. | Send box, svg and steps, and nothing else. |
+| `slides.shape` | error | `/media/<i>/slides` | schema and resolver | slides is neither a drawing with box, svg and steps nor staves with steps, or has another property. | Send box, svg and steps for a drawing, or steps alone for staves. |
 | `slides.box` | error | `/media/<i>/slides/box` | schema and resolver | box is not [width, height] within the limits. | Use a width of 240 to 400 and a height of 40 to 400. 320 wide fits a phone. |
 | `slides.svg` | error | `/media/<i>/slides/svg` | schema and resolver | The drawing is missing, empty or over 8,000 characters. | Write the drawing as one string, without an outer <svg>. Round the numbers in long paths. |
 | `slides.svg.drawing` | error | `/media/<i>/slides/svg` | resolver only | The drawing holds an element, an attribute or a value outside the lists, a part ID twice, or a tag without its pair. | Follow the message, which names the first five. The lists are in /docs/api-v1.md, under Slides. |
 | `slides.steps` | error | `/media/<i>/slides/steps` | schema and resolver | steps is not a list of 1 to 10 slides. | Write one entry for each slide. A single picture has one. |
-| `slides.step` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | A slide is not an object, or has a property other than say, alt and do. | Give the slide say or alt, and do when something changes. |
+| `slides.step` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | A slide is not an object, or has a property that does not belong to its kind. | Give the slide say or alt. With a drawing add do when something changes, and without one add abc. |
+| `slides.step.abc` | error | `/media/<i>/slides/steps/<j>/abc` | schema and resolver | The notes on the slide are missing, outside the accepted part of ABC, or do not add up. | Follow the message, which names the first five problems. The accepted part is in /docs/api-v1.md, under Sound. |
 | `slides.step.say` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | The slide has no words, or more than 300 characters. | Say in one or two plain sentences what this picture shows. |
 | `slides.step.alt` | error | `/media/<i>/slides/steps/<j>/alt` | resolver only | The slide has alt on a Card or in a feedback, or has both say and alt. | Use say there. In a Question or an option use one of the two. |
 | `slides.step.do` | error | `/media/<i>/slides/steps/<j>/do` | schema and resolver | do is not a list, or has more than 60 changes. | List the changes. Put parts that change together in one <g> with an id. |
@@ -129,5 +130,5 @@ ID of the Concept.
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
 | `card.paragraphs.single` | warning | `/concepts/<i>/cards/<j>/body` | resolver only | The Card has one paragraph, so the clamped corrective view has nothing to expand. | Split the Card into at least two paragraphs. The first is shown after a wrong answer. |
-| `sound.unread` | warning | `/media/<i>/sound/abc` | resolver only | This validator does not read notes. It has only checked the letters. | Send the document to POST /api/v1/lesson-resolutions and compare the notes it lists with what you meant. |
+| `sound.unread` | warning | `/media/<i>` | resolver only | This validator does not read notes. It has only checked the letters. | Send the document to POST /api/v1/lesson-resolutions and compare the notes it lists with what you meant. |
 | `media.answer` | warning | `/media/<i>` | resolver only | Words or notes that come before the learner answers give the right answer away. | Follow the message. Leave it when the word or the comparison is part of the question. |

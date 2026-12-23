@@ -96,7 +96,10 @@ function shownAt(lesson, here) {
     if (!entry.at || !here(entry.at)) return [];
     if ("sound" in entry) return entry.sound?.abc ? { sound: entry.sound } : [];
     const { slides } = entry;
-    return slides?.svg && slides.steps ? { slides } : [];
+    if (!slides?.steps) return [];
+    const known =
+      "svg" in slides || slides.steps.every((step) => "abc" in step);
+    return known ? { slides } : [];
   });
 }
 
