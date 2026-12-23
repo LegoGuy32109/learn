@@ -61,7 +61,7 @@
           "body": [
             "A card is a string in the database, and a string can't do anything. It turns into code only when the browser's HTML parser reads it and builds elements from it. So ask <mark>who parses this string, and as what?</mark>",
             "<code>el.textContent = s</code> never starts the HTML parser. Whatever <code>s</code> holds, the reader sees those characters. <code>el.innerHTML = s</code> does start it. This app builds each screen as one long HTML string and gives it to <code>innerHTML</code>, so every value inside that string gets parsed too.",
-            "React takes the first road by default. <code>&lt;h1>{title}&lt;/h1></code> escapes the title, so <code>&lt;img src=x onerror=alert(1)></code> shows up as text. You have to write <code>dangerouslySetInnerHTML</code> to get the second road. Template strings work the other way round: a value goes in raw unless the code calls something first."
+            "React takes the first way by default. <code>&lt;h1>{title}&lt;/h1></code> escapes the title, so <code>&lt;img src=x onerror=alert(1)></code> shows up as text. You have to write <code>dangerouslySetInnerHTML</code> to get the second. Template strings are the opposite: a value goes in raw unless the code calls something first."
           ]
         },
         {
@@ -100,7 +100,7 @@
         },
         {
           "id": "text",
-          "text": "The server accepts it as plain text, and the page shows it so."
+          "text": "The server accepts it as plain text, and the page shows it that way."
         }
       ],
       "misconceptions": [
@@ -136,7 +136,7 @@
           "heading": "The rule never asks whether a tag is dangerous",
           "body": [
             "There are two ways to write a filter like this. A blocklist names what's bad: <code>script</code>, <code>onerror</code>, <code>javascript:</code>. An allowlist names what's good and turns the rest away. <mark>They differ in what happens when the list has a gap.</mark>",
-            "A blocklist has to know everything a browser accepts. <code>&lt;SCRIPT></code> is a script tag too. <code>&lt;img/src=x/onerror=alert(1)></code> works without a single space. Inside an attribute, <code>java&amp;#115;cript:</code> means <code>javascript:</code>. Miss one and it runs.",
+            "A blocklist has to know everything a browser accepts. <code>&lt;SCRIPT></code> is a script tag too. <code>&lt;img/src=\"x\"/onerror=alert(1)></code> works without a single space. Inside an attribute, <code>java&amp;#115;cript:</code> means <code>javascript:</code>. Miss one and it runs.",
             "Miss something on an allowlist and a harmless tag gets refused, which somebody notices. If browsers add a new tag next year, nobody has to update this app. Think of a Rust <code>match</code> that names the good cases and sends <code>_</code> to the safe arm."
           ]
         },
@@ -144,7 +144,7 @@
           "id": "e1da6fea-f21d-4596-a7fb-8902d90a6bdc",
           "heading": "Close to an allowed tag isn't close enough",
           "body": [
-            "HTML starts a tag only where <code>&lt;</code> is followed by a letter, <code>/</code>, <code>!</code> or <code>?</code>. At each of those places, <code>markup.js</code> tries one regular expression. It knows <code>&lt;code></code>, <code>&lt;em></code>, <code>&lt;strong></code>, a <code>&lt;span></code> with one of six colors, a <code>&lt;mark></code> with or without one, as in <code>&lt;mark data-color=\"blue\"></code>, and the closing tags. Count each color separately and that's 21 strings, the only tags an author can put on the page.",
+            "HTML starts a tag or a comment only where <code>&lt;</code> is followed by a letter, <code>/</code>, <code>!</code> or <code>?</code>. At each of those places, <code>markup.js</code> tries one regular expression. It knows <code>&lt;code></code>, <code>&lt;em></code>, <code>&lt;strong></code>, a <code>&lt;span></code> with one of six colors, a <code>&lt;mark></code> with or without one, as in <code>&lt;mark data-color=\"blue\"></code>, and the closing tags. Count each color separately and that's 21 strings, the only tags an author can put on the page.",
             "Everything else fails, even when a browser would accept it: <code>&lt;EM></code>, <code>&lt;em ></code> with a space, <code>&lt;span data-color='red'></code> in single quotes. <code>&lt;em onclick=\"alert(1)\"></code> fails too. Nobody strips the attribute and keeps the tag.",
             "The <code>&lt;</code> in <code>I &lt;3 Rust</code> isn't a failure. No tag can start there, so it was only ever text and the server takes it."
           ]
@@ -220,7 +220,7 @@
           "id": "7339f74f-ed15-4660-8fac-91b460b920b7",
           "heading": "Escaping &amp; keeps the words true",
           "body": [
-            "Leave <code>&amp;</code> alone and no code runs, but the text can lie. Take an option that says <code>Write &amp;lt; for less-than</code>. Unescaped, the reader sees <code>Write &lt; for less-than</code>, and the answer on screen is no longer the one in the lesson.",
+            "Leave <code>&amp;</code> alone and no code runs, but the text can change. Take an option that says <code>Write &amp;lt; for less-than</code>. Unescaped, the reader sees <code>Write &lt; for less-than</code>, so the option on screen isn't the one in the lesson.",
             "Order matters too. <code>escape()</code> replaces <code>&amp;</code> first and <code>&lt;</code> after it. Swap them and a plain <code>&lt;</code> becomes <code>&amp;lt;</code>, whose <code>&amp;</code> is then escaped again into <code>&amp;amp;lt;</code>. The reader sees four characters where there should be one.",
             "Cards are the exception. A complete reference such as <code>&amp;lt;</code> stays as it is there, because the author meant it. An option is plain text with no such deal, so <code>plainAsMarkup()</code> escapes its <code>&amp;</code> before it goes into a feedback text."
           ]
@@ -231,7 +231,7 @@
           "body": [
             "Between <code>&lt;p></code> and <code>&lt;/p></code>, a <code>\"</code> is just a quote mark. Inside an attribute it ends the value. The progress bar puts each concept's title in <code>aria-label=\"...\"</code>, and a title of <code>Cache\" onclick=\"alert(1)</code> would close the label and add a handler. There's no <code>&lt;</code> anywhere in it.",
             "<code>escape()</code> writes the mark as <code>&amp;quot;</code>. The browser decodes that while it is still inside the value, so the label contains a quote mark and carries on.",
-            "It leaves <code>'</code> alone, and that's safe only because these views always write attributes in double quotes. Put a value in single quotes, or in none, and this function isn't enough. React avoids the problem on the client: it sets attributes one by one and never writes them into a string."
+            "It leaves <code>'</code> alone, and that's safe only because these views always write attributes in double quotes. Put a value in single quotes, or in none, and this function isn't enough."
           ]
         }
       ]
@@ -653,7 +653,7 @@
       "poolId": "7221c362-4e85-40f5-95a3-aab6e21c0084",
       "type": "mcq",
       "reserved": true,
-      "stem": "An import script writes a card straight into the learn app's database and skips the API. The card holds <svg onload=alert(1)>. A reader opens it. What becomes of the tag?",
+      "stem": "An import script writes a card straight into the learn app's database and skips the API. The card holds <img src=x onerror=alert(1)>. A reader opens it. What becomes of the tag?",
       "correctingCardId": "4e11a870-e51a-4534-a373-568810f1ecb1",
       "key": "draw",
       "map": {

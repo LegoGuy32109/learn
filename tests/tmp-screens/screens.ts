@@ -15,7 +15,7 @@ const browser = await chromium.launch();
   await page.goto(base);
   const probes: Record<string, string> = {
     img: "<img src=x onerror=__p.img=1>", script: "<script>__p.script=1</script>", upperScript: "<SCRIPT>1</SCRIPT>",
-    slashes: "<img/src=x/onerror=__p.slashes=1>", svg: "<svg onload=__p.svg=1></svg>",
+    slashes: '<img/src="x"/onerror=__p.slashes=1>', svg: "<svg onload=__p.svg=1></svg>",
     escaped: "&lt;img src=x onerror=__p.escaped=1&gt;", heart: "I <3 Rust", upperEm: "<EM>x</EM>", spaceEm: "<em >x</em>",
     link: '<a href="javascript:void(__p.link=1)">notes</a>', refLink: '<a href="java&#115;cript:void(__p.refLink=1)">notes</a>',
     label: '<i aria-label="Cache" onclick="__p.label=1"></i>', labelEscaped: '<i aria-label="Cache&quot; onclick=&quot;__p.labelEscaped=1"></i>',
