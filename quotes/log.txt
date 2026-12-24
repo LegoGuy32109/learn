@@ -1,0 +1,63 @@
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/quotes_test.ts:
+(pass) a long quote reads on a phone, takes a comment on a formula and opens offline [1861.94ms]
+
+::endgroup::
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [2.58s]
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/webkit_quotes_test.ts:
+129 |     // The shell has to be on the device before the connection goes.
+130 |     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+131 |     await page.reload();
+132 |     await expect(highlight(page)).toHaveText("= 𝜑(𝛾 + 1)");
+133 |     await context.setOffline(true);
+134 |     await page.reload();
+                     ^
+error: reload: WebKit encountered an internal error
+Call log:
+  - waiting for navigation until "load"
+
+  log: [ "  - waiting for navigation until \"load\"" ],
+
+      at /__w/learn/learn/tests/e2e/webkit_quotes_test.ts:134:16
+
+::error file=tests/e2e/webkit_quotes_test.ts,line=134,col=16,title=error: reload%3A WebKit encountered an internal error::  - waiting for navigation until "load"%0A%0A      at /__w/learn/learn/tests/e2e/webkit_quotes_test.ts:134:16
+(fail) a long quote reads on a phone, takes a comment on a formula and opens offline [2934.02ms]
+
+::endgroup::
+
+ 0 pass
+ 1 fail
+Ran 1 test across 1 file. [3.35s]
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/webkit_markup_test.ts:
+(pass) no script in a stored lesson runs on any screen [4026.10ms]
+(pass) named colors show in both themes, and a plain mark is yellow [1192.78ms]
+
+::endgroup::
+
+ 2 pass
+ 0 fail
+Ran 2 tests across 1 file. [5.63s]
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/comments_test.ts:
+(pass) for a finger the toolbar stands above the text, clear of the phone's own menu [1527.49ms]
+(pass) a comment on a Card stays highlighted and reaches the agent, edited and deleted too [2183.20ms]
+(pass) a comment written without a connection is sent when there is one, and signing out clears it [1315.64ms]
+(pass) a mouse selects across paragraphs, two comments overlap, and a guest gets copy only [4193.69ms]
+(pass) an agent answers under the highlight, and the learner writes back, settles and finds the news on the shelf [2842.91ms]
+(pass) a thread whose words are gone stands under its Card, and one whose Card is gone on the overview [980.98ms]
+(pass) a Question takes a comment before and after the answer, and the overview one on the whole lesson [1616.32ms]
+
+::endgroup::
+
+ 7 pass
+ 0 fail
+Ran 7 tests across 1 file. [15.10s]

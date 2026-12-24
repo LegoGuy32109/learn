@@ -1,0 +1,13 @@
+chromium desktop line 1 {"page":1100,"wide":1100,"formulas":[]}
+chromium phone line 1 {"page":390,"wide":390,"formulas":[]}
+chromium phone line 1 {"page":390,"wide":390,"formulas":[]}
+chromium desktop line 2 {"page":1100,"wide":1100,"formulas":[[626,626],[626,626],[626,626],[626,626]]}
+chromium phone line 2 {"page":390,"wide":390,"formulas":[[336,336],[336,336],[336,336],[352,336]]}
+chromium phone line 2 {"page":390,"wide":390,"formulas":[[336,336],[336,336],[336,336],[352,336]]}
+chromium desktop line 3 {"page":1100,"wide":1100,"formulas":[]}
+webkit phone line 1 {"page":390,"wide":390,"formulas":[]}
+chromium phone line 3 {"page":390,"wide":390,"formulas":[]}
+chromium phone line 3 {"page":390,"wide":390,"formulas":[]}
+webkit phone line 2 {"page":390,"wide":390,"formulas":[[336,336],[336,336],[336,336],[351,336]]}
+webkit phone line 3 {"page":390,"wide":390,"formulas":[]}
+done
