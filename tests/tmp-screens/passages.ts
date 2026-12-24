@@ -22,6 +22,10 @@ lesson.sources = [
     capturedText: null,
   },
 ];
+lesson.concepts[0].cards.push({
+  ...structuredClone(lesson.concepts[0].cards[0]),
+  id: crypto.randomUUID(),
+});
 const [a, b, c] = lesson.concepts[0].cards;
 const darwin = (where: string, text: Quote["text"]): Quote => ({
   source: 0,
@@ -120,7 +124,7 @@ const LINE = `.quoted{margin:24px 0;border:0;border-left:4px solid var(--a-acc);
 .quoted figcaption{background:none;border:0;padding:0 0 10px 14px}.quoted blockquote{padding:0 0 0 14px;font-family:inherit}
 .quoted .found{border:0;padding:10px 0 0 14px}.quoted .formula{margin:14px 0;padding:0}`;
 const FONTS = `@font-face{font-family:"STIX Two Math";src:local("STIXMath-Regular"),local("STIXGeneral-Regular"),local("STIXGeneral"),local("STIX-Regular")}@font-face{font-family:Charter;src:local("Charis SIL"),local("CharisSIL")}@font-face{font-family:Charter;font-style:italic;src:local("Charis SIL Italic"),local("CharisSIL-Italic")}@font-face{font-family:Charter;font-weight:700;src:local("Charis SIL Bold"),local("CharisSIL-Bold")}
-:root{--a-body:Inter,"Inter Variable",sans-serif!important}`;
+.morebelow{display:none}:root{--a-body:Inter,"Inter Variable",sans-serif!important}`;
 const server = Bun.serve({
   port: 0,
   fetch: createApp({
