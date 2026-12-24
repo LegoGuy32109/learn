@@ -40,7 +40,12 @@ import {
   createAccount,
   createEphemeralDatabase,
 } from "../db/support/ephemeral.ts";
-import { answerCorrectly, readCards, stem } from "../e2e/support/demo.ts";
+import {
+  answerCorrectly,
+  fillWrong,
+  readCards,
+  stem,
+} from "../e2e/support/demo.ts";
 
 const PHONE = {
   viewport: { width: 390, height: 844 },
@@ -519,7 +524,7 @@ test("cross-device sync, verified adversarially against an ephemeral database", 
             if (optCount > 0) {
               await b.page.locator(".opt").last().click();
             } else {
-              await b.page.locator("#answer").fill("definitely wrong");
+              await fillWrong(b.page);
               await b.page.getByRole("button", { name: "Answer" }).click();
             }
             await b.page.waitForTimeout(40);

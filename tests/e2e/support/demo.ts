@@ -87,6 +87,13 @@ export async function answerCorrectly(page: Page): Promise<string> {
   return text;
 }
 
+/** Type a wrong answer: a number where the field takes only numbers. */
+export async function fillWrong(page: Page) {
+  const field = page.locator("#answer");
+  const numeric = (await field.getAttribute("type")) === "number";
+  await field.fill(numeric ? "-1" : "wrong");
+}
+
 export async function answerWrong(page: Page): Promise<string> {
   const text = await stem(page);
   const answer = answerFor(text);
@@ -97,7 +104,7 @@ export async function answerWrong(page: Page): Promise<string> {
       .first()
       .click();
   } else {
-    await page.locator("#answer").fill("wrong");
+    await fillWrong(page);
     await page.getByRole("button", { name: "Answer" }).click();
   }
   await page.waitForTimeout(40);

@@ -1245,6 +1245,14 @@ sup {
   margin-top: auto;
 }
 
+/* A number is typed, not stepped: no arrows in the field. */
+.field[type="number"] {
+  appearance: textfield;
+}
+.field[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
+
 /* With room to spare the actions follow what they act on, instead of the bottom of the window. */
 @media (min-width: 900px) {
   .region {

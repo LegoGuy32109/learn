@@ -8,6 +8,7 @@ import { app } from "../../src/app.ts";
 import {
   answerFor,
   clearProjections,
+  fillWrong,
   openFirstCard,
   readCards,
   stem,
@@ -30,7 +31,7 @@ test("a wrong option shows the belief and the clamped correcting Card, and survi
       attempts < 3 && (await page.locator("#answer").count());
       attempts++
     ) {
-      await page.locator("#answer").fill("wrong");
+      await fillWrong(page);
       await page.getByRole("button", { name: "Answer" }).click();
       await expect(page.locator(".corrects")).toBeVisible();
       await page
