@@ -15,7 +15,7 @@ const precache = new Set([
   "/css/app.css",
   "/js/app.js",
   "/src/client/learning/flow.js",
-  "/icons/icon-192.png",
+  "/icons/books-192.png",
   "/manifest.webmanifest",
 ]);
 
@@ -62,7 +62,7 @@ test("precached shell assets are served from the versioned cache", () => {
   expect(get("/css/app.css")).toStrictEqual("shell");
   expect(get("/js/app.js")).toStrictEqual("shell");
   expect(get("/src/client/learning/flow.js")).toStrictEqual("shell");
-  expect(get("/icons/icon-192.png")).toStrictEqual("shell");
+  expect(get("/icons/books-192.png")).toStrictEqual("shell");
   expect(get("/manifest.webmanifest")).toStrictEqual("shell");
   expect(get("/shell")).toStrictEqual("shell");
 });
