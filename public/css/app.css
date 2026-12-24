@@ -668,7 +668,10 @@ span.fresh {
 .quoted blockquote {
   margin: 0;
   padding: 18px var(--a-pad);
-  font-family: Charter, "Bitstream Charter", ui-serif, Georgia, serif;
+  /* A math font is only for the letters the others lack: its own lines are far too high. */
+  font-family:
+    Charter, "Bitstream Charter", Georgia, "STIX Two Math", "Cambria Math",
+    "Noto Sans Math", ui-serif, serif;
 }
 .quoted blockquote p,
 .quoted pre {
@@ -700,10 +703,9 @@ span.fresh {
 /* A wide formula scrolls sideways, up to the edge of the ground. */
 .quoted .formula {
   margin: 14px calc(-1 * var(--a-pad));
-  padding: 0 var(--a-pad);
+  padding: 4px var(--a-pad);
   overflow-x: auto;
   color: var(--a-ink);
-  font-family: "STIX Two Math", "Cambria Math", "Noto Sans Math", serif;
   line-height: 1.8;
 }
 .quoted .formula > div {

@@ -85,11 +85,15 @@ test("a long quote reads on a phone, takes a comment on a formula and opens offl
       page.evaluate(() => ({
         page: document.documentElement.scrollWidth,
         screen: innerWidth,
+        cut: [...document.querySelectorAll(".formula, pre")].some(
+          (one) => one.scrollHeight > one.clientHeight,
+        ),
         scrolls: [...document.querySelectorAll(".formula, pre")]
           .slice(-2)
           .every((one) => one.scrollWidth > one.clientWidth),
       }));
-    const { page: wide, screen, scrolls } = await widths();
+    const { page: wide, screen, scrolls, cut } = await widths();
+    expect(cut).toBe(false);
     expect(wide).toBeLessThanOrEqual(screen);
     expect(scrolls).toBe(true);
     // The pieces of a formula stand under each other.
