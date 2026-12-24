@@ -119,7 +119,7 @@ if (c) {
 const LINE = `.quoted{margin:24px 0;border:0;border-left:4px solid var(--a-acc);border-radius:0;background:none;overflow:visible}
 .quoted figcaption{background:none;border:0;padding:0 0 10px 14px}.quoted blockquote{padding:0 0 0 14px;font-family:inherit}
 .quoted .found{border:0;padding:10px 0 0 14px}.quoted .formula{margin:14px 0;padding:0}`;
-const FONTS = `@font-face{font-family:Charter;src:local("Charis SIL"),local("CharisSIL")}@font-face{font-family:Charter;font-style:italic;src:local("Charis SIL Italic"),local("CharisSIL-Italic")}@font-face{font-family:Charter;font-weight:700;src:local("Charis SIL Bold"),local("CharisSIL-Bold")}
+const FONTS = `@font-face{font-family:"STIX Two Math";src:local("STIXMath-Regular"),local("STIXGeneral-Regular"),local("STIXGeneral"),local("STIX-Regular")}@font-face{font-family:Charter;src:local("Charis SIL"),local("CharisSIL")}@font-face{font-family:Charter;font-style:italic;src:local("Charis SIL Italic"),local("CharisSIL-Italic")}@font-face{font-family:Charter;font-weight:700;src:local("Charis SIL Bold"),local("CharisSIL-Bold")}
 :root{--a-body:Inter,"Inter Variable",sans-serif!important}`;
 const server = Bun.serve({
   port: 0,
