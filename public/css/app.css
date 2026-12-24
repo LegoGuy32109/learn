@@ -539,15 +539,25 @@ span.fresh {
   color: var(--a-acc);
   font-weight: 600;
 }
-.cardbody .earlier {
-  display: flex;
-  align-items: center;
+.earlier {
   gap: 8px;
-  min-height: 44px;
-  margin-top: 18px;
   text-align: left;
 }
-.cardbody .earlier svg {
+.cardbody .earlier {
+  display: flex;
+  margin-top: 18px;
+}
+/* The comments on a Question, under it. */
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 28px;
+}
+.about:empty {
+  display: none;
+}
+.earlier svg {
   flex: none;
   width: 19px;
   height: 19px;

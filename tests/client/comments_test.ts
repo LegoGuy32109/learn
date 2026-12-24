@@ -4,8 +4,10 @@ import { expect, test } from "bun:test";
 import {
   cardComment,
   cardText,
-  placed,
   findQuote,
+  lessonComment,
+  placed,
+  questionComment,
   quoteAt,
 } from "../../src/client/comments/place.js";
 import { type CommentRecord, merged } from "../../src/client/comments/store.js";
@@ -104,7 +106,7 @@ test("a Card shows its own comments, and those of a Card that an update replaced
   const quote = card.body[0].slice(0, 20);
   const on = (cardId: string, made: CommentRequest) =>
     placed(lesson, [{ comment: made }], partsOf).filter(
-      (one) => one.cardId === cardId && one.span,
+      (one) => one.id === cardId && one.span,
     ).length;
   expect(on(card.id, comment(quote))).toBe(1);
   expect(on(other.id, comment(quote))).toBe(0);
@@ -116,6 +118,55 @@ test("a Card shows its own comments, and those of a Card that an update replaced
   const elsewhere = comment(quote);
   elsewhere.context.lessonId = "another";
   expect(on(card.id, elsewhere)).toBe(0);
+});
+
+test("a comment on a Question follows it, and says when its words are gone", () => {
+  const [question] = lesson.questions;
+  const made = questionComment(lesson, question, "Is this fair?", {
+    id: crypto.randomUUID(),
+    writtenAt: 1,
+    path: `/learn/${lesson.lessonId}`,
+  });
+  expect(readComment(made)).toStrictEqual(made);
+  expect(made.quote).toBe(question.stem);
+  expect(made.context.questionId).toBe(question.id);
+  const at = (now: typeof lesson) =>
+    placed(now, [{ comment: made }], partsOf).map(({ id, earlier }) => ({
+      id,
+      earlier,
+    }));
+  expect(at(lesson)).toStrictEqual([{ id: question.id, earlier: false }]);
+
+  const changed = structuredClone(lesson);
+  changed.questions[0].stem = "Another wording?";
+  expect(at(changed)).toStrictEqual([{ id: question.id, earlier: true }]);
+  const renamed = structuredClone(lesson);
+  renamed.questions[0].id = "renamed";
+  expect(at(renamed)).toStrictEqual([{ id: "renamed", earlier: false }]);
+  renamed.questions[0].stem = "Another wording?";
+  expect(at(renamed)).toStrictEqual([{ id: null, earlier: true }]);
+});
+
+test("a comment on the whole lesson stays with it through every revision", () => {
+  const made = lessonComment(lesson, "Too many cards.", {
+    id: crypto.randomUUID(),
+    writtenAt: 1,
+    path: `/learn/${lesson.lessonId}`,
+  });
+  expect(readComment(made)).toStrictEqual(made);
+  expect(made.quote).toBeNull();
+  const next = { ...lesson, revisionId: "next", title: "Another title" };
+  expect(placed(next, [{ comment: made }], partsOf)).toStrictEqual([
+    {
+      record: { comment: made },
+      id: lesson.lessonId,
+      earlier: false,
+      span: null,
+    },
+  ]);
+  expect(
+    placed({ ...lesson, lessonId: "another" }, [{ comment: made }], partsOf),
+  ).toStrictEqual([]);
 });
 
 interface Sent {

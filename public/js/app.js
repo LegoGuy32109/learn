@@ -502,7 +502,7 @@ const nav = {
     }
   },
   /**
-   * Where a comment on this lesson's Cards belongs. A guest leaves none; offline the page does not
+   * Where a comment on this lesson belongs. A guest leaves none; offline the page does not
    * know its account, but the device does.
    * @param {import("../../src/shared/lessons/types.js").Lesson} lesson
    */

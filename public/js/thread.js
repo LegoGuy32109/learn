@@ -37,6 +37,13 @@ export function counted(sheet) {
   if (save instanceof HTMLButtonElement) save.disabled = !field.value.trim();
 }
 
+/** What a comment is about. @param {string|null} quote */
+export function aboutView(quote) {
+  return quote === null
+    ? '<p class="how">About the whole lesson</p>'
+    : `<blockquote>${escape(quote)}</blockquote>`;
+}
+
 /** @param {number} time */
 function when(time) {
   const date = new Date(time);
@@ -145,13 +152,11 @@ export function threadSheet({ ids, find, earlier, drafts, change, closed }) {
     const thread = threadOf(record);
     const many = ids.length > 1;
     const title = many ? `Comment ${index + 1} of ${ids.length}` : "Comment";
-    const words = thread.quote
-      ? `${
-          earlier(record.id)
-            ? '<p class="how">About earlier wording, which the lesson does not have anymore:</p>'
-            : ""
-        }<blockquote>${escape(thread.quote)}</blockquote>`
-      : "";
+    const words = `${
+      earlier(record.id)
+        ? '<p class="how">About earlier wording, which the lesson does not have anymore:</p>'
+        : ""
+    }${aboutView(thread.quote)}`;
     const rows = [opening(thread), ...thread.replies]
       .map((message) => row(message, record))
       .join("");

@@ -2,7 +2,7 @@
 /** @typedef {import("./app.js").Nav} Nav */
 /** @typedef {import("../../src/shared/learning/progress.js").Progress} Progress */
 // Lesson overview surface: title, assumed knowledge, every Concept with how far it got, and the Start
-// or Resume action. The learner can also put the lesson away here. After a correction it says what
+// or Resume action. The learner can also put the lesson away here, and comment on it as a whole. After a correction it says what
 // changed for the learner. When the server's newest revision is another lesson than the one the
 // learner started, the overview says so and offers two actions: continue this revision, or discard
 // progress and start the new one. Discarding always asks for confirmation first.
@@ -63,12 +63,13 @@ export function renderOverview(root, session, progress, nav) {
   root.innerHTML = `<section class="page overview"><div class="topbar">${backButton(
     "shelf",
     "Back to shelf",
-  )}${archiveButton(nav)}</div>${intro}${correction}${facts}${threads(lesson)}${notice}${actions}</section>`;
+  )}${archiveButton(nav)}</div>${intro}${correction}${facts}<section class="facts" data-lesson aria-label="Comments" hidden></section>${notice}${actions}</section>`;
   bind(
     root,
     (action) => handle(action, session, nav),
     () => {},
   );
+  comments.show(root, nav.commentPlace(lesson));
 }
 
 /** "1 concept" or "3 concepts". @param {number} count @param {string} noun */
@@ -136,21 +137,6 @@ function conceptList(lesson, progress, redo) {
   return `<ol class="concepts">${items.join("")}</ol>`;
 }
 
-/** The comments with new replies, and those whose Card is gone. @param {import("../../src/shared/lessons/types.d.ts").Lesson} lesson */
-function threads(lesson) {
-  const listed = comments.listed(lesson);
-  if (!listed.length) return "";
-  const rows = listed.map(
-    ({ id, body, fresh, gone }) =>
-      `<li><button class="thread" data-action="thread:${escape(id)}"><span class="what">${escape(
-        body,
-      )}</span>${fresh || (gone ? '<span class="how">About a card that is gone</span>' : "")}</button></li>`,
-  );
-  return `<section class="facts" aria-label="Comments"><div class="factshead"><strong>Comments</strong></div><ul class="threads">${rows.join(
-    "",
-  )}</ul></section>`;
-}
-
 /** The lesson's tags, and the way to change them while the server can take it. @param {Nav} nav */
 function tagLine(nav) {
   if (!nav.entry) return "";
@@ -209,9 +195,6 @@ function revisionChoice(nav, continueLabel, drillLabel) {
  * @param {Nav} nav
  */
 async function handle(action, session, nav) {
-  if (action.startsWith("thread:")) {
-    return comments.open([action.slice("thread:".length)]);
-  }
   if (action === "archive" && nav.entry) {
     const { lessonId } = nav.entry;
     await nav.show("shelf", "/");

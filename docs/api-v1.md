@@ -723,6 +723,10 @@ with each agent's name, and a box to reply. A settled highlight is a thin line.
 With a mouse the buttons stand under the highlighted text. On a touch screen they stand above
 it, because a phone draws its own menu over the page below.
 
+A Question has its comments under it, before and after the answer: the text of a choice is a
+button, so nothing there can be highlighted. The lesson's overview takes comments on the whole
+lesson and lists them.
+
 ```text
 GET    /api/v1/comments?waiting=true&since={time}&until={time}&surface={surface}&cursor={cursor}
                                            -> { note, comments: [Comment], cursor }
@@ -774,11 +778,11 @@ of the application can take one without a new table:
 | --- | --- |
 | `id` | A UUID made in the browser. Sending it again only replaces the text. |
 | `body` | The comment, 1 to 1,000 characters |
-| `surface` | The part of the application: `lesson.card` |
+| `surface` | What it is about: `lesson.card`, `lesson.question`, or `lesson` for the whole lesson |
 | `path` | The page, such as `/learn/{lesson_id}` |
-| `place` | The same in words: the lesson, the Concept and "Card 2 of 3" |
-| `quote` | The highlighted text, at most 500 characters, or null |
-| `context` | What that surface needs to find the place again. For a Card: `lessonId`, `revisionId`, `conceptId`, `cardId`, `paragraph` (0 is the heading, and a sentence on a slide counts as one) and `start`, the position in it |
+| `place` | The same in words: the lesson, the Concept and "Card 2 of 3" or "a Question", or "the whole lesson" |
+| `quote` | The highlighted text or the whole Question, at most 500 characters. Null for the whole lesson |
+| `context` | What that surface needs to find the place again. For a Card: `lessonId`, `revisionId`, `conceptId`, `cardId`, `paragraph` (0 is the heading, and a sentence on a slide counts as one) and `start`, the position in it. For a Question: `lessonId`, `revisionId`, `conceptId` and `questionId`. For the whole lesson: `lessonId` and `revisionId` |
 | `writtenAt`, `changedAt` | When the learner wrote it, and when anything in the thread last changed |
 | `replies`, `settledAt`, `settledBy`, `readAt` | The thread. `settledBy` is an agent's name, or null for the learner |
 
@@ -796,7 +800,8 @@ deleted, because `place` and `quote` say what it was about.
 A comment is saved on the device first and sent when there is a connection. The highlight
 shows where a Card still holds the quoted text, in a new revision too. When that text is gone,
 the thread stands under its Card as "about earlier wording", and on the lesson's overview when
-the Card is gone too. The overview also lists threads with new replies, and the shelf counts
+the Card is gone too. A comment on a Question stays under it when a correction rewords it, and
+its thread shows the words it was about. The overview also lists threads with new replies, and the shelf counts
 them on the lesson. Highlighting more than 500 characters keeps the first 500. A guest can copy highlighted text and leaves no comments.
 
 The device keeps comments in a database of their own, `learn-comments-v1`, because an open

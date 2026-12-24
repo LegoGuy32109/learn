@@ -374,13 +374,13 @@ export interface CommentRequest {
   /** A UUID the browser made, so sending it again stores it once. */
   id: string;
   body: string;
-  /** The part of the application, such as `lesson.card`. */
+  /** What it is about: `lesson.card`, `lesson.question`, or `lesson` for the whole lesson. */
   surface: string;
   /** The page it was written on, such as `/learn/<lesson id>`. */
   path: string;
   /** The same in words. */
   place: string;
-  /** The text the learner highlighted, or null. */
+  /** The text the learner highlighted or the Question, or null for the whole lesson. */
   quote: string | null;
   /** What that surface needs to find the place again. */
   context: Record<string, unknown>;
