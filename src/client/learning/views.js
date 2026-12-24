@@ -63,7 +63,7 @@ function quoteView(lesson, { source, by, where, text }) {
   const from = lesson.sources?.[source];
   const title = from ? `<cite>${escape(from.title)}</cite>` : "";
   const found = from ? `<p>${escape(from.locator)}</p>` : "";
-  const credit = `<details class="credit"><summary>${icon(QUOTE)}<span class="sr">Quoted from </span>${title}<span class="where">${escape(where)}</span>${icon(CHEVRON)}</summary><p>${escape(by)}</p>${found}</details>`;
+  const credit = `<details class="credit"><summary>${icon(QUOTE)}<span class="from"><span class="sr">Quoted from </span>${title}<span class="where">${escape(where)}</span></span>${icon(CHEVRON)}</summary><p>${escape(by)}</p>${found}</details>`;
   const parts = text.map((part) => {
     if (typeof part === "string") {
       return `<p data-part>${renderMarkup(part)}</p>`;

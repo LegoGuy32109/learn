@@ -621,6 +621,7 @@ span.fresh {
 /* Literal words of a source. The line runs along all of them, so it shows whose words these are however
    far the reader has scrolled. */
 .quoted {
+  display: flow-root;
   margin: 22px 0;
   padding-left: 14px;
   border-left: 4px solid var(--a-acc);
@@ -653,13 +654,18 @@ span.fresh {
   color: var(--a-acc);
 }
 .credit svg:last-child {
-  margin-left: auto;
   color: inherit;
 }
 .credit[open] svg:last-child {
   transform: rotate(90deg);
 }
 /* A long title gives way to the place in it, until the reader opens the credit. */
+.credit .from {
+  display: flex;
+  flex: 1;
+  gap: 0.35em;
+  min-width: 0;
+}
 .credit cite {
   overflow: hidden;
   min-width: 0;
@@ -678,23 +684,24 @@ span.fresh {
 .credit cite + .where::before {
   content: "· ";
 }
-.credit[open] summary {
-  flex-wrap: wrap;
+.credit[open] .from {
+  display: block;
 }
 .credit[open] cite,
 .credit[open] .where {
-  flex: 0 1 auto;
-  max-width: none;
   white-space: normal;
 }
-.credit p {
-  margin: 0;
+.credit[open] .where::before {
+  content: " · ";
+}
+.quoted .credit p {
+  margin: 0 0 2px;
   color: inherit;
   line-height: inherit;
   overflow-wrap: anywhere;
 }
-.credit p:last-child {
-  margin-bottom: 12px;
+.quoted .credit p:last-child {
+  margin-bottom: 14px;
 }
 .quoted blockquote {
   margin: 0;
@@ -725,6 +732,7 @@ span.fresh {
   padding: 4px 0;
   overflow-x: auto;
   color: var(--a-ink);
+  font-size: 0.94em;
   line-height: 1.8;
 }
 .quoted .formula > div {
