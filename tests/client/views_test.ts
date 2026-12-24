@@ -146,9 +146,12 @@ test("a quote stands apart under the name of its source, with its lines kept", (
   const [above, quoted] = html.split('<figure class="quoted">');
   expect(above.match(/<p data-part>/g)).toHaveLength(1);
   expect(quoted).toContain("<cite>A &lt;b&gt;paper&lt;/b&gt;</cite>");
-  expect(quoted).toContain("<span>Ada Shelf and Ben Stack</span>");
-  expect(quoted).toContain("<span>Section 2, page 4</span>");
-  expect(quoted).toContain(`Source: ${lesson.sources[0].locator}`);
+  // The title and the place are always there, and the rest of the credit opens.
+  const [line, rest] = quoted.split("</summary>");
+  expect(line).toContain('<span class="where">Section 2, page 4</span>');
+  expect(line).not.toContain("Ada Shelf");
+  expect(rest).toContain("<p>Ada Shelf and Ben Stack</p>");
+  expect(rest).toContain(`<p>${lesson.sources[0].locator}</p>`);
   expect(quoted).toContain("(𝛾<sub>0</sub>, 𝜑), where\n𝛾 : Γ");
   expect(quoted).toContain(
     '<pre data-part tabindex="0">for book in shelf\n  read',

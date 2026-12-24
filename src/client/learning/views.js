@@ -54,17 +54,16 @@ export function cardParts(lesson, flow) {
 }
 
 /**
- * Literal words of a source, set apart from the Card's own. On top stands what they are from, who wrote
- * them and where in it they are, and at the end how to find it, so each quote carries its own credit.
+ * Literal words of a source, set apart by a line at their side. On top is one small line, what they are
+ * from and where in it they are, and choosing it shows who wrote them and how to find the source.
  * @param {Lesson} lesson
  * @param {Quote} quote
  */
 function quoteView(lesson, { source, by, where, text }) {
   const from = lesson.sources?.[source];
   const title = from ? `<cite>${escape(from.title)}</cite>` : "";
-  const end = from
-    ? `<p class="found">Source: ${escape(from.locator)}</p>`
-    : "";
+  const found = from ? `<p>${escape(from.locator)}</p>` : "";
+  const credit = `<details class="credit"><summary>${icon(QUOTE)}<span class="sr">Quoted from </span>${title}<span class="where">${escape(where)}</span>${icon(CHEVRON)}</summary><p>${escape(by)}</p>${found}</details>`;
   const parts = text.map((part) => {
     if (typeof part === "string") {
       return `<p data-part>${renderMarkup(part)}</p>`;
@@ -74,7 +73,7 @@ function quoteView(lesson, { source, by, where, text }) {
       ? `<pre data-part tabindex="0">${renderMarkup(part.lines)}</pre>`
       : `<div class="formula" data-part tabindex="0"><div>${formulaRows(part.formula)}</div></div>`;
   });
-  return `<figure class="quoted"><figcaption><span class="label">${icon(QUOTE)}Quoted text</span>${title}<span>${escape(by)}</span><span>${escape(where)}</span></figcaption><blockquote>${parts.join("")}</blockquote>${end}</figure>`;
+  return `<figure class="quoted"><figcaption>${credit}</figcaption><blockquote>${parts.join("")}</blockquote></figure>`;
 }
 
 /** The number of a formula, such as (12), which stands a little apart from it. */

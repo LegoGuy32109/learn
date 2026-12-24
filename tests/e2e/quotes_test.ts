@@ -78,8 +78,14 @@ test("a long quote reads on a phone, takes a comment on a formula and opens offl
     await page.goto(`${origin}/learn/${lesson.lessonId}`);
     await page.getByRole("button", { name: "Start lesson" }).click();
     const quoted = page.locator(".quoted");
-    await expect(quoted.locator("figcaption")).toContainText(QUOTE.by);
-    await expect(quoted.locator("figcaption")).toContainText(QUOTE.where);
+    const credit = quoted.locator("summary");
+    await expect(credit).toContainText(QUOTE.where);
+    await expect(quoted.getByText(QUOTE.by)).toBeHidden();
+    expect((await credit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await credit.tap();
+    await expect(quoted.getByText(QUOTE.by)).toBeVisible();
+    await expect(quoted.getByText(lesson.sources[0].locator)).toBeVisible();
+    await credit.tap();
 
     const widths = () =>
       page.evaluate(() => ({
@@ -126,7 +132,7 @@ test("a long quote reads on a phone, takes a comment on a formula and opens offl
     await expect(highlight(page)).toHaveText("= 𝜑(𝛾 + 1)");
     await context.setOffline(true);
     await page.reload();
-    await expect(quoted.locator("figcaption")).toContainText(QUOTE.by);
+    await expect(credit).toContainText(QUOTE.where);
     await context.setOffline(false);
 
     for (const _ of lesson.concepts[0].cards) {
@@ -136,7 +142,7 @@ test("a long quote reads on a phone, takes a comment on a formula and opens offl
     await page.getByRole("button", { name: "I don't know" }).tap();
     const folded = page.locator(".corrects");
     await expect(folded.locator(".quoted")).toBeHidden();
-    await folded.locator("summary").tap();
+    await folded.locator(".more > summary").tap();
     await expect(folded.locator(".quoted")).toBeVisible();
     await expect(folded.locator(".commented")).toHaveText("= 𝜑(𝛾 + 1)");
   } finally {

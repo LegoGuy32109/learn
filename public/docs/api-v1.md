@@ -195,8 +195,8 @@ refuses an entry with a property it does not know.
 ### Quotes
 
 The 80 to 200 words of a Card are for what you write. The literal words of a source, such as a
-section of a paper, go in a quote. The learner sees them apart from yours, with the title of the source,
-its authors and the place in it:
+section of a paper, go in a quote. The learner sees them apart from yours, under the title of the source and the
+place in it, and a tap there shows the authors and how to find it:
 
 ```json
 "media": [
@@ -216,8 +216,8 @@ its authors and the place in it:
 ]
 ```
 
-- `source` is the place of the source in the lesson's `sources`, `0` for the first. Its title and its
-  locator show with the quote.
+- `source` is the place of the source in the lesson's `sources`, `0` for the first. Its title and the
+  place in it stand above the quote, and a tap there shows the authors and the locator.
 - `by` names the authors, or the organization behind the source. `where` says where in it the words
   are. Both are required, at most 200 characters each. When you leave words out, write […].
 - `text` is a list of parts, and there is no limit on its length but the size of the document:
