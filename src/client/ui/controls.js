@@ -17,6 +17,9 @@ export function escape(text) {
 
 export const CHEVRON = "M9 6l6 6l-6 6";
 export const BACK = "M15 6l-6 6l6 6";
+/** A quotation mark. */
+export const QUOTE =
+  "M10 11h-4a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v6c0 2.667 -1.333 4.333 -4 5 M19 11h-4a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v6c0 2.667 -1.333 4.333 -4 5";
 export const PLAY = "M7 4v16l13 -8z";
 export const STOP = "M6 6h12v12h-12z";
 export const CHECK = "M5 12l5 5l10 -10";

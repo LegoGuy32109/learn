@@ -7,7 +7,7 @@ import { diagnosticsMarkdown } from "./diagnostics-reference.ts";
 const repo = new URL("../../../", import.meta.url);
 
 const banner =
-  "// Generated from src/shared/authoring/resolver.js, src/shared/lessons/drawing.js, src/shared/lessons/markup.js and src/shared/lessons/tune.js by bun run tools:generate.\n// Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.\n";
+  "// Generated from src/shared/authoring/resolver.js, src/shared/lessons/drawing.js, src/shared/lessons/markup.js, src/shared/lessons/quote.js and src/shared/lessons/tune.js by bun run tools:generate.\n// Inspectable, dependency-free lesson/v1 resolver for agents and local scripts.\n";
 
 function declarations(): string {
   const union = DIAGNOSTIC_CODES.map((code) => `  | "${code}"`).join("\n");
@@ -38,13 +38,14 @@ export declare const SAY_MAX: number;
 export const RESOLVER_MODULES = [
   "src/shared/lessons/drawing.js",
   "src/shared/lessons/markup.js",
+  "src/shared/lessons/quote.js",
   "src/shared/lessons/tune.js",
 ];
 
 /** The resolver with the modules it imports written above it, so the download is a single file. */
 export function standalone(resolver: string, modules: string[]): string {
   const alone = resolver.replaceAll(
-    /^import \{[^}]*\} from "\.\.\/lessons\/(?:drawing|markup|tune)\.js";\n/gm,
+    /^import \{[^}]*\} from "\.\.\/lessons\/(?:drawing|markup|quote|tune)\.js";\n/gm,
     "",
   );
   if (/^import /m.test([alone, ...modules].join("\n"))) {

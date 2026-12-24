@@ -249,7 +249,7 @@ Seen, Learned and Retained.
 | `concept.options.ratio` | error | The longest option is more than 1.35 times the length of the shortest, so length signals the key. |
 | `lesson.key.longest` | error | The key is the longest option in more than one third of the lesson's MCQs, so length signals the answer. |
 | `concept.cards.minimum` | error | The Concept has fewer than two Cards. |
-| `card.words` | error | The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count. |
+| `card.words` | error | The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count. The words of a quote count toward the 80 and never toward the 200. |
 | `card.paragraphs.single` | warning | The Card has one paragraph, so the clamped corrective view has nothing to expand. |
 | `misconception.card` | error | correctingCardId is not the ID of a Card in the same Concept. |
 | `misconception.unused` | error | No MCQ distractor in the Concept maps to this misconception. |

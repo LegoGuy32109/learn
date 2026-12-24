@@ -14,7 +14,9 @@ let loading = null;
 /** Whether a lesson has notes to read. @param {Pick<import("../../shared/lessons/types.d.ts").Lesson, "media">} lesson */
 export function hasNotes(lesson) {
   return (lesson.media ?? []).some(
-    (entry) => "sound" in entry || (entry.slides && !("svg" in entry.slides)),
+    (entry) =>
+      "sound" in entry ||
+      ("slides" in entry && entry.slides && !("svg" in entry.slides)),
   );
 }
 

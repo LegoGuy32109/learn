@@ -56,13 +56,14 @@ function tags(html: string): string[] {
 }
 
 const ALLOWED = new RegExp(
-  `^<(?:/?(?:code|em|strong|mark)|/span|(?:span|mark) data-color="(?:${MARKUP_COLORS.join("|")})")>$`,
+  `^<(?:/?(?:code|em|strong|sub|sup|mark)|/span|(?:span|mark) data-color="(?:${MARKUP_COLORS.join("|")})")>$`,
 );
 
 test("every allowed tag passes and renders as it was written", () => {
   const texts = [
     "Plain words, 1 < 2, a <3 and R&D.",
     "<code>max-age</code>, <em>fresh</em> and <strong>stale</strong>",
+    "𝛾<sub>0</sub> and 𝜕<sup>2</sup>Γ",
     "<mark>yellow</mark>",
     "<strong>a <em>b <code>c</code></em></strong>",
     ...MARKUP_COLORS.map(

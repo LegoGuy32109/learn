@@ -3,7 +3,7 @@ import { applies, carry } from "../../src/shared/learning/corrections.js";
 import { evaluateAnswer } from "../../src/shared/learning/evaluate.js";
 import { reduceProgress } from "../../src/shared/learning/progress.js";
 import type { Lesson, Question } from "../../src/shared/lessons/types.d.ts";
-import { DOT } from "../support/slides.ts";
+import { DOT, PASSAGE } from "../support/slides.ts";
 import demo from "../../fixtures/lessons/browser-http-cache.json";
 
 type Given = {
@@ -153,9 +153,40 @@ test("a changed picture marks its Card as corrected, and no other", () => {
   ]);
 });
 
+test("a changed quote marks its Card as corrected", () => {
+  const [card] = concept.cards;
+  const seen = [
+    {
+      id: "seen",
+      type: "card_seen",
+      lessonRevisionId: "A",
+      conceptId: concept.id,
+      cardId: card.id,
+    },
+  ];
+  const quoting = (id: string, text: string) =>
+    revision(id, (lesson) => {
+      const quote = { ...PASSAGE, text: [text] };
+      lesson.media = [{ at: { card: card.id, after: 1 }, quote }];
+    });
+  const read = quoting("A", "As written.");
+  for (const [text, corrected] of [
+    ["As written.", []],
+    ["As it is written.", [card.id]],
+  ] as const) {
+    const now = quoting("B", text);
+    expect(carry(now, map(read, now), seen).corrected).toEqual([...corrected]);
+  }
+});
+
 test("a changed picture in a Question or on an option is another Question, and in the feedback it is not", () => {
   const events = [answered(A, choice)];
-  const redone = (at: NonNullable<Lesson["media"]>[number]["at"]) => {
+  const redone = (
+    at:
+      | { card: string; after: number }
+      | { question: string; feedback?: string }
+      | { concept: string; option: string },
+  ) => {
     const B = revision("B", (lesson) => (lesson.media = [{ at, slides: DOT }]));
     return carry(B, map(A, B), events).redo;
   };

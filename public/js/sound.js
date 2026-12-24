@@ -56,7 +56,7 @@ export function bindSounds(root, lesson) {
   const abcOf = (place = "") => {
     const [number, slide] = place.split(".").map(Number);
     const entry = lesson.media?.[number];
-    if (!entry) return "";
+    if (!entry || "quote" in entry) return "";
     if ("sound" in entry) return entry.sound.abc;
     const step = entry.slides.steps[slide];
     return "abc" in step ? step.abc : "";

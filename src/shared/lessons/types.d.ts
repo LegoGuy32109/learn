@@ -27,10 +27,10 @@ export type LessonInput = FromSchema<
 export type ConceptInput = LessonInput["concepts"][number];
 export type QuestionInput = LessonInput["questions"][number];
 export type SourceInput = LessonInput["sources"][number];
-/** Slides or a Sound, and where in the lesson they stand. */
-export type MediaInput = { at: Part<"place"> } & (
-  { slides: Slides } | { sound: Sound }
-);
+/** Slides, a Sound or a quote, and where in the lesson it stands. */
+export type MediaInput =
+  | ({ at: Part<"place"> } & ({ slides: Slides } | { sound: Sound }))
+  | { at: Part<"onCard">; quote: Quote };
 
 // ------------------------------------------------------------------------------------------------
 // The normalized lesson the resolver emits (`normalizedLesson`), and as the server stores and serves
@@ -69,6 +69,8 @@ export interface Staves {
   steps: (Part<"spokenStaff"> | Part<"describedStaff">)[];
 }
 export type Sound = Part<"sound">;
+/** Literal words of a source. */
+export type Quote = Part<"quote">;
 
 export type Provenance = Defaulted["provenance"];
 

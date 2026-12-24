@@ -6,6 +6,7 @@
 import {
   CARD,
   cardComment,
+  findQuote,
   LESSON,
   lessonComment,
   partStart,
@@ -24,6 +25,7 @@ import {
   question as findQuestion,
 } from "../../src/shared/lessons/lesson.js";
 import { renderMarkup } from "../../src/shared/lessons/markup.js";
+import { quotedText } from "../../src/shared/lessons/quote.js";
 import { aboutView, counted, threadSheet } from "./thread.js";
 
 /** @typedef {import("../../src/shared/lessons/types.js").Lesson} Lesson */
@@ -124,6 +126,9 @@ function readParts(lesson) {
       shown(card.heading),
       ...cardFlow(lesson, card).flatMap((part) => {
         if ("text" in part) return [shown(part.text)];
+        if ("quote" in part) {
+          return part.quote.text.map((words) => shown(quotedText(words)));
+        }
         if ("sound" in part) return part.sound.say ? [part.sound.say] : [];
         return part.slides.steps.map((step) => ("say" in step ? step.say : ""));
       }),
@@ -208,8 +213,11 @@ function draw() {
     if (!(card instanceof HTMLElement)) continue;
     unmark(card);
     const here = on(CARD, card.dataset.card);
+    // After a wrong answer the first paragraph stands on top, so the words are looked for as they are here.
+    const parts = texts(partsOf(card));
     for (const { record, span } of here) {
-      if (span) mark(card, record, span);
+      const now = span && findQuote(parts, record.comment);
+      if (now) mark(card, record, now);
     }
     const old = here.filter(({ span }) => !span).map(({ record }) => record);
     if (old.length && card.classList.contains("cardbody")) {
