@@ -17,7 +17,7 @@ lesson.sources = [
   },
   {
     type: "paper",
-    title: "A Small Theory of Shelves (made up)",
+    title: "A Small Theory of Shelves, Books and the Way Back (made up)",
     locator: "https://example.org/papers/shelves.pdf",
     capturedText: null,
   },
@@ -119,10 +119,6 @@ if (c) {
     ]),
   });
 }
-// The other look: a line at the side, and the letters of the application.
-const LINE = `.quoted{margin:24px 0;border:0;border-left:4px solid var(--a-acc);border-radius:0;background:none;overflow:visible}
-.quoted figcaption{background:none;border:0;padding:0 0 10px 14px}.quoted blockquote{padding:0 0 0 14px;font-family:inherit}
-.quoted .found{border:0;padding:10px 0 0 14px}.quoted .formula{margin:14px 0;padding:0}`;
 const FONTS = `@font-face{font-family:"STIX Two Math";src:local("STIXMath-Regular"),local("STIXGeneral-Regular"),local("STIXGeneral"),local("STIX-Regular")}@font-face{font-family:Charter;src:local("Charis SIL"),local("CharisSIL")}@font-face{font-family:Charter;font-style:italic;src:local("Charis SIL Italic"),local("CharisSIL-Italic")}@font-face{font-family:Charter;font-weight:700;src:local("Charis SIL Bold"),local("CharisSIL-Bold")}
 .morebelow{display:none}:root{--a-body:Inter,"Inter Variable",sans-serif!important}`;
 const server = Bun.serve({
@@ -156,13 +152,18 @@ async function walk(
     page.setDefaultTimeout(8000);
     page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
     await page.goto(`http://127.0.0.1:${server.port}/learn/${lesson.lessonId}`);
-    await page.addStyleTag({ content: FONTS + (look === "line" ? LINE : "") });
+    await page.addStyleTag({ content: FONTS });
     await page.getByRole("button", { name: "Start lesson" }).click();
     for (let n = 1; n <= lesson.concepts[0].cards.length; n++) {
       await page.locator(".cardbody").waitFor();
       await page.waitForTimeout(300);
       await page.screenshot({
         path: `${out}/${name}-${size}-${colorScheme}-${look}-${n}.png`,
+        fullPage: true,
+      });
+      await page.locator(".credit summary").first().click();
+      await page.screenshot({
+        path: `${out}/${name}-${size}-${colorScheme}-${look}-${n}-open.png`,
         fullPage: true,
       });
       console.log(
@@ -184,7 +185,7 @@ async function walk(
     }
     const idk = page.getByRole("button", { name: "I don't know" });
     await idk.click();
-    await page.locator(".corrects summary").click();
+    await page.locator(".corrects .more > summary").click();
     await page.screenshot({
       path: `${out}/${name}-${size}-${colorScheme}-${look}-after.png`,
       fullPage: true,
@@ -202,12 +203,10 @@ async function walk(
   await browser.close();
 }
 await Promise.all([
-  walk(chromium, "chromium", "phone", "light", "page"),
-  walk(chromium, "chromium", "phone", "dark", "page"),
   walk(chromium, "chromium", "phone", "light", "line"),
   walk(chromium, "chromium", "phone", "dark", "line"),
-  walk(chromium, "chromium", "desktop", "light", "page"),
-  walk(webkit as typeof chromium, "webkit", "phone", "light", "page"),
+  walk(chromium, "chromium", "desktop", "light", "line"),
+  walk(webkit as typeof chromium, "webkit", "phone", "light", "line"),
 ]);
 console.log("done");
 process.exit(0);
