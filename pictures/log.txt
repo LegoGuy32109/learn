@@ -1,0 +1,14 @@
+chromium "" [ "", false, "Please fill out this field." ]
+chromium "e" [ "", false, "Please enter a number." ]
+chromium "3,5" [ "35", true, "" ]
+chromium "1,000" [ "1000", true, "" ]
+chromium "-2" [ "-2", true, "" ]
+chromium "2.5" [ "2.5", true, "" ]
+chromium Correct
+webkit "" [ "", false, "Fill out this field" ]
+webkit "e" [ "", false, "Enter a number" ]
+webkit "3,5" [ "35", true, "" ]
+webkit "1,000" [ "1000", true, "" ]
+webkit "-2" [ "-2", true, "" ]
+webkit "2.5" [ "2.5", true, "" ]
+webkit Correct
