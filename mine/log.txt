@@ -1,0 +1,11 @@
+153.0.8010.12
+{"csp":"default-src 'none'; script-src 'self' 'nonce-db6d15b2-2b35-40ba-b346-8e770c4bd677'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; media-src blob:; manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'","nonces":["nonce=\"db6d15b2-2b35-40ba-b346-8e770c4bd677\"","nonce=\"db6d15b2-2b35-40ba-b346-8e770c4bd677\""],"scripts":["<script nonce=\"db6d15b2-2b35-40ba-b346-8e770c4bd677\">","<script type=\"module\" src=\"/js/app.js\">","<script nonce=\"db6d15b2-2b35-40ba-b346-8e770c4bd677\">"]}
+BODY My lessons
+
+Guest
+
+Sign in with a passkey
+Last 7 days
+How browser HTTP caching works
+Not started
+3 concepts

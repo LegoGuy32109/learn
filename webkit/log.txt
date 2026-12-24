@@ -1,0 +1,72 @@
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/webkit_comments_test.ts:
+(pass) for a finger the toolbar stands above the text, clear of the phone's own menu [2194.86ms]
+(pass) a comment on a Card stays highlighted and reaches the agent, edited and deleted too [2373.50ms]
+(pass) a comment written without a connection is sent when there is one, and signing out clears it [1830.49ms]
+315 |   await world(async ({ browser, origin, read, signIn }) => {
+316 |     const context = await browser.newContext({
+317 |       viewport: { width: 1280, height: 800 },
+318 |       permissions: ["clipboard-read", "clipboard-write"],
+319 |     });
+320 |     const page = await context.newPage();
+                                     ^
+error: newPage: Unknown permission: clipboard-write
+  log: [],
+
+      at /__w/learn/learn/tests/e2e/webkit_comments_test.ts:320:32
+      at world (/__w/learn/learn/tests/e2e/webkit_comments_test.ts:49:11)
+      at /__w/learn/learn/tests/e2e/webkit_comments_test.ts:315:9
+
+::error file=tests/e2e/webkit_comments_test.ts,line=320,col=32,title=error: newPage%3A Unknown permission%3A clipboard-write::%0A      at /__w/learn/learn/tests/e2e/webkit_comments_test.ts:320:32%0A      at world (/__w/learn/learn/tests/e2e/webkit_comments_test.ts:49:11)%0A      at /__w/learn/learn/tests/e2e/webkit_comments_test.ts:315:9
+(fail) a mouse selects across paragraphs, two comments overlap, and a guest gets copy only [155.45ms]
+404 |       await page.goto(`${origin}/`);
+405 |       const news = page.locator(".lesson .fresh");
+406 |       await expect(news).toHaveText("1 new reply");
+407 |       await page.waitForFunction(() => navigator.serviceWorker.controller);
+408 |       await context.setOffline(true);
+409 |       await page.reload();
+                       ^
+error: reload: WebKit encountered an internal error
+Call log:
+  - waiting for navigation until "load"
+
+  log: [ "  - waiting for navigation until \"load\"" ],
+
+      at /__w/learn/learn/tests/e2e/webkit_comments_test.ts:409:18
+      at world (/__w/learn/learn/tests/e2e/webkit_comments_test.ts:49:11)
+      at /__w/learn/learn/tests/e2e/webkit_comments_test.ts:386:9
+
+::error file=tests/e2e/webkit_comments_test.ts,line=409,col=18,title=error: reload%3A WebKit encountered an internal error::  - waiting for navigation until "load"%0A%0A      at /__w/learn/learn/tests/e2e/webkit_comments_test.ts:409:18%0A      at world (/__w/learn/learn/tests/e2e/webkit_comments_test.ts:49:11)%0A      at /__w/learn/learn/tests/e2e/webkit_comments_test.ts:386:9
+(fail) an agent answers under the highlight, and the learner writes back, settles and finds the news on the shelf [1259.67ms]
+(pass) a thread whose words are gone stands under its Card, and one whose Card is gone on the overview [918.48ms]
+(pass) a Question takes a comment before and after the answer, and the overview one on the whole lesson [1841.84ms]
+
+::endgroup::
+
+ 5 pass
+ 2 fail
+Ran 7 tests across 1 file. [11.11s]
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/webkit_corrections_test.ts:
+(pass) a correction waits for Continue, keeps the place, and brings a Concept back before the Wrap-up [2663.92ms]
+(pass) a finished lesson says what came back, on every device, and is learned again after that Concept [3164.57ms]
+(pass) offline the learner goes on with the lesson they have, and the correction counts it later [1706.96ms]
+
+::endgroup::
+
+ 3 pass
+ 0 fail
+Ran 3 tests across 1 file. [7.85s]
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/webkit_markup_test.ts:
+(pass) no script in a stored lesson runs on any screen [3476.28ms]
+(pass) named colors show in both themes, and a plain mark is yellow [1020.98ms]
+
+::endgroup::
+
+ 2 pass
+ 0 fail
+Ran 2 tests across 1 file. [4.81s]

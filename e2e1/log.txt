@@ -1,0 +1,78 @@
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/account_test.ts:
+(pass) two learners share a browser, and one deletes their account [1424.05ms]
+
+::endgroup::
+
+::group::tests/e2e/comments_test.ts:
+(pass) for a finger the toolbar stands above the text, clear of the phone's own menu [1276.97ms]
+(pass) a comment on a Card stays highlighted and reaches the agent, edited and deleted too [2121.42ms]
+(pass) a comment written without a connection is sent when there is one, and signing out clears it [1165.38ms]
+(pass) a mouse selects across paragraphs, two comments overlap, and a guest gets copy only [3923.84ms]
+(pass) an agent answers under the highlight, and the learner writes back, settles and finds the news on the shelf [2361.33ms]
+(pass) a thread whose words are gone stands under its Card, and one whose Card is gone on the overview [783.95ms]
+(pass) a Question takes a comment before and after the answer, and the overview one on the whole lesson [1323.69ms]
+
+::endgroup::
+
+::group::tests/e2e/corrections_test.ts:
+(pass) a correction waits for Continue, keeps the place, and brings a Concept back before the Wrap-up [2446.73ms]
+(pass) a finished lesson says what came back, on every device, and is learned again after that Concept [2770.22ms]
+(pass) offline the learner goes on with the lesson they have, and the correction counts it later [1495.45ms]
+
+::endgroup::
+
+::group::tests/e2e/device_only_test.ts:
+(pass) Archive deletes a lesson the server does not have, after a question, and it never comes back [3673.40ms]
+(pass) without the server's answer nothing can be deleted, before the question or after it [1281.16ms]
+(pass) a lesson that an old list lacks is archived like any other, with no question [879.44ms]
+(pass) a mixed selection archives what the server has and asks about the rest, from the keyboard [1032.77ms]
+
+::endgroup::
+
+::group::tests/e2e/double_tap_test.ts:
+(pass) two taps within one render cycle have the effect of one tap [1119.86ms]
+
+::endgroup::
+
+::group::tests/e2e/happy_path_test.ts:
+(pass) phone learner resumes and reaches Learned [1839.43ms]
+
+::endgroup::
+
+::group::tests/e2e/markup_test.ts:
+(pass) no script in a stored lesson runs on any screen [4362.87ms]
+(pass) named colors show in both themes, and a plain mark is yellow [727.34ms]
+
+::endgroup::
+
+::group::tests/e2e/outdated_reset_test.ts:
+(pass) a copy refused as outdated wipes the device and reloads the shelf [667.53ms]
+
+::endgroup::
+
+::group::tests/e2e/plugin_pedagogy_test.ts:
+(pass) a wrong option shows the belief and the clamped correcting Card, and survives reload [814.52ms]
+
+::endgroup::
+
+::group::tests/e2e/settings_test.ts:
+(pass) the settings page overrides a dark device with olive and light, keeps it across reloads, and returns to the device [602.29ms]
+
+::endgroup::
+
+::group::tests/e2e/sign_up_test.ts:
+(pass) a stranger makes an account, saves the code and gets the prompt for an agent [1427.18ms]
+
+::endgroup::
+
+::group::tests/e2e/update_test.ts:
+(pass) loading the page again brings the new build, with nothing to press [6676.76ms]
+(pass) a busy learner is asked, and Reload brings the newest build of several [1766.17ms]
+
+::endgroup::
+
+ 25 pass
+ 0 fail
+Ran 25 tests across 12 files. [48.43s]

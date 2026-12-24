@@ -1,0 +1,103 @@
+bun test v1.4.5 (a7733435c)
+
+::group::tests/e2e/agent_labels_test.ts:
+(pass) a label made in Settings works for an agent until it is replaced or turned off [1108.20ms]
+
+::endgroup::
+
+::group::tests/e2e/contract_regressions_test.ts:
+(pass) resume, corrective routing, and I don't know obey the flow contract [2297.92ms]
+
+::endgroup::
+
+::group::tests/e2e/deleted_test.ts:
+(pass) deleted lessons wait on their own page, and the learner restores them there with their progress [1090.45ms]
+(pass) the learner deletes lessons for good from both places, and another device drops its copy [1749.35ms]
+
+::endgroup::
+
+::group::tests/e2e/devices_test.ts:
+(pass) a link adds a device, removing it signs it out, and a recovery code brings a learner back [1805.26ms]
+
+::endgroup::
+
+::group::tests/e2e/drill_test.ts:
+(pass) drill asks every Question, resumes after a reload, and leaves the shelf Not started [2386.42ms]
+
+::endgroup::
+
+::group::tests/e2e/library_test.ts:
+(pass) search, filters and order narrow a full shelf, and coming back keeps the place [604.15ms]
+(pass) a search and Select all archive many lessons at once; undo, restore and the overview bring them back or put one away [1248.35ms]
+(pass) tags narrow the shelf, are changed on many lessons or one, and an agent's change shows after a refresh [1452.72ms]
+(pass) Syncing shows while a sync runs, then Synced says so and leaves until the next one [7467.29ms]
+(pass) a refused archive changes nothing and says why [514.67ms]
+(pass) the shelf works from the keyboard [446.87ms]
+8583 | 
+8584 | // packages/utils/stackTrace.ts
+8585 | function captureRawStack() {
+8586 |   const stackTraceLimit = Error.stackTraceLimit;
+8587 |   Error.stackTraceLimit = 50;
+8588 |   const error = new Error();
+                           ^
+error: expect(received).toEqual(expected) // deep equality
+
+- Expected  - 1
++ Received  + 6
+
+- Array []
++ Array [
++   "Done: words off by -0.984375px",
++   "Select all 61: words off by -0.984375px",
++   "Tags: words off by -0.78125px",
++   "Archive 1: words off by -0.78125px",
++ ]
+ matcherResult: {
+  actual: [Array ...],
+  expected: [],
+  message: "expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 6\n\n- Array []\n+ Array [\n+   \"Done: words off by -0.984375px\",\n+   \"Select all 61: words off by -0.984375px\",\n+   \"Tags: words off by -0.78125px\",\n+   \"Archive 1: words off by -0.78125px\",\n+ ]",
+  name: "toEqual",
+  pass: false,
+},
+
+      at captureRawStack (/__w/learn/learn/node_modules/playwright-core/lib/coreBundle.js:8588:21)
+      at callMatcherAsStep (/__w/learn/learn/node_modules/playwright/lib/matchers/expect.js:13310:57)
+      at /__w/learn/learn/tests/e2e/library_test.ts:391:36
+      at withShelf (/__w/learn/learn/tests/e2e/library_test.ts:44:11)
+      at /__w/learn/learn/tests/e2e/library_test.ts:356:9
+
+::error file=node_modules/playwright-core/lib/coreBundle.js,line=8588,col=21,title=error: expect(received).toEqual(expected) // deep equality::- Expected  - 1%0A+ Received  + 6%0A%0A- Array []%0A+ Array [%0A+   "Done: words off by -0.984375px",%0A+   "Select all 61: words off by -0.984375px",%0A+   "Tags: words off by -0.78125px",%0A+   "Archive 1: words off by -0.78125px",%0A+ ]%0A      at captureRawStack (/__w/learn/learn/node_modules/playwright-core/lib/coreBundle.js:8588:21)%0A      at callMatcherAsStep (/__w/learn/learn/node_modules/playwright/lib/matchers/expect.js:13310:57)%0A      at /__w/learn/learn/tests/e2e/library_test.ts:391:36%0A      at withShelf (/__w/learn/learn/tests/e2e/library_test.ts:44:11)%0A      at /__w/learn/learn/tests/e2e/library_test.ts:356:9
+(fail) every control can be hit in a 44px square, however small it looks, and words sit in the middle of their buttons [440.71ms]
+
+::endgroup::
+
+::group::tests/e2e/memory_test.ts:
+(pass) the learner reads, edits and deletes what agents noted [996.66ms]
+
+::endgroup::
+
+::group::tests/e2e/passkey_test.ts:
+(pass) phone registers a passkey from an invite, stays signed in across reloads, signs out and back in [1001.27ms]
+(pass) a closed site shows a signed-out phone only the private page, which signs it back in with its passkey [638.62ms]
+
+::endgroup::
+
+::group::tests/e2e/pwa_offline_test.ts:
+(pass) phone reopens a cached lesson offline and takes an update between Questions [2442.95ms]
+
+::endgroup::
+
+::group::tests/e2e/shelf_test.ts:
+(pass) phone shelf lists the account's lessons, caches on open, works offline, and handles an outdated revision [2257.46ms]
+
+::endgroup::
+
+::group::tests/e2e/sync_test.ts:
+(pass) two phones signed in as one account merge offline progress without losing Learned, and a stale checkpoint never moves either back [24251.02ms]
+(pass) with every sync request failing, learning completes, every event stays in the outbox, and the state says so [4747.09ms]
+
+::endgroup::
+
+ 19 pass
+ 1 fail
+Ran 20 tests across 11 files. [59.47s]
