@@ -14,9 +14,43 @@ export function json(
   return new Response(JSON.stringify(value), { status, headers: merged });
 }
 
-export function html(markup: string): Response {
-  return new Response(markup, {
-    headers: { "content-type": "text/html; charset=utf-8" },
+/** A page before it is sent. Its own inline scripts carry the nonce, and no other inline script runs. */
+export type Page = (nonce: string) => string;
+
+/**
+ * What a page may load and run: this site's own files and the scripts that carry the nonce. Everything
+ * the policy does not name is refused, so text that an agent wrote cannot run or load anything, even
+ * if a check before it fails. Styles may be inline, because the progress bars set their own width.
+ */
+export function contentSecurityPolicy(nonce: string): string {
+  return [
+    "default-src 'none'",
+    `script-src 'self' 'nonce-${nonce}'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self'",
+    "connect-src 'self'",
+    "media-src blob:",
+    "manifest-src 'self'",
+    "worker-src 'self'",
+    "form-action 'self'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+export function html(
+  page: Page,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
+  const nonce = crypto.randomUUID();
+  return new Response(page(nonce), {
+    status,
+    headers: {
+      ...headers,
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": contentSecurityPolicy(nonce),
+    },
   });
 }
 

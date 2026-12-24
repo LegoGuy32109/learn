@@ -112,7 +112,7 @@ demo fixture `fixtures/lessons/browser-http-cache.json`; the rules are:
   entries. The statement is written as the belief itself. The Card must be in
   the same Concept. Every misconception must be used by some MCQ distractor.
 - A Card `body` is an array of paragraph strings. Cards are 80 to 200 words
-  after tags are stripped, and should have at least two paragraphs. The heading,
+  after tags are stripped, with the sentences on their Slides, and should have at least two paragraphs. The heading,
   the paragraphs and a Question's `feedback` may hold the markup below.
 - Questions stay at the top level with `conceptId` and `poolId`. Every
   Question carries `reserved` (default `false`) and `correctingCardId` in its
@@ -144,7 +144,7 @@ Color never carries the meaning alone: the text must read the same without it.
 - Tags are spelled exactly as in the table: lower case, double quotes, one space.
   Close each one, the last opened first.
 - There is no script, link, image, `style` or `class`. A link belongs in
-  `sources`.
+  `sources`, and a picture in [Slides](#slides).
 - Write `&lt;` for a literal `<` in front of a letter, as in `Vec&lt;T&gt;`. A `<`
   before a space or a digit needs nothing.
 - The resolver refuses anything else with `card.heading.markup`,
@@ -158,6 +158,194 @@ Color never carries the meaning alone: the text must read the same without it.
 
 Every other text in the document, such as a title, a stem or an option, is plain
 text and shows as typed.
+
+### Pictures and sounds
+
+A lesson can show pictures and play notes. Both are in the optional list `media` at the top of
+the document. Each entry has `at`, which says where it stands, and either `slides` or `sound`:
+
+| Place | `at` | At most |
+| --- | --- | --- |
+| A Card | `{ "card": ID, "after": 1 }`. `after` is the number of its paragraphs that stand above: `0` is the top, under the heading | 3, and one is usually enough |
+| A Question, under its text | `{ "question": ID }` | 2 |
+| The feedback of a Question | `{ "question": ID, "feedback": "sixth" }` with the ID of the option it is about, or `"feedback": true` for a numeric or short Question | 1 |
+| An option | `{ "concept": ID, "option": "sixth" }` | 1 Sound, or 1 set of one slide |
+
+A lesson has at most 100 entries. Two at one place show in the order of the list.
+
+Before the learner answers:
+
+- **Do not show, name or play the answer** in a Question or on an option: not in `say`, in `alt`, in
+  the text of a drawing or on a staff. The resolver warns with `media.answer` when it finds the
+  words of the right answer there, or when a Question plays the same notes as its right option. It
+  cannot see an answer that is only drawn. The feedback may show it.
+- **An option with a picture or a Sound shows "Option 1", "Option 2" or "Option 3"** beside it. Its
+  `text` appears after the answer. So write a stem that works without the text, such as
+  "Which of these is a minor third?".
+- **All three options of a Concept have a picture, all three have a Sound, or none has anything.**
+  They show in every MCQ of that Concept, so every stem of it has to fit them.
+
+A changed picture or Sound in a Question or on an option is a changed Question: its Concept comes
+back for a learner who answered it. On a Card and in feedback it changes no progress. The resolver
+refuses an entry with a property it does not know.
+
+### Slides
+
+A place shows one picture, or several that the learner goes through with arrows, dots or a swipe.
+Nothing moves. Each slide is a still picture in the same place, so what changed is easy to see:
+
+```json
+"media": [
+  {
+    "at": { "card": "CARD_ID", "after": 1 },
+    "slides": {
+      "box": [320, 120],
+      "svg": "<path d=\"M20 80H300\" stroke=\"line\" stroke-width=\"2\"/><circle id=\"dot\" cx=\"40\" cy=\"80\" r=\"8\" fill=\"blue\"/><text id=\"word\" x=\"160\" y=\"30\" text-anchor=\"middle\">halfway</text>",
+      "steps": [
+        { "say": "The dot starts on the left." },
+        { "say": "Now it is halfway.", "do": [{ "id": "dot", "move": [120, 0] }, { "id": "word", "show": true }] },
+        { "say": "It ends on the right.", "do": [{ "id": "dot", "move": [240, 0] }, { "id": "word", "hide": true }] }
+      ]
+    }
+  }
+]
+```
+
+- `box` is the width and height of the drawing: 240 to 400 wide and 40 to 400 high. Use a
+  width of 320, which is about its size on a phone. Text is 13 high unless `font-size` says
+  otherwise, and 11 is the least that reads well.
+- `svg` is the drawing that all slides share, without an outer `<svg>`: at most 8,000
+  characters and 200 elements.
+- `steps` has 1 to 10 slides. One slide is one picture, without arrows.
+- `say` is the sentence under the picture, in plain text of at most 300 characters. It says
+  what the picture shows, for a learner who cannot see it too. On a Card the sentences count
+  toward its 80 to 200 words, and the learner can highlight them for a comment.
+- `alt` can stand in place of `say` in a Question and on an option. A screen reader says it, and
+  the learner does not see it. Use it when a sentence would only repeat the Question.
+- `do` lists what is different from the slide before. It stays that way on the slides after.
+
+A drawing holds these elements and attributes and no others. Colors are names, and the
+application picks the shade for the light and the dark theme.
+
+| | |
+| --- | --- |
+| Elements | `g`, `path`, `line`, `polyline`, `polygon`, `rect`, `circle`, `ellipse`, `text`, `tspan` |
+| Place and size | `x`, `y`, `x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `r`, `rx`, `ry`, `dx`, `dy`, `width`, `height`, `d`, `points`, `transform` with `translate`, `rotate` and `scale` |
+| Look | `fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `opacity`, `font-size` from 9 to 60, `font-weight` (`normal`, `bold`, `400`, `600`), `text-anchor` |
+| `id` | Names a part, so a slide can change it. Each ID once. A `<g>` with an ID is one part |
+| Colors | `ink` for text and main lines, `soft` for less, `line` for axes and grids, `paper` for the ground; `red`, `orange`, `green`, `blue`, `purple`; `yellow`, which is pale and only for a fill; `black` and `white`, which stay the same in both themes; `none` |
+
+- Every value is a plain number, a list of numbers, a color or a word. `d` takes all path
+  letters, in both cases.
+- As in any SVG, a part takes its `fill`, `stroke` and text attributes from the `<g>` around
+  it, unless it has its own. With no `fill` anywhere it is filled with `ink`, so give a curve
+  `fill="none"`. With no `stroke` it has no outline, and `stroke-width` is 1 unless given.
+- A letter is about 0.6 of `font-size` wide.
+
+A change names a part and one or more of these:
+
+| Change | What it does |
+| --- | --- |
+| `"show": true`, `"hide": true` | A part whose first change is `show` is hidden until then |
+| `"move": [x, y]` | Stands that far from where it was drawn |
+| `"turn": [degrees, x, y]` | Turned clockwise around the point x, y |
+| `"scale": [factor, x, y]` | Larger or smaller, with the point x, y staying in place |
+| `"fill"`, `"stroke"` | Another color |
+
+`move`, `turn` and `scale` are measured from the drawing as it is written, and not from the
+slide before. The points are in the drawing as written too. When a part has more than one,
+it is scaled, then turned, then moved. The first slide can have a `do` like any other. A
+color on a `<g>` changes the parts in it that have no color of their own.
+
+The resolver refuses anything else. It cannot see what a picture means: a valid drawing can still
+be wrong, so work out where each part stands on every slide before you send it.
+
+### Staves on Slides
+
+Slides can show notes on a staff in place of a drawing. Leave out `box` and `svg`, and give each
+slide its own notes in `abc`:
+
+```json
+"slides": {
+  "steps": [
+    { "say": "C and E.", "abc": "L:1/1\nK:C\n[CE]" },
+    { "say": "Add G for C major.", "abc": "L:1/1\nK:C\n[CEG]" }
+  ]
+}
+```
+
+`say` and `alt` work as on a drawing, and one set holds a drawing or staves, not both. The notes
+follow the rules under "Sound" below, and the server's reply lists them in `sounds` for every slide.
+Staves on Slides make no sound: add a Sound at the same place for that.
+
+### Sound
+
+A Sound is a button that plays notes. The notes are ABC, a plain text notation for music, and the
+application makes the sound itself. Nothing plays before the learner presses the button:
+
+```json
+"media": [
+  {
+    "at": { "card": "CARD_ID", "after": 2 },
+    "sound": {
+      "abc": "M:4/4\nL:1/4\nQ:1/4=90\nK:Eb\nE F G A | B c d e |]",
+      "say": "E flat major, one octave up.",
+      "staff": "shown"
+    }
+  }
+]
+```
+
+- `abc` holds the notes, at most 2,000 characters.
+- `staff` is optional. `"shown"` puts the notes on a staff above the button, and they light up as
+  they play. `"after"`, in a Question only, shows the staff and `say` once the learner has answered:
+  use it when the learner should listen first. That `say` may name the answer. Without `staff` there is only the button.
+- `say` is an optional sentence under the button, in plain text of at most 300 characters. On a Card
+  it counts toward the words, and the learner can highlight it for a comment.
+
+**Compare what you wrote with what the server read.** `POST /api/v1/lesson-resolutions` answers with
+`sounds`: the notes of each voice in order, with `|` between the bars, and how long it plays. C4 is
+the C in the middle of a piano, `[C4 E4 G4]` is a chord, and a repeat is listed once. The names are
+as you spelled them, so B sharp stays `B#4`. Notation can be correct and still be the wrong chord.
+
+```json
+"sounds": [
+  { "path": "/media/0/sound", "voices": ["Eb4 F4 G4 Ab4 | Bb4 C5 D5 Eb5"], "seconds": 5.3 }
+]
+```
+
+The downloadable validator checks the letters and not the music, and says so with `sound.unread`.
+
+The part of ABC that is accepted:
+
+| | |
+| --- | --- |
+| Before the notes, one line each, `K:` last | `M:4/4` the meter, or `M:none`; `L:1/4` the length of a plain letter; `Q:1/4=90` the tempo; `V:1 clef=bass` a voice; `%%score {1 2}` two voices as a piano staff; `K:Eb`, `K:F#m`, `K:Ddor` or `K:none`, with `clef=bass`, `alto` or `tenor` after it if you want one |
+| Notes | `C` to `B` from the middle C up, `c` to `b` an octave higher; `,` lowers and `'` raises by an octave; `^` sharp, `_` flat, `=` natural, `^^` and `__` double |
+| Lengths | `C2` twice as long, `C/2` half, `C3/2`; `>` and `<` between two notes for a dotted pair; `(3CDE` a triplet; `z` a rest |
+| Together | `[CEG]` a chord and `[CEG]2` a longer one, `(CDE)` a slur, `C-C` a tie, `{d}c` a grace note |
+| Bars | <code>&#124;</code>, <code>&#124;]</code>, <code>&#124;&#124;</code>, <code>&#124;:</code> and <code>:&#124;</code> for a repeat, <code>[1</code> and <code>[2</code> for its endings |
+| Words | `"Am"` over a note, `"^any words"` above and `"_any words"` below it, `w: one two` on the next line for a word under each note |
+| Signs | `!fermata!`, `!accent!`, and `!1!` to `!5!` for a finger |
+| Among the notes | `[K:D]` a new key; `V:1` on its own line or `[V:1]` for whose notes follow |
+
+- Always write `L:` and `M:`. Without `L:` a plain letter is an eighth note. Without `M:` or with
+  `M:none` the bars are not checked, which suits single chords and intervals.
+- Every bar has to be full. Only the first and the last one can be short, and one at a repeat, an
+  ending or a double line. Voices are equally long.
+- A sharp, flat or natural holds until the next bar line, with `M:none` too.
+- Two voices are declared before `K:`, and each is named again before its notes:
+
+  ```json
+  "abc": "M:4/4\nL:1/2\n%%score {1 2}\nV:1\nV:2 clef=bass\nK:G\nV:1\n[CEA] [CFA] |]\nV:2\nA,, D, |]"
+  ```
+
+- A Sound lasts at most 30 seconds, repeats included. The tempo is 40 to 200 quarter notes a minute,
+  and 100 without `Q:`. At most 400 notes, at most eight at once, from A0 to C8.
+- There is one plain tone. A lesson cannot choose an instrument, a volume or an effect, and a chord
+  name such as `"Am"` is only written and not played.
+- Break the line in `abc` after every two bars or so, with `\n`. Each line is a staff as wide as a
+  phone, and about eight notes fit on one.
 
 Concept, Card, Pool and Question IDs are UUIDv4. Sources and provenance are
 unchanged.
@@ -219,6 +407,9 @@ input and `422` for invalid input. No authentication is needed.
   "normalizedLesson": {}
 }
 ```
+
+A lesson with Sounds or staves also gets `sounds`, valid or not: what the server read in each, as "Sound"
+above describes.
 
 Resolution is deterministic and write-free. The fingerprint covers normalized
 instructional content and sources, but not agent provenance. A change in
@@ -532,6 +723,10 @@ with each agent's name, and a box to reply. A settled highlight is a thin line.
 With a mouse the buttons stand under the highlighted text. On a touch screen they stand above
 it, because a phone draws its own menu over the page below.
 
+A Question has its comments under it, before and after the answer: the text of a choice is a
+button, so nothing there can be highlighted. The lesson's overview takes comments on the whole
+lesson and lists them.
+
 ```text
 GET    /api/v1/comments?waiting=true&since={time}&until={time}&surface={surface}&cursor={cursor}
                                            -> { note, comments: [Comment], cursor }
@@ -583,11 +778,11 @@ of the application can take one without a new table:
 | --- | --- |
 | `id` | A UUID made in the browser. Sending it again only replaces the text. |
 | `body` | The comment, 1 to 1,000 characters |
-| `surface` | The part of the application: `lesson.card` |
+| `surface` | What it is about: `lesson.card`, `lesson.question`, or `lesson` for the whole lesson |
 | `path` | The page, such as `/learn/{lesson_id}` |
-| `place` | The same in words: the lesson, the Concept and "Card 2 of 3" |
-| `quote` | The highlighted text, at most 500 characters, or null |
-| `context` | What that surface needs to find the place again. For a Card: `lessonId`, `revisionId`, `conceptId`, `cardId`, `paragraph` (0 is the heading) and `start`, the position in it |
+| `place` | The same in words: the lesson, the Concept and "Card 2 of 3" or "a Question", or "the whole lesson" |
+| `quote` | The highlighted text or the whole Question, at most 500 characters. Null for the whole lesson |
+| `context` | What that surface needs to find the place again. For a Card: `lessonId`, `revisionId`, `conceptId`, `cardId`, `paragraph` (0 is the heading, and a sentence on a slide counts as one) and `start`, the position in it. For a Question: `lessonId`, `revisionId`, `conceptId` and `questionId`. For the whole lesson: `lessonId` and `revisionId` |
 | `writtenAt`, `changedAt` | When the learner wrote it, and when anything in the thread last changed |
 | `replies`, `settledAt`, `settledBy`, `readAt` | The thread. `settledBy` is an agent's name, or null for the learner |
 
@@ -605,7 +800,8 @@ deleted, because `place` and `quote` say what it was about.
 A comment is saved on the device first and sent when there is a connection. The highlight
 shows where a Card still holds the quoted text, in a new revision too. When that text is gone,
 the thread stands under its Card as "about earlier wording", and on the lesson's overview when
-the Card is gone too. The overview also lists threads with new replies, and the shelf counts
+the Card is gone too. A comment on a Question stays under it when a correction rewords it, and
+its thread shows the words it was about. The overview also lists threads with new replies, and the shelf counts
 them on the lesson. Highlighting more than 500 characters keeps the first 500. A guest can copy highlighted text and leaves no comments.
 
 The device keeps comments in a database of their own, `learn-comments-v1`, because an open

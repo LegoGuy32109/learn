@@ -1,5 +1,6 @@
 // The human page at /plugin: what the agent plugin does and the three ways to install it.
 // Every URL is absolute on the request origin, so the page reads the same on a preview host.
+import type { Page } from "../http.ts";
 import {
   MARKETPLACE_NAME,
   PLUGIN_NAME,
@@ -29,7 +30,7 @@ const STYLE = `<style>
 .plugin footer{color:var(--a-ink-3);font-family:var(--a-mono);font-size:11px;text-transform:uppercase}
 </style>`;
 
-export function pluginPage(origin: string): string {
+export function pluginPage(origin: string): Page {
   const links = pluginLinks(origin);
   const capabilities = new URL("/api/v1/capabilities", origin).href;
   const body = [

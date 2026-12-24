@@ -549,3 +549,94 @@ test("a thread whose words are gone stands under its Card, and one whose Card is
     await expect(earlier).not.toContainText("new reply");
   });
 });
+
+test("a Question takes a comment before and after the answer, and the overview one on the whole lesson", async () => {
+  await world(async ({ browser, origin, read, reply, signIn }) => {
+    const context = await browser.newContext(PHONE);
+    await signIn(context);
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto(`${origin}/learn/${DEMO_LESSON.lessonId}`);
+
+    // The whole lesson, from the overview.
+    await press(page, "Comment on this lesson");
+    await expect(page.locator(".commentsheet")).toContainText(
+      "About the whole lesson",
+    );
+    await field(page).fill("More examples, please.");
+    await press(page, "Save");
+    const rows = page.locator(".threads button");
+    await expect(rows).toHaveText(["More examples, please."]);
+    await expect(rows).toBeFocused();
+
+    // Any Question, before it is answered.
+    await press(page, "Every question");
+    const stem = await page.locator(".qhead").innerText();
+    await press(page, "Comment on this question");
+    await expect(page.locator(".commentsheet blockquote")).toHaveText(stem);
+    await field(page).fill("Is this one fair?");
+    await press(page, "Save");
+    const under = page.locator(".about .earlier");
+    await expect(under).toHaveText("1 comment");
+    await expect(under).toBeFocused();
+    // Writing did not answer or leave the Question.
+    await expect(page.locator(".qhead")).toHaveText(stem);
+
+    // The same comment is there after the answer, and takes another beside it.
+    await press(page, "I don't know");
+    await expect(page.locator(".feedback")).toBeVisible();
+    await expect(under).toHaveText("1 comment");
+    await press(page, "Comment on this question");
+    await field(page).fill("Why is that right?");
+    await press(page, "Save");
+    await expect(under).toHaveText("2 comments");
+    await under.click();
+    await expect(sheet(page).locator("blockquote")).toHaveText(stem);
+    await expect(messages(page)).toContainText(["Is this one fair?"]);
+    await press(page, "Close");
+
+    await expect.poll(async () => (await read()).length).toBe(3);
+    const [whole, first] = await read();
+    expect(whole).toMatchObject({
+      surface: "lesson",
+      quote: null,
+      place: `${DEMO_LESSON.title}, the whole lesson`,
+      context: { lessonId: DEMO_LESSON.lessonId },
+    });
+    const question = DEMO_LESSON.questions.find((one) => one.stem === stem)!;
+    expect(first).toMatchObject({
+      surface: "lesson.question",
+      quote: stem,
+      context: {
+        lessonId: DEMO_LESSON.lessonId,
+        conceptId: question.conceptId,
+        questionId: question.id,
+      },
+    });
+
+    // An agent answers both. The overview has the news, and the lesson's own comment stays there.
+    await reply(first.id, "Fair, but I made it clearer.");
+    await reply(whole.id, "Added two.", true);
+    await page.goto(`${origin}/learn/${DEMO_LESSON.lessonId}`);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: "fair" })).toContainText("1 new reply");
+    await rows.filter({ hasText: "fair" }).click();
+    await expect(messages(page).last()).toContainText("I made it clearer.");
+    await press(page, "Close");
+    await expect(rows).toHaveCount(1);
+    await rows.click();
+    await expect(messages(page).last()).toContainText("Added two.");
+    await press(page, "Close");
+    await expect(rows).toContainText("Settled");
+
+    // A guest has neither.
+    const guest = await (await browser.newContext(PHONE)).newPage();
+    guest.setDefaultTimeout(5000);
+    await guest.goto(`${origin}/learn/${DEMO_LESSON.lessonId}`);
+    await press(guest, "Every question");
+    await expect(guest.locator(".qhead")).toBeVisible();
+    await expect(
+      guest.getByRole("button", { name: /^Comment on/ }),
+    ).toHaveCount(0);
+  });
+});

@@ -3,9 +3,10 @@
 // revision, and the learner goes on with it. Nothing is copied or restarted: the events of every
 // revision stay as they are, and these pure functions decide what each one means for one revision.
 // The browser and the server run the same ones, and the order of the events makes no difference.
+import { cardFlow, optionMedia, questionMedia } from "../lessons/lesson.js";
 import { evaluateAnswer } from "./evaluate.js";
 
-/** What these rules read of a Lesson Revision. @typedef {Pick<import("../lessons/types.d.ts").Lesson, "revisionId" | "concepts" | "questions">} Taught */
+/** What these rules read of a Lesson Revision. @typedef {Pick<import("../lessons/types.d.ts").Lesson, "revisionId" | "concepts" | "questions" | "media">} Taught */
 /** @typedef {import("./types.d.ts").CardSeen} CardSeen */
 /** @typedef {import("./types.d.ts").QuestionAnswered} QuestionAnswered */
 /** @typedef {{ type: string, lessonRevisionId?: unknown }} LearningEvent */
@@ -29,7 +30,7 @@ const isAnswer = (event) => event.type === "question_answered";
 const spaced = (text) => String(text).replace(/\s+/g, " ").trim();
 
 /**
- * What a Question asks and what its right answer is, or null when the lesson does not have it. More
+ * What a Question asks, shows and plays and what its right answer is, or null when the lesson does not have it. More
  * accepted spellings, a wider tolerance and other feedback leave this as it was.
  * @param {Taught} lesson
  * @param {string} questionId
@@ -44,21 +45,35 @@ export function questionWording(lesson, questionId) {
       ? [
           question.key,
           (concept?.options ?? [])
-            .map(({ id, text }) => `${id}: ${spaced(text)}`)
-            .sort(),
+            .map(({ id, text }) => [
+              `${id}: ${spaced(text)}`,
+              optionMedia(lesson, conceptId, id),
+            ])
+            .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
         ]
       : [
           spaced(question.answer),
           question.type === "numeric" ? (question.unit ?? null) : null,
         ];
-  return JSON.stringify([type, conceptId, spaced(question.stem), answer]);
+  return JSON.stringify([
+    type,
+    conceptId,
+    spaced(question.stem),
+    answer,
+    questionMedia(lesson, questionId),
+  ]);
 }
 
-/** What a Card says, or null when the lesson does not have it. @param {Taught} lesson @param {string} cardId */
+/** What a Card says, shows and plays, or null when the lesson does not have it. @param {Taught} lesson @param {string} cardId */
 export function cardWording(lesson, cardId) {
   for (const concept of lesson.concepts) {
     const card = concept.cards.find(({ id }) => id === cardId);
-    if (card) return JSON.stringify([card.heading, ...card.body].map(spaced));
+    if (card) {
+      const flow = cardFlow(lesson, card).map((part) =>
+        "text" in part ? spaced(part.text) : part,
+      );
+      return JSON.stringify([spaced(card.heading), ...flow]);
+    }
   }
   return null;
 }

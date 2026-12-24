@@ -61,6 +61,35 @@ export type DiagnosticCode =
   | "lesson.key.longest"
   | "pool.reserved.missing"
   | "pool.drawable.minimum"
+  | "sound.shape"
+  | "sound.abc"
+  | "sound.say"
+  | "sound.staff"
+  | "sound.unread"
+  | "media.list"
+  | "media.entry"
+  | "media.at"
+  | "media.at.card"
+  | "media.at.after"
+  | "media.at.question"
+  | "media.at.feedback"
+  | "media.at.option"
+  | "media.limit"
+  | "media.option.some"
+  | "media.option.single"
+  | "media.answer"
+  | "slides.shape"
+  | "slides.box"
+  | "slides.svg"
+  | "slides.svg.drawing"
+  | "slides.steps"
+  | "slides.step"
+  | "slides.step.abc"
+  | "slides.step.say"
+  | "slides.step.alt"
+  | "slides.step.do"
+  | "slides.change"
+  | "slides.change.part"
   | "source.type"
   | "source.title"
   | "source.locator"
@@ -72,7 +101,7 @@ export type DiagnosticCode =
   | "provenance.client_version"
   | "provenance.session_reference";
 export interface Diagnostic { severity: "error" | "warning"; code: DiagnosticCode; path: string; message: string; }
-export interface Resolution { valid: boolean; schemaVersion: 1; fingerprint: string | null; diagnostics: Diagnostic[]; normalizedLesson: Record<string, unknown> | null; }
+export interface Resolution { valid: boolean; schemaVersion: 1; fingerprint: string | null; diagnostics: Diagnostic[]; normalizedLesson: Record<string, unknown> | null; sounds?: { path: string; voices: string[]; seconds: number; }[]; }
 export declare function resolveLesson(input: unknown): Promise<Resolution>;
 export declare const lessonSchema: Record<string, unknown>;
 export declare const MAX_DOCUMENT_BYTES: number;
@@ -83,3 +112,7 @@ export declare const CARD_WORDS_MAX: number;
 export declare const OPTION_RATIO_MAX: number;
 export declare const KEY_LONGEST_MAX: number;
 export declare const DRAWABLE_MIN: number;
+export declare const CARD_MEDIA_MAX: number;
+export declare const QUESTION_MEDIA_MAX: number;
+export declare const LESSON_MEDIA_MAX: number;
+export declare const SAY_MAX: number;

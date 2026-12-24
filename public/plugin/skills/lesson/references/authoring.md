@@ -114,6 +114,31 @@ one thing, never to carry a meaning the words leave out. Write `&lt;` for a
 literal `<`, as in `Vec&lt;T&gt;`, and put a link in `sources`. The resolver
 refuses everything else (`card.body.markup`).
 
+### Pictures and sounds
+
+A Card can show a drawing, or several slides of one drawing, between its paragraphs, and a
+button that plays notes. So can a Question under its text, its feedback, and the options of
+a Concept. For notes, read "Sound" in the API document and compare `sounds` in the
+server's reply with what you meant. For drawings: the shape and everything a drawing may hold are in the API document, under
+"Slides". Use one when the idea is a place, a shape, an order or a change that words
+make the learner build in their head. Leave it out when it only decorates.
+
+- One set on a Card is usually enough, and three or four slides usually are. Show one
+  change on each slide.
+- The Card must still teach with the picture unseen: `say` states what each slide
+  shows, in words. Those words count toward the Card's length.
+- Work out the coordinates. A drawing can pass every check and still show the wrong
+  thing, such as two lines that meet at the wrong place.
+- Point with one color and leave the rest `ink`, `soft` and `line`. Color never
+  carries the meaning alone.
+- Never draw the answer to a Question into its own Card as a hint about which option is
+  right.
+- Before the learner answers, a picture or a sound in a Question or on an option must not
+  show or name the answer, in its sentence, in `alt`, in the drawing or on a staff. Show
+  the answer in the feedback, or with `"staff": "after"`.
+- Options with pictures or sounds show "Option 1" to "Option 3" until the answer, on every MCQ of
+  the Concept. Write each stem so it works without their text.
+
 Structure that reliably lands in range:
 
 1. The claim, stated as a conclusion. Not background, not a definition.
@@ -224,7 +249,7 @@ Seen, Learned and Retained.
 | `concept.options.ratio` | error | The longest option is more than 1.35 times the length of the shortest, so length signals the key. |
 | `lesson.key.longest` | error | The key is the longest option in more than one third of the lesson's MCQs, so length signals the answer. |
 | `concept.cards.minimum` | error | The Concept has fewer than two Cards. |
-| `card.words` | error | The Card is under 80 or over 200 words after inline HTML tags are stripped. |
+| `card.words` | error | The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count. |
 | `card.paragraphs.single` | warning | The Card has one paragraph, so the clamped corrective view has nothing to expand. |
 | `misconception.card` | error | correctingCardId is not the ID of a Card in the same Concept. |
 | `misconception.unused` | error | No MCQ distractor in the Concept maps to this misconception. |

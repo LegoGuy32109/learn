@@ -16,6 +16,7 @@ import type {
 import { isRecord } from "../../shared/json.js";
 import { MAX_TAG_LENGTH, normalizeTag } from "../../shared/lessons/tags.js";
 import { resolveLesson } from "../../shared/authoring/resolver.js";
+import { readNotes } from "../tunes.ts";
 import {
   agentProblem,
   authorize,
@@ -90,7 +91,7 @@ async function resolvedBody(
 ): Promise<ResolvedLesson | Response> {
   const parsed = await jsonBody(request);
   if (parsed instanceof Response) return parsed;
-  const resolved = await resolveLesson(parsed);
+  const resolved = await resolveLesson(parsed, readNotes);
   if (!resolved.valid || !resolved.normalizedLesson || !resolved.fingerprint) {
     return json(resolved, 422);
   }
@@ -229,7 +230,7 @@ export function lessonRoutes(dependencies: Dependencies): Route[] {
     route("POST", "/api/v1/lesson-resolutions", async (request) => {
       const parsed = await jsonBody(request);
       if (parsed instanceof Response) return parsed;
-      const resolved = await resolveLesson(parsed);
+      const resolved = await resolveLesson(parsed, readNotes);
       return json(resolved, resolved.valid ? 200 : 422);
     }),
 

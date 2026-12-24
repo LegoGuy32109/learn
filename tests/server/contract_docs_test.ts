@@ -11,6 +11,15 @@ import { expect, test } from "bun:test";
 import { ok as assert } from "node:assert/strict";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
+import {
+  BROKEN_SLIDES,
+  DOT,
+  broken,
+  everywhere,
+  ofType,
+  onFirstCard,
+  SCALE,
+} from "../support/slides.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import openapiMetaSchema from "./support/openapi-3.1-schema.json" with { type: "json" };
 import {
@@ -33,6 +42,7 @@ import {
   openapiDocument,
 } from "../../src/server/api-docs/openapi.ts";
 import { generatedFiles } from "../../src/server/api-docs/generated.ts";
+import { readNotes } from "../../src/server/tunes.ts";
 import { FixtureLessonRepository } from "../../src/server/repositories/lessons.ts";
 import { RejectingAuthenticator } from "../../src/server/auth.ts";
 
@@ -155,6 +165,23 @@ function mutatedDocuments(): unknown[] {
       Reflect.deleteProperty(short, "answer");
       Reflect.deleteProperty(short, "feedback");
     }),
+    ...BROKEN_SLIDES.map(([, , change]) =>
+      broken(authoredLesson(demo.title), change),
+    ),
+    mutate((input) => {
+      const at = { card: input.concepts[0].cards[0].id, after: 0 };
+      input.media = [{ at, sound: SCALE }];
+    }),
+    mutate((input) => {
+      everywhere(input);
+      const { key } = ofType(input, "mcq");
+      const [{ options }] = input.concepts;
+      const right = options.find(({ id }) => id === key);
+      const slides = { ...DOT, steps: [{ say: right?.text }] };
+      Object.assign(input.media ?? [], {
+        1: { at: { question: ofType(input, "mcq").id }, slides },
+      });
+    }),
   ];
 }
 
@@ -207,6 +234,25 @@ test("codes the catalog marks schema: true are rejected by the JSON Schema in th
     assert(
       !validate(await fixture(entry.file)),
       `${entry.file}: catalog says the schema catches ${catalog.code} but it accepted the fixture`,
+    );
+  }
+});
+
+test("the resolver names each mistake in Slides, and the JSON Schema refuses the ones the catalog says it does", async () => {
+  const validate = validator().compile(lessonSchema);
+  const whole = onFirstCard(authoredLesson(demo.title));
+  expect((await resolveLesson(whole)).diagnostics).toStrictEqual([]);
+  assert(validate(whole), JSON.stringify(validate.errors));
+  const placed = everywhere(authoredLesson(demo.title));
+  expect((await resolveLesson(placed)).diagnostics).toStrictEqual([]);
+  assert(validate(placed), JSON.stringify(validate.errors));
+  for (const [code, schema, change] of BROKEN_SLIDES) {
+    const input = broken(authoredLesson(demo.title), change);
+    const { diagnostics } = await resolveLesson(input, readNotes);
+    expect(diagnostics.map((one) => one.code)).toStrictEqual([code]);
+    expect(validate(input), code).toStrictEqual(!schema);
+    expect(DIAGNOSTICS.find((one) => one.code === code)?.schema).toStrictEqual(
+      schema,
     );
   }
 });

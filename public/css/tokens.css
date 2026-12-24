@@ -59,6 +59,12 @@
   --a-mark-blue: #bcdbff;
   --a-mark-purple: #e2ccfe;
 
+  /* What a drawing has beyond those. Black and white are for things such as piano keys and stay the
+     same in both themes. Yellow is a light fill, too pale for a line or text. */
+  --a-draw-yellow: #f9e188;
+  --a-draw-black: #161209;
+  --a-draw-white: #fffdf8;
+
   color-scheme: light dark;
 }
 
@@ -90,6 +96,7 @@
     --a-mark-red: #5f2c29;
     --a-mark-orange: #5b3111;
     --a-mark-yellow: #493c00;
+    --a-draw-yellow: #e0bd4a;
     --a-mark-green: #1d4825;
     --a-mark-blue: #1d3f63;
     --a-mark-purple: #46325c;
@@ -123,6 +130,7 @@
   --a-mark-red: #5f2c29;
   --a-mark-orange: #5b3111;
   --a-mark-yellow: #493c00;
+  --a-draw-yellow: #e0bd4a;
   --a-mark-green: #1d4825;
   --a-mark-blue: #1d3f63;
   --a-mark-purple: #46325c;

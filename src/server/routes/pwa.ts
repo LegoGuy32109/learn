@@ -4,7 +4,7 @@
 // browser installs a new version on the next launch.
 import type { Dependencies } from "../dependencies.ts";
 import { type Build, diskBuild, SHELL_PATH } from "../build.ts";
-import { html } from "../http.ts";
+import { contentSecurityPolicy, html } from "../http.ts";
 import { page } from "../views/page.ts";
 import { type Route, route } from "./route.ts";
 
@@ -40,10 +40,13 @@ function script(body: string): Response {
   });
 }
 
+const offlineShell = page(null, { signedIn: false, displayName: null });
+
+/** What the build hash covers of the offline shell: the worker keeps the page together with its policy. */
+export const SHELL_TEXT = `${contentSecurityPolicy("")}\n${offlineShell("")}`;
+
 export function pwaRoutes(dependencies: Dependencies): Route[] {
-  const build =
-    dependencies.build ??
-    diskBuild(page(null, { signedIn: false, displayName: null }));
+  const build = dependencies.build ?? diskBuild(SHELL_TEXT);
   return [
     route("GET", "/manifest.webmanifest", async () => {
       const text = await Bun.file(manifestFile).text();
@@ -51,9 +54,7 @@ export function pwaRoutes(dependencies: Dependencies): Route[] {
         headers: { "content-type": "application/manifest+json; charset=utf-8" },
       });
     }),
-    route("GET", SHELL_PATH, () =>
-      Promise.resolve(html(page(null, { signedIn: false, displayName: null }))),
-    ),
+    route("GET", SHELL_PATH, () => Promise.resolve(html(offlineShell))),
     route("GET", "/sw.js", async () => {
       const source = await Bun.file(new URL("sw.js", workerDirectory)).text();
       return script(renderWorker(source, await build()));

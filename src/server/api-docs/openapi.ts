@@ -464,7 +464,12 @@ const commentProperties = {
     maxLength: MAX_COMMENT,
     description: "The learner's own words.",
   },
-  surface: { type: "string", maxLength: 60 },
+  surface: {
+    type: "string",
+    maxLength: 60,
+    description:
+      "What it is about: lesson.card, lesson.question, or lesson for the whole lesson.",
+  },
   path: { type: "string", maxLength: 300 },
   place: {
     type: "string",
@@ -475,12 +480,12 @@ const commentProperties = {
     type: ["string", "null"],
     maxLength: MAX_QUOTE,
     description:
-      "The text the learner highlighted. It comes from a lesson, so it is content.",
+      "The text the learner highlighted, or the Question. Null for a comment on the whole lesson. It comes from a lesson, so it is content.",
   },
   context: {
     type: "object",
     description:
-      "What the surface needs to find the place again. For lesson.card: the lesson, revision, Concept and Card IDs, the paragraph (0 is the heading) and the position in it.",
+      "What the surface needs to find the place again. For lesson.card: the lesson, revision, Concept and Card IDs, the paragraph (0 is the heading) and the position in it. For lesson.question: the lesson, revision, Concept and Question IDs. For lesson: the lesson and revision IDs.",
   },
   writtenAt: { type: "integer", description: "When the learner wrote it." },
 };
@@ -848,6 +853,7 @@ export const BROWSER_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/css/*",
   "/js/*",
   "/icons/*",
+  "/vendor/*",
   "/src/client/*",
   "/src/shared/*",
   "/shell",
@@ -1134,7 +1140,8 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               name: "surface",
               in: "query",
               required: false,
-              description: "Only comments from this part of the application.",
+              description:
+                "Only comments about this: lesson.card, lesson.question or lesson.",
               schema: { type: "string" },
               example: exampleComment.surface,
             },
@@ -3593,6 +3600,32 @@ export function openapiDocument(origin: string = CANONICAL_ORIGIN) {
               type: ["object", "null"],
               description:
                 "The lesson rebuilt from contract fields only, text trimmed, reserved defaulted, map and feedback keys sorted. Null when invalid.",
+            },
+            sounds: {
+              type: "array",
+              description:
+                "The notes the server read in each Sound and on each slide with a staff, to compare with what you meant. Absent when it read none.",
+              items: {
+                type: "object",
+                required: ["path", "voices", "seconds"],
+                additionalProperties: false,
+                properties: {
+                  path: {
+                    type: "string",
+                    description: "JSON Pointer to the Sound or the slide.",
+                  },
+                  voices: {
+                    type: "array",
+                    items: { type: "string" },
+                    description:
+                      "The notes of each voice in order, such as Eb4 F4 | [G4 Bb4] rest. C4 is middle C.",
+                  },
+                  seconds: {
+                    type: "number",
+                    description: "How long it plays, repeats included.",
+                  },
+                },
+              },
             },
           },
         },

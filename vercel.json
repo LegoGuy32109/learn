@@ -7,7 +7,7 @@
   "git": { "deploymentEnabled": { "tmp-*": false } },
   "headers": [
     {
-      "source": "/(css|js|icons|tools|docs|plugin)/(.*)",
+      "source": "/(css|js|icons|tools|docs|plugin|vendor)/(.*)",
       "headers": [
         {
           "key": "x-content-type-options",

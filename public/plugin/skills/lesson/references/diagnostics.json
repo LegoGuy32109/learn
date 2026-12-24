@@ -197,8 +197,8 @@
       "severity": "error",
       "path": "/concepts/<i>/cards/<j>/body",
       "schema": false,
-      "meaning": "The Card is under 80 or over 200 words after inline HTML tags are stripped.",
-      "fix": "Write 80 to 200 words across the Card's paragraphs."
+      "meaning": "The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count.",
+      "fix": "Write 80 to 200 words across the Card's paragraphs and the sentences on its Slides."
     },
     {
       "code": "card.paragraphs.single",
@@ -487,6 +487,238 @@
       "schema": false,
       "meaning": "The Pool has fewer than three drawable (non-reserved) Questions, so the Check cannot ask once and re-ask twice.",
       "fix": "Add drawable Questions to the Pool until it has at least three, plus one reserved."
+    },
+    {
+      "code": "sound.shape",
+      "severity": "error",
+      "path": "/media/<i>/sound",
+      "schema": true,
+      "meaning": "sound is not an object with abc, or has a property other than abc, say and staff.",
+      "fix": "Send abc, and say or staff when you want them."
+    },
+    {
+      "code": "sound.abc",
+      "severity": "error",
+      "path": "/media/<i>/sound/abc",
+      "schema": true,
+      "meaning": "The notes are missing, outside the accepted part of ABC, or do not add up.",
+      "fix": "Follow the message, which names the first five problems. The accepted part is in /docs/api-v1.md, under Sound."
+    },
+    {
+      "code": "sound.say",
+      "severity": "error",
+      "path": "/media/<i>/sound/say",
+      "schema": true,
+      "meaning": "say is empty or has more than 300 characters.",
+      "fix": "Write one or two plain sentences, or leave say out."
+    },
+    {
+      "code": "sound.staff",
+      "severity": "error",
+      "path": "/media/<i>/sound/staff",
+      "schema": true,
+      "meaning": "staff is not shown, or after stands outside a Question.",
+      "fix": "Write shown, write after in a Question, or leave staff out."
+    },
+    {
+      "code": "sound.unread",
+      "severity": "warning",
+      "path": "/media/<i>",
+      "schema": false,
+      "meaning": "This validator does not read notes. It has only checked the letters.",
+      "fix": "Send the document to POST /api/v1/lesson-resolutions and compare the notes it lists with what you meant."
+    },
+    {
+      "code": "media.list",
+      "severity": "error",
+      "path": "/media",
+      "schema": true,
+      "meaning": "media is not an array, or has more than 100 entries.",
+      "fix": "Send an array of entries, or leave media out."
+    },
+    {
+      "code": "media.entry",
+      "severity": "error",
+      "path": "/media/<i>",
+      "schema": true,
+      "meaning": "An entry has neither slides nor sound, has both, or has a property that is not in the contract.",
+      "fix": "Send at and one of the two, and nothing else."
+    },
+    {
+      "code": "media.at",
+      "severity": "error",
+      "path": "/media/<i>/at",
+      "schema": true,
+      "meaning": "The place has none of the four shapes.",
+      "fix": "Use { card, after }, { question }, { question, feedback } or { concept, option }."
+    },
+    {
+      "code": "media.at.card",
+      "severity": "error",
+      "path": "/media/<i>/at/card",
+      "schema": false,
+      "meaning": "No Card in the lesson has this ID.",
+      "fix": "Copy the id of the Card the Slides belong to."
+    },
+    {
+      "code": "media.at.after",
+      "severity": "error",
+      "path": "/media/<i>/at/after",
+      "schema": false,
+      "meaning": "after is larger than the number of paragraphs in the Card.",
+      "fix": "Use the number of paragraphs that stand above, up to all of them."
+    },
+    {
+      "code": "media.at.question",
+      "severity": "error",
+      "path": "/media/<i>/at/question",
+      "schema": false,
+      "meaning": "No Question in the lesson has this ID.",
+      "fix": "Copy the id of the Question the Slides belong to."
+    },
+    {
+      "code": "media.at.feedback",
+      "severity": "error",
+      "path": "/media/<i>/at/feedback",
+      "schema": false,
+      "meaning": "The Question has no such feedback.",
+      "fix": "For an MCQ name the option's ID. For a numeric or short Question write true."
+    },
+    {
+      "code": "media.at.option",
+      "severity": "error",
+      "path": "/media/<i>/at/option",
+      "schema": false,
+      "meaning": "No Concept with this ID has an option with this ID.",
+      "fix": "Copy the id of the Concept and of one of its three options."
+    },
+    {
+      "code": "media.limit",
+      "severity": "error",
+      "path": "/media/<i>",
+      "schema": false,
+      "meaning": "The place already has as many as it can: three on a Card, two in a Question, one in a feedback or an option.",
+      "fix": "Join two sets into one with more slides, or move one."
+    },
+    {
+      "code": "media.option.some",
+      "severity": "error",
+      "path": "/media/<i>",
+      "schema": false,
+      "meaning": "Some options of the Concept have a picture or a Sound and some do not.",
+      "fix": "Give all three options a picture, all three a Sound, or none of them anything."
+    },
+    {
+      "code": "media.option.single",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps",
+      "schema": false,
+      "meaning": "An option has several slides.",
+      "fix": "Keep one slide. Several belong under the text of the Question."
+    },
+    {
+      "code": "media.answer",
+      "severity": "warning",
+      "path": "/media/<i>",
+      "schema": false,
+      "meaning": "Words or notes that come before the learner answers give the right answer away.",
+      "fix": "Follow the message. Leave it when the word or the comparison is part of the question."
+    },
+    {
+      "code": "slides.shape",
+      "severity": "error",
+      "path": "/media/<i>/slides",
+      "schema": true,
+      "meaning": "slides is neither a drawing with box, svg and steps nor staves with steps, or has another property.",
+      "fix": "Send box, svg and steps for a drawing, or steps alone for staves."
+    },
+    {
+      "code": "slides.box",
+      "severity": "error",
+      "path": "/media/<i>/slides/box",
+      "schema": true,
+      "meaning": "box is not [width, height] within the limits.",
+      "fix": "Use a width of 240 to 400 and a height of 40 to 400. 320 wide fits a phone."
+    },
+    {
+      "code": "slides.svg",
+      "severity": "error",
+      "path": "/media/<i>/slides/svg",
+      "schema": true,
+      "meaning": "The drawing is missing, empty or over 8,000 characters.",
+      "fix": "Write the drawing as one string, without an outer <svg>. Round the numbers in long paths."
+    },
+    {
+      "code": "slides.svg.drawing",
+      "severity": "error",
+      "path": "/media/<i>/slides/svg",
+      "schema": false,
+      "meaning": "The drawing holds an element, an attribute or a value outside the lists, a part ID twice, or a tag without its pair.",
+      "fix": "Follow the message, which names the first five. The lists are in /docs/api-v1.md, under Slides."
+    },
+    {
+      "code": "slides.steps",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps",
+      "schema": true,
+      "meaning": "steps is not a list of 1 to 10 slides.",
+      "fix": "Write one entry for each slide. A single picture has one."
+    },
+    {
+      "code": "slides.step",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps/<j>",
+      "schema": true,
+      "meaning": "A slide is not an object, or has a property that does not belong to its kind.",
+      "fix": "Give the slide say or alt. With a drawing add do when something changes, and without one add abc."
+    },
+    {
+      "code": "slides.step.abc",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps/<j>/abc",
+      "schema": true,
+      "meaning": "The notes on the slide are missing, outside the accepted part of ABC, or do not add up.",
+      "fix": "Follow the message, which names the first five problems. The accepted part is in /docs/api-v1.md, under Sound."
+    },
+    {
+      "code": "slides.step.say",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps/<j>",
+      "schema": true,
+      "meaning": "The slide has no words, or more than 300 characters.",
+      "fix": "Say in one or two plain sentences what this picture shows."
+    },
+    {
+      "code": "slides.step.alt",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps/<j>/alt",
+      "schema": false,
+      "meaning": "The slide has alt on a Card or in a feedback, or has both say and alt.",
+      "fix": "Use say there. In a Question or an option use one of the two."
+    },
+    {
+      "code": "slides.step.do",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps/<j>/do",
+      "schema": true,
+      "meaning": "do is not a list, or has more than 60 changes.",
+      "fix": "List the changes. Put parts that change together in one <g> with an id."
+    },
+    {
+      "code": "slides.change",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps/<j>/do/<k>",
+      "schema": true,
+      "meaning": "A change has no part ID, no change, or one outside show, hide, move, turn, scale, fill and stroke.",
+      "fix": "Follow the message, which gives the shape of each."
+    },
+    {
+      "code": "slides.change.part",
+      "severity": "error",
+      "path": "/media/<i>/slides/steps/<j>/do/<k>/id",
+      "schema": false,
+      "meaning": "No part of the drawing has this ID.",
+      "fix": "Use an id that an element of the drawing has. The message lists them."
     },
     {
       "code": "source.type",

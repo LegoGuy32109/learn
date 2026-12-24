@@ -4,7 +4,7 @@ One file. The site validates and stores it; nothing else is authored. This
 reference is rendered from the JSON Schema served at https://learn.joshhale.me/api/v1/schemas/lesson/v1,
 so the field names and counts below are the server's own.
 
-One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.
+One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change, and the notes of a Sound) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.
 
 ## Shape
 
@@ -168,6 +168,7 @@ slugs local to their Concept.
 | `concepts` | yes | array of [concept](#concept) (min 1) | Concepts in teaching order. Each owns its Cards, shared option set, misconceptions and one Pool ID. |
 | `questions` | yes | array of [question](#question) (min 4) | All Questions, top level, each naming its Concept and that Concept's Pool. Every Pool needs at least three drawable Questions and one reserved Question. |
 | `sources` | yes | array of [source](#source) (min 1) | Structured sources the lesson was authored from. |
+| `media` | no | array of [media](#media) (max 100) | Optional. Slides and Sounds, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. Two at one place show in the order of this list. At most 3 on a Card, 2 in a Question and 1 in a feedback or an option. |
 | `provenance` | yes | [provenance](#provenance) |  |
 
 Unknown top-level fields are rejected by the schema as likely typos. The
@@ -243,6 +244,214 @@ Unknown fields are rejected by the schema as likely typos.
 | `body` | yes | array of [text](#text) (min 1) | Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first. |
 
 Unknown fields are rejected by the schema as likely typos.
+
+### media
+
+The `type` selects exactly one variant: [slidesEntry](#slidesentry), [soundEntry](#soundentry). A field that belongs to no variant is rejected.
+
+### slidesEntry
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `at` | yes | [place](#place) |  |
+| `slides` | yes | [slides](#slides) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### soundEntry
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `at` | yes | [place](#place) |  |
+| `sound` | yes | [sound](#sound) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### place
+
+Where it shows.
+
+The `type` selects exactly one variant: [onCard](#oncard), [inQuestion](#inquestion), [inFeedback](#infeedback), [onOption](#onoption). A field that belongs to no variant is rejected.
+
+### sound
+
+A button that plays notes. Nothing plays before the learner presses it.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `abc` | yes | [abc](#abc) |  |
+| `say` | no | string (non-empty) | A sentence under the button, in plain text. On a Card it counts toward its words. In a Question with staff after, it shows after the answer. |
+| `staff` | no | `"shown"` or `"after"` | shown puts the notes on a staff above the button. after, in a Question only, shows the staff once the learner has answered. Left out, there is only the button. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### onCard
+
+Between the paragraphs of a Card.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `card` | yes | [uuid](#uuid) | The Card's ID. |
+| `after` | yes | integer | How many of the Card's paragraphs stand above it. 0 is the top, under the heading. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### inQuestion
+
+Under the text of a Question, before the answers.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `question` | yes | [uuid](#uuid) | The Question's ID. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### inFeedback
+
+Under the feedback, once the learner has answered.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `question` | yes | [uuid](#uuid) | The Question's ID. |
+| `feedback` | yes | any | The option the feedback is about, or true for a numeric or short Question. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### onOption
+
+On one of the three options of a Concept, in every MCQ of it. All three have a picture, all three a Sound, or none anything.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `concept` | yes | [uuid](#uuid) | The Concept's ID. |
+| `option` | yes | [localId](#localid) | The option's ID. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### slides
+
+The `type` selects exactly one variant: [drawing](#drawing), [staves](#staves). A field that belongs to no variant is rejected.
+
+### staves
+
+One staff, or several that the learner goes through. They make no sound: that is a Sound.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `steps` | yes | array of [staffSlide](#staffslide) (min 1, max 10) | The slides in order, each with its own notes. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### staffSlide
+
+The `type` selects exactly one variant: [spokenStaff](#spokenstaff), [describedStaff](#describedstaff). A field that belongs to no variant is rejected.
+
+### spokenStaff
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `say` | yes | [say](#say) |  |
+| `abc` | yes | [abc](#abc) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### describedStaff
+
+Only in a Question or on an option.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `alt` | yes | [alt](#alt) |  |
+| `abc` | yes | [abc](#abc) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### drawing
+
+One still picture, or several that the learner goes through. They share one drawing, and each slide names what is different in it.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `box` | yes | array of number (min 2, max 2) | Width and height of the drawing. 320 wide fits a phone. Text is 13 high unless font-size says otherwise. |
+| `svg` | yes | string (non-empty) | The drawing, without an outer <svg>. Only the elements and attributes in /docs/api-v1.md, "Slides". Colors are names. |
+| `steps` | yes | array of [slide](#slide) (min 1, max 10) | The slides in order. One slide is one picture. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### slide
+
+The `type` selects exactly one variant: [spokenSlide](#spokenslide), [describedSlide](#describedslide). A field that belongs to no variant is rejected.
+
+### spokenSlide
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `say` | yes | [say](#say) |  |
+| `do` | no | [changes](#changes) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### describedSlide
+
+Only in a Question or on an option.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `alt` | yes | [alt](#alt) |  |
+| `do` | no | [changes](#changes) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### say
+
+The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words.
+
+Type: string (non-empty).
+
+### alt
+
+In place of say: what a screen reader says for a picture that shows no sentence.
+
+Type: string (non-empty).
+
+### abc
+
+The notes as ABC text. The part of ABC that is accepted is in the API document, under Sound.
+
+Type: string (non-empty).
+
+### changes
+
+What changes on this slide. It stays changed on the slides after it.
+
+Type: array of [change](#change) (max 60).
+
+### change
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | string (pattern `^[A-Za-z][A-Za-z0-9_-]{0,39}$`) | The id attribute of a part of the drawing. |
+| `show` | no | `true` | A part whose first change is show is hidden until then. |
+| `hide` | no | `true` |  |
+| `move` | no | [twoNumbers](#twonumbers) | [x, y]: how far the part stands from where it was drawn. |
+| `turn` | no | [threeNumbers](#threenumbers) | [degrees, x, y]: turned clockwise around the point x, y of the drawing. |
+| `scale` | no | [threeNumbers](#threenumbers) | [factor, x, y]: its size, with the point x, y of the drawing staying in place. |
+| `fill` | no | [drawingColor](#drawingcolor) |  |
+| `stroke` | no | [drawingColor](#drawingcolor) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### twoNumbers
+
+Type: array of number (min 2, max 2).
+
+### threeNumbers
+
+Type: array of number (min 3, max 3).
+
+### drawingColor
+
+Type: `"none"` or `"ink"` or `"soft"` or `"line"` or `"paper"` or `"black"` or `"white"` or `"red"` or `"orange"` or `"yellow"` or `"green"` or `"blue"` or `"purple"`.
 
 ### questionBase
 

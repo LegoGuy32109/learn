@@ -60,6 +60,7 @@ import { plainAsMarkup } from "../../shared/lessons/markup.js";
  * @property {string} text  Authored text: feedback may hold the markup in `markup.js`
  * @property {string|null} belief
  * @property {string|null} cardId
+ * @property {string|true} [about]  The option it is about, or true for a Question with one feedback
  */
 
 /**
@@ -331,6 +332,7 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
       text,
       belief: null,
       cardId: correct ? null : question.correctingCardId,
+      about: true,
     };
   }
   if (idk) {
@@ -340,6 +342,7 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
       text: `The answer is: ${plainAsMarkup(rightInWords(lesson, question))} ${question.feedback[question.key]}`,
       belief: null,
       cardId: question.correctingCardId,
+      about: question.key,
     };
   }
   const chosen =
@@ -348,7 +351,14 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
       : question.key;
   const text = question.feedback[chosen];
   if (correct) {
-    return { correct: true, idk: false, text, belief: null, cardId: null };
+    return {
+      correct: true,
+      idk: false,
+      text,
+      belief: null,
+      cardId: null,
+      about: chosen,
+    };
   }
   const misconception = beliefBehind(lesson, question, chosen);
   return {
@@ -357,6 +367,7 @@ export function buildFeedback(lesson, question, answer, idk, correct) {
     text,
     belief: misconception?.statement ?? null,
     cardId: misconception?.correctingCardId ?? question.correctingCardId,
+    about: chosen,
   };
 }
 

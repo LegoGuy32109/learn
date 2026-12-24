@@ -2,6 +2,8 @@
 /** @typedef {import("./types.d.ts").Lesson} Lesson */
 /** @typedef {import("./types.d.ts").Question} Question */
 /** @typedef {import("./types.d.ts").Card} Card */
+/** @typedef {import("./types.d.ts").Slides} Slides */
+/** @typedef {import("./types.d.ts").Sound} Sound */
 
 /**
  * Structural invariants of the bundled demo.
@@ -80,3 +82,69 @@ export const question = (lesson, id) =>
  */
 export const card = (lesson, id) =>
   lesson.concepts.flatMap((c) => c.cards).find((c) => c.id === id);
+
+/**
+ * What stands at one place, in the order of the list. An entry this copy of the application does not
+ * know is left out, so a newer lesson still opens.
+ * @typedef {{ slides: Slides } | { sound: Sound }} Shown
+ * @param {Pick<Lesson, "media">} lesson
+ * @param {(at: Record<string, unknown>) => boolean} here
+ * @returns {Shown[]}
+ */
+function shownAt(lesson, here) {
+  return (lesson.media ?? []).flatMap((entry) => {
+    if (!entry.at || !here(entry.at)) return [];
+    if ("sound" in entry) return entry.sound?.abc ? { sound: entry.sound } : [];
+    const { slides } = entry;
+    if (!slides?.steps) return [];
+    const known =
+      "svg" in slides || slides.steps.every((step) => "abc" in step);
+    return known ? { slides } : [];
+  });
+}
+
+/**
+ * A Card in reading order: its paragraphs, and the Slides and Sounds between them.
+ * @param {Pick<Lesson, "media">} lesson
+ * @param {Card} card
+ * @returns {({ text: string } | Shown)[]}
+ */
+export function cardFlow(lesson, card) {
+  /** @param {number} after */
+  const shownAfter = (after) =>
+    shownAt(lesson, (at) => at.card === card.id && at.after === after);
+  return [
+    ...shownAfter(0),
+    ...card.body.flatMap((text, index) => [{ text }, ...shownAfter(index + 1)]),
+  ];
+}
+
+/** What stands under the text of a Question. @param {Pick<Lesson, "media">} lesson @param {string} questionId */
+export function questionMedia(lesson, questionId) {
+  return shownAt(
+    lesson,
+    (at) => at.question === questionId && at.feedback === undefined,
+  );
+}
+
+/**
+ * What stands under the feedback of a Question. `answer` is the option the feedback is about, or true
+ * when the Question has one feedback.
+ * @param {Pick<Lesson, "media">} lesson
+ * @param {string} questionId
+ * @param {string | true} answer
+ */
+export function feedbackMedia(lesson, questionId, answer) {
+  return shownAt(
+    lesson,
+    (at) => at.question === questionId && at.feedback === answer,
+  );
+}
+
+/** The picture or the Sound of an option, or undefined. @param {Pick<Lesson, "media">} lesson @param {string} conceptId @param {string} optionId */
+export function optionMedia(lesson, conceptId, optionId) {
+  return shownAt(
+    lesson,
+    (at) => at.concept === conceptId && at.option === optionId,
+  ).at(0);
+}

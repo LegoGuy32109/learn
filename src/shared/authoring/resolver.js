@@ -5,7 +5,19 @@
 // Diagnostics carry a stable code, a JSON Pointer path and a severity. Errors make the
 // document invalid. Warnings return with `valid: true`. Diagnostics are sorted by path,
 // then code, so the same document always produces the same output.
+import {
+  BOX,
+  CHANGES_ALLOWED,
+  DRAWING_CHARACTERS,
+  DRAWING_COLORS,
+  drawingWords,
+  isChange,
+  MAX_CHANGES,
+  MAX_STEPS,
+  readDrawing,
+} from "../lessons/drawing.js";
 import { MARKUP_ALLOWED, markupProblems } from "../lessons/markup.js";
+import { ABC_CHARACTERS, tuneProblems, tuneWords } from "../lessons/tune.js";
 
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -29,6 +41,11 @@ export const CARD_WORDS_MAX = 200;
 export const OPTION_RATIO_MAX = 1.35;
 export const KEY_LONGEST_MAX = 1 / 3;
 export const DRAWABLE_MIN = 3;
+/** The most Slides and Sounds on a Card, under the text of a Question, and in a lesson. */
+export const CARD_MEDIA_MAX = 3;
+export const QUESTION_MEDIA_MAX = 2;
+export const LESSON_MEDIA_MAX = 100;
+export const SAY_MAX = 300;
 const UNBOUND_REFERENCE =
   /\b(the (second|third|other|above|former|latter)|besides the|other than the|this approach|as mentioned|that same|the previous)\b/i;
 
@@ -38,8 +55,14 @@ const UNBOUND_REFERENCE =
  *   normalizedLesson: import("../lessons/types.d.ts").NormalizedLesson }} AcceptedLesson
  * @typedef {{ valid: false, schemaVersion: 1, fingerprint: null, diagnostics: Diagnostic[],
  *   normalizedLesson: null }} RejectedLesson
- * @typedef {AcceptedLesson | RejectedLesson} Resolution
+ * @typedef {(AcceptedLesson | RejectedLesson) & { sounds?: SoundReading[] }} Resolution
  */
+/**
+ * What a Sound or a staff says, for the author to compare with what was meant: each voice in note names, and how
+ * long it plays.
+ * @typedef {{ path: string, voices: string[], seconds: number }} SoundReading
+ */
+/** Reads the notes of a Sound. It needs a library, so the server hands it over. @typedef {(abc: string) => import("../lessons/tune.js").TuneReading} ReadNotes */
 
 /** @param {unknown} value */
 function object(value) {
@@ -237,6 +260,7 @@ function markupMessage(value) {
  * @property {Map<string, { correctingCardId: string, index: number }>} misconceptions
  * @property {Set<string>} usedMisconceptions
  * @property {Set<string>} cardIds
+ * @property {Map<string, number>} cardParagraphs  Card ID -> how many paragraphs it has
  * @property {string} prose
  * @property {number} drawable
  * @property {number} reserved
@@ -247,7 +271,7 @@ function markupMessage(value) {
  * @param {Report} report
  * @param {unknown} raw
  * @param {number} index
- * @param {{ conceptIds: Set<string>, poolIds: Set<string>, cardIds: Set<string> }} lesson
+ * @param {{ conceptIds: Set<string>, poolIds: Set<string>, cardIds: Set<string>, said: Map<string, string> }} lesson
  * @returns {ConceptFacts}
  */
 function resolveConcept(report, raw, index, lesson) {
@@ -340,6 +364,8 @@ function resolveConcept(report, raw, index, lesson) {
 
   /** @type {Set<string>} */
   const cardIds = new Set();
+  /** @type {Map<string, number>} */
+  const cardParagraphs = new Map();
   /** @type {string[]} */
   const paragraphs = [];
   const cards = Array.isArray(concept.cards) ? concept.cards : [];
@@ -397,12 +423,16 @@ function resolveConcept(report, raw, index, lesson) {
         );
       }
     });
-    const words = wordCount(body.join(" "));
+    if (uuid(card.id)) cardParagraphs.set(card.id, body.length);
+    const said = lesson.said.get(String(card.id)) ?? "";
+    const words = wordCount(`${body.join(" ")} ${said}`);
     if (words < CARD_WORDS_MIN || words > CARD_WORDS_MAX) {
       report.error(
         "card.words",
         `${cardPath}/body`,
-        `Card is ${words} words; write ${CARD_WORDS_MIN} to ${CARD_WORDS_MAX}.`,
+        `Card is ${words} words${
+          said ? ", with the sentences on its Slides" : ""
+        }; write ${CARD_WORDS_MIN} to ${CARD_WORDS_MAX}.`,
       );
     }
     if (body.length < 2) {
@@ -469,6 +499,7 @@ function resolveConcept(report, raw, index, lesson) {
     misconceptions,
     usedMisconceptions: new Set(),
     cardIds,
+    cardParagraphs,
     prose: paragraphs.join(" "),
     drawable: 0,
     reserved: 0,
@@ -740,6 +771,614 @@ function resolveQuestion(report, raw, index, concepts, questionIds) {
   return result;
 }
 
+/**
+ * The words on the Slides of each Card, which count toward its length.
+ * @param {unknown} media
+ * @returns {Map<string, string>}
+ */
+function saidOnCards(media) {
+  /** @type {Map<string, string>} */
+  const said = new Map();
+  for (const raw of Array.isArray(media) ? media : []) {
+    const entry = object(raw);
+    const card = object(entry?.at)?.card;
+    if (typeof card !== "string") continue;
+    const steps = object(entry?.slides)?.steps;
+    const words = [
+      ...(Array.isArray(steps) ? steps : []).map((step) => object(step)?.say),
+      object(entry?.sound)?.say,
+    ].filter(text);
+    said.set(card, [said.get(card) ?? "", ...words].join(" ").trim());
+  }
+  return said;
+}
+
+/** @param {Record<string, unknown>} record @param {string[]} allowed */
+function onlyKeys(record, allowed) {
+  return Object.keys(record).every((key) => allowed.includes(key));
+}
+
+/** @param {unknown} value @param {number[]} range */
+function within(value, [least, most]) {
+  return typeof value === "number" && value >= least && value <= most;
+}
+
+/**
+ * What the places in `media` are checked against.
+ * @typedef {object} Places
+ * @property {Map<string, number>} cards  Card ID -> how many paragraphs it has
+ * @property {Map<string, QuestionFacts>} questions  by Question ID
+ * @property {Map<string, ConceptFacts>} concepts  by Concept ID
+ */
+
+/**
+ * @typedef {object} QuestionFacts
+ * @property {ConceptFacts | undefined} concept
+ * @property {boolean} mcq
+ * @property {string[]} right  Every accepted answer, in words
+ * @property {string | null} optionKey  The place of its right option, for an MCQ
+ */
+
+/** @param {Record<string, unknown>} question @param {ConceptFacts | undefined} concept @returns {QuestionFacts} */
+function questionFacts(question, concept) {
+  const mcq = question.type === "mcq";
+  const aliases = Array.isArray(question.aliases) ? question.aliases : [];
+  const right = mcq
+    ? [concept?.options.get(String(question.key)) ?? ""]
+    : [question.answer, ...aliases].map(String);
+  const optionKey = mcq ? `${question.conceptId} ${question.key}` : null;
+  return { concept, mcq, right: right.filter(text), optionKey };
+}
+
+/** Whether `words` holds one of the answers as whole words. @param {string} words @param {string[]} answers */
+function tells(words, answers) {
+  /** @param {string} value */
+  const plain = (value) =>
+    ` ${value
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{S}]+/gu, " ")
+      .trim()} `;
+  const said = plain(words);
+  return answers.some((answer) => {
+    const whole = plain(answer);
+    return whole.trim() !== "" && said.includes(whole);
+  });
+}
+
+/** Everything a set of Slides says in words. @param {unknown} raw */
+function wordsOfSlides(raw) {
+  const slides = object(raw);
+  const steps = Array.isArray(slides?.steps) ? slides.steps.map(object) : [];
+  const said = steps.flatMap((step) => [
+    step?.say,
+    step?.alt,
+    text(step?.abc) ? tuneWords(step.abc) : "",
+  ]);
+  const drawn = text(slides?.svg) ? drawingWords(slides.svg) : "";
+  return [...said, drawn].filter(text).join(" . ");
+}
+
+/**
+ * The place an entry names: a key that is the same for two entries at one place, the most that may
+ * stand there, and whether its slides need a sentence. Null when `at` has no known shape.
+ * @param {Report} report
+ * @param {unknown} raw
+ * @param {string} path
+ * @param {Places} places
+ */
+function resolvePlace(report, raw, path, { cards, questions, concepts }) {
+  const at = object(raw) ?? {};
+  const shape = Object.keys(at).sort().join(" ");
+  if (
+    shape === "after card" &&
+    uuid(at.card) &&
+    typeof at.after === "number" &&
+    Number.isInteger(at.after) &&
+    at.after >= 0
+  ) {
+    const paragraphs = cards.get(at.card);
+    if (paragraphs === undefined) {
+      report.error(
+        "media.at.card",
+        `${path}/card`,
+        "No Card in this lesson has this ID.",
+      );
+    } else if (at.after > paragraphs) {
+      report.error(
+        "media.at.after",
+        `${path}/after`,
+        `The Card has ${paragraphs} paragraphs, so after is 0 to ${paragraphs}.`,
+      );
+    }
+    return { key: at.card, most: CARD_MEDIA_MAX, kind: "card" };
+  }
+  if (
+    (shape === "question" ||
+      (shape === "feedback question" &&
+        (at.feedback === true || localId(at.feedback)))) &&
+    uuid(at.question)
+  ) {
+    const question = questions.get(at.question);
+    if (!question) {
+      report.error(
+        "media.at.question",
+        `${path}/question`,
+        "No Question in this lesson has this ID.",
+      );
+    }
+    if (shape === "question") {
+      return { key: at.question, most: QUESTION_MEDIA_MAX, kind: "question" };
+    }
+    const { feedback } = at;
+    const known =
+      feedback === true
+        ? !question?.mcq
+        : question?.mcq && question.concept?.options.has(String(feedback));
+    if (question && !known) {
+      report.error(
+        "media.at.feedback",
+        `${path}/feedback`,
+        question.mcq
+          ? "An MCQ has one feedback for each option: name the option's ID."
+          : "This Question has one feedback: write true.",
+      );
+    }
+    return { key: `${at.question} ${feedback}`, most: 1, kind: "feedback" };
+  }
+  if (shape === "concept option" && uuid(at.concept) && localId(at.option)) {
+    if (!concepts.get(at.concept)?.options.has(at.option)) {
+      report.error(
+        "media.at.option",
+        `${path}/option`,
+        "No Concept in this lesson has this ID with an option of this ID.",
+      );
+    }
+    return { key: `${at.concept} ${at.option}`, most: 1, kind: "option" };
+  }
+  report.error(
+    "media.at",
+    path,
+    "at is one of { card, after }, { question }, { question, feedback } and { concept, option }. after is the number of paragraphs above it, 0 for the top. feedback is the option's ID, or true for a numeric or short Question.",
+  );
+  return null;
+}
+
+/**
+ * Validate the list of what stands between the words of a lesson. An entry with a property that is not
+ * in the contract is refused, because nobody would miss a picture that is silently left out.
+ * @param {Report} report
+ * @param {unknown} media
+ * @param {Places} places
+ * @param {ReadNotes} [readNotes]
+ * @returns {SoundReading[]}
+ */
+function resolveMedia(report, media, places, readNotes) {
+  /** @type {SoundReading[]} */
+  const sounds = [];
+  if (media === undefined) return sounds;
+  if (!Array.isArray(media) || media.length > LESSON_MEDIA_MAX) {
+    report.error(
+      "media.list",
+      "/media",
+      `media must be an array of at most ${LESSON_MEDIA_MAX} entries.`,
+    );
+    return sounds;
+  }
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  /** Concept ID and component -> the options that have one, and its first entry. @type {Map<string, { options: Set<unknown>, path: string }>} */
+  const shown = new Map();
+  /** The notes of a Sound at a place, as pitches in order. @type {Map<string, { played: string, path: string }[]>} */
+  const heard = new Map();
+  media.forEach((raw, index) => {
+    const path = `/media/${index}`;
+    const entry = object(raw);
+    const component = entry && "sound" in entry ? "sound" : "slides";
+    if (
+      !entry ||
+      !onlyKeys(entry, ["at", component]) ||
+      !(component in entry)
+    ) {
+      report.error(
+        "media.entry",
+        path,
+        "An entry has at, which says where it shows, and either slides or sound, and nothing else.",
+      );
+      return;
+    }
+    const place = resolvePlace(report, entry.at, `${path}/at`, places);
+    const at = object(entry.at) ?? {};
+    if (place) {
+      const count = (counts.get(place.key) ?? 0) + 1;
+      counts.set(place.key, count);
+      if (count > place.most) {
+        report.error(
+          "media.limit",
+          path,
+          `This place has at most ${place.most} Slides and Sounds together: ${CARD_MEDIA_MAX} on a Card, ${QUESTION_MEDIA_MAX} in a Question, and 1 in a feedback or an option.`,
+        );
+      }
+    }
+    const within = `${path}/${component}`;
+    if (component === "slides") {
+      sounds.push(
+        ...resolveSlides(report, entry.slides, within, place?.kind, readNotes),
+      );
+    } else {
+      const reading = resolveSound(
+        report,
+        entry.sound,
+        within,
+        place?.kind,
+        readNotes,
+      );
+      if (reading) {
+        sounds.push(soundReading(within, reading));
+        if (place) {
+          const played = reading.notes.map(({ pitch }) => pitch).join(" ");
+          const before = heard.get(place.key) ?? [];
+          heard.set(place.key, [...before, { played, path }]);
+        }
+      }
+    }
+    if (!readNotes && (component === "sound" || !drawn(entry.slides))) {
+      report.warning(
+        "sound.unread",
+        path,
+        "The notes are not read here. Send the document to POST /api/v1/lesson-resolutions, which checks the bars and lists the notes it found.",
+      );
+    }
+    const words =
+      component === "slides"
+        ? wordsOfSlides(entry.slides)
+        : wordsOfSound(entry.sound);
+    if (place?.kind === "question") {
+      const right = places.questions.get(String(at.question))?.right ?? [];
+      warnTold(report, words, right, path);
+    }
+    if (place?.kind === "option") {
+      const concept = places.concepts.get(String(at.concept));
+      warnTold(report, words, [...(concept?.options.values() ?? [])], path);
+      const key = `${at.concept} ${component}`;
+      const seen = shown.get(key);
+      if (seen) seen.options.add(at.option);
+      else shown.set(key, { options: new Set([at.option]), path });
+    }
+  });
+  for (const { options, path } of shown.values()) {
+    if (options.size < OPTION_COUNT) {
+      report.error(
+        "media.option.some",
+        path,
+        `${options.size} of the ${OPTION_COUNT} options of this Concept have this. Give all of them a picture, all of them a Sound, or none anything, or it points at an answer.`,
+      );
+    }
+  }
+  for (const [id, { optionKey }] of places.questions) {
+    if (!optionKey) continue;
+    const [right] = heard.get(optionKey) ?? [];
+    for (const { played, path } of heard.get(id) ?? []) {
+      if (right && right.played === played) {
+        report.warning(
+          "media.answer",
+          path,
+          "The Question plays the same notes as its right option, so the learner only has to compare. Leave it when that is the task.",
+        );
+      }
+    }
+  }
+  return sounds;
+}
+
+/** The words of a Sound that show before the answer. With staff after, none do. @param {unknown} raw */
+function wordsOfSound(raw) {
+  const sound = object(raw);
+  if (sound?.staff === "after") return "";
+  const onStaff =
+    sound?.staff === "shown" && text(sound.abc) ? tuneWords(sound.abc) : "";
+  return [sound?.say, onStaff].filter(text).join(" . ");
+}
+
+/**
+ * @param {Report} report
+ * @param {unknown} raw
+ * @param {string} path
+ * @param {string} [kind]  Where it stands: card, question, feedback or option
+ * @param {ReadNotes} [readNotes]
+ */
+function resolveSound(report, raw, path, kind, readNotes) {
+  const sound = object(raw);
+  if (!sound || !onlyKeys(sound, ["abc", "say", "staff"])) {
+    report.error(
+      "sound.shape",
+      path,
+      "A Sound has abc, which holds its notes, and can have say and staff, and nothing else.",
+    );
+    return null;
+  }
+  const { abc, say, staff } = sound;
+  if (
+    staff !== undefined &&
+    staff !== "shown" &&
+    !(staff === "after" && kind === "question")
+  ) {
+    report.error(
+      "sound.staff",
+      `${path}/staff`,
+      'staff is "shown", or in a Question "after", which shows it once the learner has answered. Without staff there is only the button.',
+    );
+  }
+  if (say !== undefined && (!text(say) || say.length > SAY_MAX)) {
+    report.error(
+      "sound.say",
+      `${path}/say`,
+      `say is the sentence under the button, 1 to ${SAY_MAX} characters. It can be left out.`,
+    );
+  }
+  const { wrong, reading } = resolveNotes(abc, readNotes);
+  if (wrong) report.error("sound.abc", `${path}/abc`, wrong);
+  return reading;
+}
+
+/** @param {string} path @param {import("../lessons/tune.js").TuneReading} reading @returns {SoundReading} */
+function soundReading(path, { voices, seconds }) {
+  return { path, voices, seconds: Math.round(seconds * 10) / 10 };
+}
+
+/**
+ * Notes as ABC text, in a Sound or on a slide: what is wrong with them, or null, and what they say.
+ * @param {unknown} abc
+ * @param {ReadNotes} [readNotes]
+ */
+function resolveNotes(abc, readNotes) {
+  if (!text(abc))
+    return { wrong: "abc is the notes as ABC text.", reading: null };
+  const reading = readNotes?.(abc);
+  const problems = reading?.problems ?? tuneProblems(abc);
+  return {
+    wrong: problems.length ? problems.slice(0, 5).join(" ") : null,
+    reading: reading?.voices.length ? reading : null,
+  };
+}
+
+/**
+ * Words that show before the answer and name it. Only a warning: a word can be there for a good
+ * reason, such as the letter C on a keyboard.
+ * @param {Report} report
+ * @param {string} words
+ * @param {string[]} answers
+ * @param {string} path
+ */
+function warnTold(report, words, answers, path) {
+  if (!tells(words, answers)) return;
+  report.warning(
+    "media.answer",
+    path,
+    "Words here show before the learner answers, and they name an answer. Say it without them, unless the word is part of the question.",
+  );
+}
+
+/** Whether Slides are of a drawing, and not of staves. @param {unknown} raw */
+function drawn(raw) {
+  const slides = object(raw);
+  return !slides || "svg" in slides || "box" in slides;
+}
+
+/**
+ * @param {Report} report
+ * @param {unknown} raw
+ * @param {string} path
+ * @param {string} [kind]  Where they stand: card, question, feedback or option
+ * @param {ReadNotes} [readNotes]
+ * @returns {SoundReading[]}  What was read on the staves
+ */
+function resolveSlides(report, raw, path, kind, readNotes) {
+  const slides = object(raw);
+  const staves = !!slides && !("svg" in slides) && !("box" in slides);
+  if (
+    !slides ||
+    !onlyKeys(slides, staves ? ["steps"] : ["box", "svg", "steps"])
+  ) {
+    report.error(
+      "slides.shape",
+      path,
+      "slides is { box, svg, steps } for a drawing, or { steps } for staves, and nothing else.",
+    );
+    return [];
+  }
+  const ids = staves ? null : resolveDrawing(report, slides, path);
+  const { steps } = slides;
+  if (!Array.isArray(steps) || !steps.length || steps.length > MAX_STEPS) {
+    report.error(
+      "slides.steps",
+      `${path}/steps`,
+      `steps is a list of 1 to ${MAX_STEPS} slides. One slide is one picture.`,
+    );
+    return [];
+  }
+  if (kind === "option" && steps.length > 1) {
+    report.error(
+      "media.option.single",
+      `${path}/steps`,
+      "An option shows one picture, so it has one slide.",
+    );
+  }
+  const own = staves ? "abc" : "do";
+  return steps.flatMap((raw, index) => {
+    const step = object(raw);
+    const stepPath = `${path}/steps/${index}`;
+    if (!step || !onlyKeys(step, ["say", "alt", own])) {
+      report.error(
+        "slides.step",
+        stepPath,
+        staves
+          ? "Without svg and box, a slide is a staff: { say, abc }, or { alt, abc } in a Question or an option, and nothing else."
+          : "A slide is { say, do }, or { alt, do } in a Question or an option, and nothing else. do can be left out.",
+      );
+      return [];
+    }
+    resolveSlideWords(report, step, stepPath, kind);
+    if (!staves) {
+      resolveChanges(report, step.do, `${stepPath}/do`, ids);
+      return [];
+    }
+    const { wrong, reading } = resolveNotes(step.abc, readNotes);
+    if (wrong) report.error("slides.step.abc", `${stepPath}/abc`, wrong);
+    return reading ? soundReading(stepPath, reading) : [];
+  });
+}
+
+/**
+ * The size and the drawing of a set of Slides. Returns the IDs of its parts, or null when it has no
+ * drawing to name parts of.
+ * @param {Report} report
+ * @param {Record<string, unknown>} slides
+ * @param {string} path
+ */
+function resolveDrawing(report, { box, svg }, path) {
+  if (
+    !Array.isArray(box) ||
+    box.length !== 2 ||
+    !within(box[0], BOX.width) ||
+    !within(box[1], BOX.height)
+  ) {
+    report.error(
+      "slides.box",
+      `${path}/box`,
+      `box is [width, height]: a width of ${BOX.width.join(" to ")} and a height of ${BOX.height.join(" to ")}. 320 wide fits a phone.`,
+    );
+  }
+  if (!text(svg) || svg.length > DRAWING_CHARACTERS) {
+    report.error(
+      "slides.svg",
+      `${path}/svg`,
+      `svg is the drawing as text, 1 to ${DRAWING_CHARACTERS} characters.`,
+    );
+    return null;
+  }
+  const { ids, problems } = readDrawing(svg);
+  if (problems.length) {
+    report.error(
+      "slides.svg.drawing",
+      `${path}/svg`,
+      problems.slice(0, 5).join(" "),
+    );
+  }
+  return ids;
+}
+
+/**
+ * The sentence of a slide, or what a screen reader says in its place.
+ * @param {Report} report
+ * @param {Record<string, unknown>} step
+ * @param {string} path
+ * @param {string} [kind]
+ */
+function resolveSlideWords(report, { say, alt }, path, kind) {
+  const spoken = kind === "question" || kind === "option";
+  const words = alt === undefined ? say : alt;
+  if (alt !== undefined && (say !== undefined || !spoken)) {
+    report.error(
+      "slides.step.alt",
+      `${path}/alt`,
+      "alt is what a screen reader says for a picture without a sentence. It stands in place of say, and only in a Question or an option.",
+    );
+  } else if (!text(words) || words.length > SAY_MAX) {
+    report.error(
+      "slides.step.say",
+      path,
+      `say is the sentence under the picture, 1 to ${SAY_MAX} characters.${
+        spoken
+          ? " When the learner should not read one, write alt instead, for a screen reader."
+          : ""
+      }`,
+    );
+  }
+}
+
+/**
+ * What changes on a slide of a drawing.
+ * @param {Report} report
+ * @param {unknown} changes
+ * @param {string} path
+ * @param {Set<string> | null} ids  The parts of the drawing, when it could be read
+ */
+function resolveChanges(report, changes, path, ids) {
+  if (changes === undefined) return;
+  if (!Array.isArray(changes) || changes.length > MAX_CHANGES) {
+    report.error(
+      "slides.step.do",
+      path,
+      `do is a list of at most ${MAX_CHANGES} changes.`,
+    );
+    return;
+  }
+  changes.forEach((change, index) => {
+    if (!isChange(change)) {
+      report.error(
+        "slides.change",
+        `${path}/${index}`,
+        `A change names a part with id and has one or more of ${CHANGES_ALLOWED}. show and hide are true, move is [x, y], turn is [degrees, x, y] and scale is [factor, x, y], both around the point x, y, and a color is none or one of ${DRAWING_COLORS.join(", ")}.`,
+      );
+    } else if (ids && !ids.has(change.id)) {
+      report.error(
+        "slides.change.part",
+        `${path}/${index}/id`,
+        `No part of the drawing has the ID ${change.id}. ${
+          ids.size
+            ? `It has ${[...ids].slice(0, 20).join(", ")}.`
+            : "Give the part an id attribute."
+        }`,
+      );
+    }
+  });
+}
+
+/** @param {import("../lessons/types.d.ts").MediaInput} entry @returns {import("../lessons/types.d.ts").Media} */
+function normalizeMedia(entry) {
+  const at = { ...entry.at };
+  if ("sound" in entry) {
+    const { abc, say, staff } = entry.sound;
+    return {
+      at,
+      sound: {
+        abc: tidyNotes(abc),
+        ...(say && { say: say.trim() }),
+        ...(staff && { staff }),
+      },
+    };
+  }
+  const { slides } = entry;
+  /** @param {{ say: string } | { alt: string }} step */
+  const words = (step) =>
+    "say" in step ? { say: step.say.trim() } : { alt: step.alt.trim() };
+  if (!("svg" in slides)) {
+    const steps = slides.steps.map((step) => ({
+      ...words(step),
+      abc: tidyNotes(step.abc),
+    }));
+    return { at, slides: { steps } };
+  }
+  return {
+    at,
+    slides: {
+      box: slides.box,
+      svg: slides.svg.trim(),
+      steps: slides.steps.map((step) =>
+        step.do?.length ? { ...words(step), do: step.do } : words(step),
+      ),
+    },
+  };
+}
+
+/** ABC without the spaces around its lines. @param {string} abc */
+function tidyNotes(abc) {
+  return abc
+    .trim()
+    .split(/\s*\r?\n\s*/)
+    .join("\n");
+}
+
 /** @param {import("../lessons/types.d.ts").ConceptInput} concept */
 function normalizeConcept(concept) {
   const normalized = {
@@ -848,9 +1487,10 @@ function rejected(report, diagnostics = report.sorted()) {
 /**
  * Resolve one JSON lesson document without persistence or outside services.
  * @param {unknown} input
+ * @param {ReadNotes} [readNotes]  Without it, the notes of a Sound bring a warning that says so
  * @returns {Promise<Resolution>}
  */
-export async function resolveLesson(input) {
+export async function resolveLesson(input, readNotes) {
   const report = new Report();
   const source = object(input);
   if (!source) {
@@ -916,6 +1556,7 @@ export async function resolveLesson(input) {
     conceptIds: new Set(),
     poolIds: new Set(),
     cardIds: new Set(),
+    said: saidOnCards(source.media),
   };
   /** @type {Map<string, ConceptFacts>} */
   const byConcept = new Map();
@@ -930,12 +1571,19 @@ export async function resolveLesson(input) {
   });
 
   const questionIds = new Set();
+  /** @type {Map<string, QuestionFacts>} */
+  const byQuestion = new Map();
   let mcqCount = 0;
   let keyLongestCount = 0;
   questions.forEach((raw, index) => {
     const result = resolveQuestion(report, raw, index, byConcept, questionIds);
     if (result.mcq) mcqCount++;
     if (result.keyLongest) keyLongestCount++;
+    const question = object(raw);
+    if (question && typeof question.id === "string") {
+      const concept = byConcept.get(String(question.conceptId));
+      byQuestion.set(question.id, questionFacts(question, concept));
+    }
   });
   if (mcqCount > 0 && keyLongestCount / mcqCount > KEY_LONGEST_MAX) {
     report.error(
@@ -970,6 +1618,21 @@ export async function resolveLesson(input) {
       }
     }
   }
+
+  const sounds = resolveMedia(
+    report,
+    source.media,
+    {
+      cards: new Map(
+        facts.flatMap(({ cardParagraphs }) => [...cardParagraphs]),
+      ),
+      questions: byQuestion,
+      concepts: byConcept,
+    },
+    readNotes,
+  );
+  /** Absent when no Sound was read, so other lessons get the reply they always got. */
+  const read = sounds.length ? { sounds } : {};
 
   sources.forEach((raw, index) => {
     const record = object(raw) ?? {};
@@ -1020,7 +1683,9 @@ export async function resolveLesson(input) {
   }
 
   const diagnostics = report.sorted();
-  if (report.failed || !provenance) return rejected(report, diagnostics);
+  if (report.failed || !provenance) {
+    return { ...rejected(report, diagnostics), ...read };
+  }
 
   // Every check above passed, so the document has the authored shape; normalization reads it as that.
   const valid = /** @type {import("../lessons/types.d.ts").LessonInput} */ (
@@ -1065,6 +1730,10 @@ export async function resolveLesson(input) {
     ),
     provenance: normalizedProvenance,
   };
+  // Without media the key is absent, so a lesson from before it keeps its fingerprint.
+  if (valid.media?.length) {
+    normalizedLesson.media = valid.media.map(normalizeMedia);
+  }
   const { provenance: _ignored, ...fingerprintInput } = normalizedLesson;
   const fingerprint = `sha256:${await sha256(
     JSON.stringify(sortValue(fingerprintInput)),
@@ -1075,6 +1744,7 @@ export async function resolveLesson(input) {
     fingerprint,
     diagnostics,
     normalizedLesson,
+    ...read,
   };
 }
 
@@ -1087,7 +1757,7 @@ export const lessonSchema = /** @type {const} */ ({
   $id: "https://learn.joshhale.me/api/v1/schemas/lesson/v1",
   title: "learn.joshhale.me lesson/v1",
   description:
-    "One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.",
+    "One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change, and the notes of a Sound) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.",
   type: "object",
   additionalProperties: false,
   required: [
@@ -1138,6 +1808,12 @@ export const lessonSchema = /** @type {const} */ ({
       minItems: 1,
       items: { $ref: "#/$defs/source" },
       description: "Structured sources the lesson was authored from.",
+    },
+    media: {
+      type: "array",
+      maxItems: LESSON_MEDIA_MAX,
+      items: { $ref: "#/$defs/media" },
+      description: `Optional. Slides and Sounds, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. Two at one place show in the order of this list. At most ${CARD_MEDIA_MAX} on a Card, ${QUESTION_MEDIA_MAX} in a Question and 1 in a feedback or an option.`,
     },
     provenance: { $ref: "#/$defs/provenance" },
   },
@@ -1258,6 +1934,317 @@ export const lessonSchema = /** @type {const} */ ({
             'Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first.',
         },
       },
+    },
+    media: {
+      oneOf: [{ $ref: "#/$defs/slidesEntry" }, { $ref: "#/$defs/soundEntry" }],
+    },
+    slidesEntry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["at", "slides"],
+      properties: {
+        at: { $ref: "#/$defs/place" },
+        slides: { $ref: "#/$defs/slides" },
+      },
+    },
+    soundEntry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["at", "sound"],
+      properties: {
+        at: { $ref: "#/$defs/place" },
+        sound: { $ref: "#/$defs/sound" },
+      },
+    },
+    place: {
+      description: "Where it shows.",
+      oneOf: [
+        { $ref: "#/$defs/onCard" },
+        { $ref: "#/$defs/inQuestion" },
+        { $ref: "#/$defs/inFeedback" },
+        { $ref: "#/$defs/onOption" },
+      ],
+    },
+    sound: {
+      type: "object",
+      additionalProperties: false,
+      required: ["abc"],
+      description:
+        "A button that plays notes. Nothing plays before the learner presses it.",
+      properties: {
+        abc: { $ref: "#/$defs/abc" },
+        say: {
+          type: "string",
+          minLength: 1,
+          maxLength: SAY_MAX,
+          pattern: "\\S",
+          description:
+            "A sentence under the button, in plain text. On a Card it counts toward its words. In a Question with staff after, it shows after the answer.",
+        },
+        staff: {
+          enum: ["shown", "after"],
+          description:
+            "shown puts the notes on a staff above the button. after, in a Question only, shows the staff once the learner has answered. Left out, there is only the button.",
+        },
+      },
+    },
+    onCard: {
+      type: "object",
+      additionalProperties: false,
+      required: ["card", "after"],
+      description: "Between the paragraphs of a Card.",
+      properties: {
+        card: { $ref: "#/$defs/uuid", description: "The Card's ID." },
+        after: {
+          type: "integer",
+          minimum: 0,
+          description:
+            "How many of the Card's paragraphs stand above it. 0 is the top, under the heading.",
+        },
+      },
+    },
+    inQuestion: {
+      type: "object",
+      additionalProperties: false,
+      required: ["question"],
+      description: "Under the text of a Question, before the answers.",
+      properties: {
+        question: { $ref: "#/$defs/uuid", description: "The Question's ID." },
+      },
+    },
+    inFeedback: {
+      type: "object",
+      additionalProperties: false,
+      required: ["question", "feedback"],
+      description: "Under the feedback, once the learner has answered.",
+      properties: {
+        question: { $ref: "#/$defs/uuid", description: "The Question's ID." },
+        feedback: {
+          oneOf: [{ const: true }, { $ref: "#/$defs/localId" }],
+          description:
+            "The option the feedback is about, or true for a numeric or short Question.",
+        },
+      },
+    },
+    onOption: {
+      type: "object",
+      additionalProperties: false,
+      required: ["concept", "option"],
+      description:
+        "On one of the three options of a Concept, in every MCQ of it. All three have a picture, all three a Sound, or none anything.",
+      properties: {
+        concept: { $ref: "#/$defs/uuid", description: "The Concept's ID." },
+        option: { $ref: "#/$defs/localId", description: "The option's ID." },
+      },
+    },
+    slides: {
+      oneOf: [{ $ref: "#/$defs/drawing" }, { $ref: "#/$defs/staves" }],
+    },
+    staves: {
+      type: "object",
+      additionalProperties: false,
+      required: ["steps"],
+      description:
+        "One staff, or several that the learner goes through. They make no sound: that is a Sound.",
+      properties: {
+        steps: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_STEPS,
+          items: { $ref: "#/$defs/staffSlide" },
+          description: "The slides in order, each with its own notes.",
+        },
+      },
+    },
+    staffSlide: {
+      oneOf: [
+        { $ref: "#/$defs/spokenStaff" },
+        { $ref: "#/$defs/describedStaff" },
+      ],
+    },
+    spokenStaff: {
+      type: "object",
+      additionalProperties: false,
+      required: ["say", "abc"],
+      properties: {
+        say: { $ref: "#/$defs/say" },
+        abc: { $ref: "#/$defs/abc" },
+      },
+    },
+    describedStaff: {
+      type: "object",
+      additionalProperties: false,
+      required: ["alt", "abc"],
+      description: "Only in a Question or on an option.",
+      properties: {
+        alt: { $ref: "#/$defs/alt" },
+        abc: { $ref: "#/$defs/abc" },
+      },
+    },
+    drawing: {
+      type: "object",
+      additionalProperties: false,
+      required: ["box", "svg", "steps"],
+      description:
+        "One still picture, or several that the learner goes through. They share one drawing, and each slide names what is different in it.",
+      properties: {
+        box: {
+          type: "array",
+          minItems: 2,
+          maxItems: 2,
+          prefixItems: [
+            {
+              type: "number",
+              minimum: BOX.width[0],
+              maximum: BOX.width[1],
+            },
+            {
+              type: "number",
+              minimum: BOX.height[0],
+              maximum: BOX.height[1],
+            },
+          ],
+          items: { type: "number" },
+          description:
+            "Width and height of the drawing. 320 wide fits a phone. Text is 13 high unless font-size says otherwise.",
+        },
+        svg: {
+          type: "string",
+          minLength: 1,
+          maxLength: DRAWING_CHARACTERS,
+          pattern: "\\S",
+          description:
+            'The drawing, without an outer <svg>. Only the elements and attributes in /docs/api-v1.md, "Slides". Colors are names.',
+        },
+        steps: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_STEPS,
+          items: { $ref: "#/$defs/slide" },
+          description: "The slides in order. One slide is one picture.",
+        },
+      },
+    },
+    slide: {
+      oneOf: [
+        { $ref: "#/$defs/spokenSlide" },
+        { $ref: "#/$defs/describedSlide" },
+      ],
+    },
+    spokenSlide: {
+      type: "object",
+      additionalProperties: false,
+      required: ["say"],
+      properties: {
+        say: { $ref: "#/$defs/say" },
+        do: { $ref: "#/$defs/changes" },
+      },
+    },
+    describedSlide: {
+      type: "object",
+      additionalProperties: false,
+      required: ["alt"],
+      description: "Only in a Question or on an option.",
+      properties: {
+        alt: { $ref: "#/$defs/alt" },
+        do: { $ref: "#/$defs/changes" },
+      },
+    },
+    say: {
+      type: "string",
+      minLength: 1,
+      maxLength: SAY_MAX,
+      pattern: "\\S",
+      description:
+        "The sentence under the picture, in plain text. It says in words what the picture shows. On a Card it counts toward its words.",
+    },
+    alt: {
+      type: "string",
+      minLength: 1,
+      maxLength: SAY_MAX,
+      pattern: "\\S",
+      description:
+        "In place of say: what a screen reader says for a picture that shows no sentence.",
+    },
+    abc: {
+      type: "string",
+      minLength: 1,
+      maxLength: ABC_CHARACTERS,
+      pattern: "\\S",
+      description:
+        "The notes as ABC text. The part of ABC that is accepted is in the API document, under Sound.",
+    },
+    changes: {
+      type: "array",
+      maxItems: MAX_CHANGES,
+      items: { $ref: "#/$defs/change" },
+      description:
+        "What changes on this slide. It stays changed on the slides after it.",
+    },
+    change: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      minProperties: 2,
+      properties: {
+        id: {
+          type: "string",
+          pattern: "^[A-Za-z][A-Za-z0-9_-]{0,39}$",
+          description: "The id attribute of a part of the drawing.",
+        },
+        show: {
+          const: true,
+          description:
+            "A part whose first change is show is hidden until then.",
+        },
+        hide: { const: true },
+        move: {
+          $ref: "#/$defs/twoNumbers",
+          description:
+            "[x, y]: how far the part stands from where it was drawn.",
+        },
+        turn: {
+          $ref: "#/$defs/threeNumbers",
+          description:
+            "[degrees, x, y]: turned clockwise around the point x, y of the drawing.",
+        },
+        scale: {
+          $ref: "#/$defs/threeNumbers",
+          description:
+            "[factor, x, y]: its size, with the point x, y of the drawing staying in place.",
+        },
+        fill: { $ref: "#/$defs/drawingColor" },
+        stroke: { $ref: "#/$defs/drawingColor" },
+      },
+    },
+    twoNumbers: {
+      type: "array",
+      minItems: 2,
+      maxItems: 2,
+      items: { type: "number", minimum: -10000, maximum: 10000 },
+    },
+    threeNumbers: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: { type: "number", minimum: -10000, maximum: 10000 },
+    },
+    drawingColor: {
+      enum: [
+        "none",
+        "ink",
+        "soft",
+        "line",
+        "paper",
+        "black",
+        "white",
+        "red",
+        "orange",
+        "yellow",
+        "green",
+        "blue",
+        "purple",
+      ],
     },
     questionBase: {
       type: "object",

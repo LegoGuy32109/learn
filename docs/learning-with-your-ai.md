@@ -96,6 +96,8 @@ A comment becomes a thread, like one in a code review.
   highlighted, and today the comment then disappears from the Card. Such a thread moves to
   the end of its Card, under "About earlier wording", with the words it was about. When the
   Card is gone too, the lesson's overview lists it. *Settled here.*
+- **Beyond Cards.** The learner also comments on any Question, before and after the answer, and
+  on the whole lesson from its overview. Both are threads like the ones on Cards.
 
 ### Which threads wait for an AI
 
@@ -554,12 +556,14 @@ schedule.
 - **Card.** A highlight opens its thread: the learner's comment, the replies with each AI's
   name, one box to reply and **Settle**. A settled highlight is a thin underline. Threads
   about earlier wording stand under the Card.
+- **Question.** **Comment on this question** stands under it, with the way to its threads.
 - **AI replies** are plain text. Nothing in them is a link, a picture or a button. Each shows
   the name the AI gave and the label it used, such as "claude-code, through ChatGPT".
 - **Corrected** is a small mark on the Card. Tapping it shows the old wording, which AI
   corrected the lesson last and when. It goes away when the learner chooses Continue on that Card.
 - **Overview.** One line says what a correction did: "Corrected by claude-code. The Questions
-  of 1 Concept come back." The Concept says **Redo**. New replies are listed under it.
+  of 1 Concept come back." The Concept says **Redo**. Under it stand **Comment on this lesson**,
+  the comments on the whole lesson, and threads with new replies.
 - **Deleted lessons**, at `/deleted`: the lessons with who deleted them and when, **Restore** on
   each, **Select** and **Delete all**.
 - **Shelf.** A lesson with new replies has a dot and a count, and shows without a connection.

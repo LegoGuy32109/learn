@@ -3,6 +3,7 @@ import { applies, carry } from "../../src/shared/learning/corrections.js";
 import { evaluateAnswer } from "../../src/shared/learning/evaluate.js";
 import { reduceProgress } from "../../src/shared/learning/progress.js";
 import type { Lesson, Question } from "../../src/shared/lessons/types.d.ts";
+import { DOT } from "../support/slides.ts";
 import demo from "../../fixtures/lessons/browser-http-cache.json";
 
 type Given = {
@@ -123,6 +124,51 @@ test("a corrected title and Card leave answers alone, and the Card says so until
   });
   const again = { ...read(B)[0] };
   expect(meaning(B, map(A, B), [...events, again]).corrected).toEqual([]);
+});
+
+test("a changed picture marks its Card as corrected, and no other", () => {
+  const [card, next] = concept.cards;
+  const seen = [card, next].map(({ id }) => ({
+    id: `seen ${id}`,
+    type: "card_seen",
+    lessonRevisionId: "A",
+    conceptId: concept.id,
+    cardId: id,
+  }));
+  const at = { card: card.id, after: 1 };
+  const shown = revision(
+    "A",
+    (lesson) => (lesson.media = [{ at, slides: DOT }]),
+  );
+  const same = revision(
+    "B",
+    (lesson) => (lesson.media = [{ at, slides: DOT }]),
+  );
+  expect(carry(same, map(shown, same), seen).corrected).toEqual([]);
+  const redrawn = revision("B", (lesson) => {
+    lesson.media = [{ at, slides: { ...DOT, svg: '<circle r="9"/>' } }];
+  });
+  expect(carry(redrawn, map(shown, redrawn), seen).corrected).toEqual([
+    card.id,
+  ]);
+});
+
+test("a changed picture in a Question or on an option is another Question, and in the feedback it is not", () => {
+  const events = [answered(A, choice)];
+  const redone = (at: NonNullable<Lesson["media"]>[number]["at"]) => {
+    const B = revision("B", (lesson) => (lesson.media = [{ at, slides: DOT }]));
+    return carry(B, map(A, B), events).redo;
+  };
+  const [option] = concept.options;
+  expect(redone({ question: choice.id })).toEqual([concept.id]);
+  expect(redone({ concept: concept.id, option: option.id })).toEqual([
+    concept.id,
+  ]);
+  expect(
+    redone({ question: choice.id, feedback: right(A, choice.id) }),
+  ).toEqual([]);
+  expect(redone({ question: other.id })).toEqual([]);
+  expect(redone({ card: concept.cards[0].id, after: 0 })).toEqual([]);
 });
 
 test("a rewritten Question that was answered brings its Concept back, and only that one", () => {

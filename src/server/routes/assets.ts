@@ -1,4 +1,4 @@
-// Static assets: stylesheets, browser entry modules, generated tools, served documentation, the
+// Static assets: stylesheets, browser entry modules, the library that reads notes, generated tools, served documentation, the
 // generated agent plugin, and the browser-safe `src/client` and `src/shared` modules the entry
 // modules import. `src/server` is never served.
 import { type Route, route } from "./route.ts";
@@ -16,6 +16,10 @@ const roots: Root[] = [
   {
     prefix: "/js/",
     directory: new URL("../../../public/js/", import.meta.url),
+  },
+  {
+    prefix: "/vendor/",
+    directory: new URL("../../../public/vendor/", import.meta.url),
   },
   {
     prefix: "/tools/",

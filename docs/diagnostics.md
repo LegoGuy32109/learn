@@ -24,7 +24,7 @@ schema is necessary, not sufficient.
 In paths, `<i>` and `<j>` stand for array indexes and `<optionId>` for an option
 ID of the Concept.
 
-## Errors (69)
+## Errors (96)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ ID of the Concept.
 | `card.heading.markup` | error | `/concepts/<i>/cards/<j>/heading` | resolver only | The Card heading holds a tag or attribute outside the markup rule, or a tag without its pair. | Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources. |
 | `card.body.paragraphs` | error | `/concepts/<i>/cards/<j>/body` | schema and resolver | body is not a non-empty array of paragraph strings. | Write body as an array of paragraphs, one string each. |
 | `card.body.markup` | error | `/concepts/<i>/cards/<j>/body/<k>` | resolver only | A Card paragraph holds a tag or attribute outside the markup rule, or a tag without its pair. | Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources. |
-| `card.words` | error | `/concepts/<i>/cards/<j>/body` | resolver only | The Card is under 80 or over 200 words after inline HTML tags are stripped. | Write 80 to 200 words across the Card's paragraphs. |
+| `card.words` | error | `/concepts/<i>/cards/<j>/body` | resolver only | The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count. | Write 80 to 200 words across the Card's paragraphs and the sentences on its Slides. |
 | `misconception.id` | error | `/concepts/<i>/misconceptions/<j>/id` | resolver only | The misconception ID repeats another misconception's ID in the Concept. | Use a short unique slug that names the belief, such as fresh_means_newest. |
 | `misconception.id.invalid` | error | `/concepts/<i>/misconceptions/<j>/id` | schema and resolver | The misconception ID is missing, does not match ^[A-Za-z0-9_-]{1,64}$, or is a reserved name. | Use a short unique slug that names the belief, such as fresh_means_newest. |
 | `misconception.statement` | error | `/concepts/<i>/misconceptions/<j>/statement` | schema and resolver | The statement is missing or blank. | Write the belief itself, as the learner would hold it. |
@@ -87,6 +87,33 @@ ID of the Concept.
 | `lesson.key.longest` | error | `/concepts` | resolver only | The key is the longest option in more than one third of the lesson's MCQs, so length signals the answer. | Rewrite options so the key is the longest in at most one third of MCQs, counted across the whole lesson. |
 | `pool.reserved.missing` | error | `/concepts/<i>/poolId` | resolver only | No Question of this Concept's Pool is reserved for the Wrap-up. | Mark at least one MCQ or short Question of the Pool reserved: true. |
 | `pool.drawable.minimum` | error | `/concepts/<i>/poolId` | resolver only | The Pool has fewer than three drawable (non-reserved) Questions, so the Check cannot ask once and re-ask twice. | Add drawable Questions to the Pool until it has at least three, plus one reserved. |
+| `sound.shape` | error | `/media/<i>/sound` | schema and resolver | sound is not an object with abc, or has a property other than abc, say and staff. | Send abc, and say or staff when you want them. |
+| `sound.abc` | error | `/media/<i>/sound/abc` | schema and resolver | The notes are missing, outside the accepted part of ABC, or do not add up. | Follow the message, which names the first five problems. The accepted part is in /docs/api-v1.md, under Sound. |
+| `sound.say` | error | `/media/<i>/sound/say` | schema and resolver | say is empty or has more than 300 characters. | Write one or two plain sentences, or leave say out. |
+| `sound.staff` | error | `/media/<i>/sound/staff` | schema and resolver | staff is not shown, or after stands outside a Question. | Write shown, write after in a Question, or leave staff out. |
+| `media.list` | error | `/media` | schema and resolver | media is not an array, or has more than 100 entries. | Send an array of entries, or leave media out. |
+| `media.entry` | error | `/media/<i>` | schema and resolver | An entry has neither slides nor sound, has both, or has a property that is not in the contract. | Send at and one of the two, and nothing else. |
+| `media.at` | error | `/media/<i>/at` | schema and resolver | The place has none of the four shapes. | Use { card, after }, { question }, { question, feedback } or { concept, option }. |
+| `media.at.card` | error | `/media/<i>/at/card` | resolver only | No Card in the lesson has this ID. | Copy the id of the Card the Slides belong to. |
+| `media.at.after` | error | `/media/<i>/at/after` | resolver only | after is larger than the number of paragraphs in the Card. | Use the number of paragraphs that stand above, up to all of them. |
+| `media.at.question` | error | `/media/<i>/at/question` | resolver only | No Question in the lesson has this ID. | Copy the id of the Question the Slides belong to. |
+| `media.at.feedback` | error | `/media/<i>/at/feedback` | resolver only | The Question has no such feedback. | For an MCQ name the option's ID. For a numeric or short Question write true. |
+| `media.at.option` | error | `/media/<i>/at/option` | resolver only | No Concept with this ID has an option with this ID. | Copy the id of the Concept and of one of its three options. |
+| `media.limit` | error | `/media/<i>` | resolver only | The place already has as many as it can: three on a Card, two in a Question, one in a feedback or an option. | Join two sets into one with more slides, or move one. |
+| `media.option.some` | error | `/media/<i>` | resolver only | Some options of the Concept have a picture or a Sound and some do not. | Give all three options a picture, all three a Sound, or none of them anything. |
+| `media.option.single` | error | `/media/<i>/slides/steps` | resolver only | An option has several slides. | Keep one slide. Several belong under the text of the Question. |
+| `slides.shape` | error | `/media/<i>/slides` | schema and resolver | slides is neither a drawing with box, svg and steps nor staves with steps, or has another property. | Send box, svg and steps for a drawing, or steps alone for staves. |
+| `slides.box` | error | `/media/<i>/slides/box` | schema and resolver | box is not [width, height] within the limits. | Use a width of 240 to 400 and a height of 40 to 400. 320 wide fits a phone. |
+| `slides.svg` | error | `/media/<i>/slides/svg` | schema and resolver | The drawing is missing, empty or over 8,000 characters. | Write the drawing as one string, without an outer <svg>. Round the numbers in long paths. |
+| `slides.svg.drawing` | error | `/media/<i>/slides/svg` | resolver only | The drawing holds an element, an attribute or a value outside the lists, a part ID twice, or a tag without its pair. | Follow the message, which names the first five. The lists are in /docs/api-v1.md, under Slides. |
+| `slides.steps` | error | `/media/<i>/slides/steps` | schema and resolver | steps is not a list of 1 to 10 slides. | Write one entry for each slide. A single picture has one. |
+| `slides.step` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | A slide is not an object, or has a property that does not belong to its kind. | Give the slide say or alt. With a drawing add do when something changes, and without one add abc. |
+| `slides.step.abc` | error | `/media/<i>/slides/steps/<j>/abc` | schema and resolver | The notes on the slide are missing, outside the accepted part of ABC, or do not add up. | Follow the message, which names the first five problems. The accepted part is in /docs/api-v1.md, under Sound. |
+| `slides.step.say` | error | `/media/<i>/slides/steps/<j>` | schema and resolver | The slide has no words, or more than 300 characters. | Say in one or two plain sentences what this picture shows. |
+| `slides.step.alt` | error | `/media/<i>/slides/steps/<j>/alt` | resolver only | The slide has alt on a Card or in a feedback, or has both say and alt. | Use say there. In a Question or an option use one of the two. |
+| `slides.step.do` | error | `/media/<i>/slides/steps/<j>/do` | schema and resolver | do is not a list, or has more than 60 changes. | List the changes. Put parts that change together in one <g> with an id. |
+| `slides.change` | error | `/media/<i>/slides/steps/<j>/do/<k>` | schema and resolver | A change has no part ID, no change, or one outside show, hide, move, turn, scale, fill and stroke. | Follow the message, which gives the shape of each. |
+| `slides.change.part` | error | `/media/<i>/slides/steps/<j>/do/<k>/id` | resolver only | No part of the drawing has this ID. | Use an id that an element of the drawing has. The message lists them. |
 | `source.type` | error | `/sources/<i>/type` | schema and resolver | The source type is missing or blank. | Name the kind of source, such as specification, documentation, repository, commit or conversation. |
 | `source.title` | error | `/sources/<i>/title` | schema and resolver | The source title is missing or blank. | Give the source a title. |
 | `source.locator` | error | `/sources/<i>/locator` | schema and resolver | The source locator is missing or blank. | Give a URL, path, commit SHA or other way to find the source again. |
@@ -98,8 +125,10 @@ ID of the Concept.
 | `provenance.client_version` | error | `/provenance/client_version` | schema and resolver | status is provided but client_version is missing or blank. | Give the client version, or use unknown. |
 | `provenance.session_reference` | error | `/provenance/session_reference` | schema and resolver | status is provided but session_reference is missing or blank. | Give an opaque session reference, or use unknown. |
 
-## Warnings (1)
+## Warnings (3)
 
 | Code | Severity | Path | Caught by | Meaning | Fix |
 | --- | --- | --- | --- | --- | --- |
 | `card.paragraphs.single` | warning | `/concepts/<i>/cards/<j>/body` | resolver only | The Card has one paragraph, so the clamped corrective view has nothing to expand. | Split the Card into at least two paragraphs. The first is shown after a wrong answer. |
+| `sound.unread` | warning | `/media/<i>` | resolver only | This validator does not read notes. It has only checked the letters. | Send the document to POST /api/v1/lesson-resolutions and compare the notes it lists with what you meant. |
+| `media.answer` | warning | `/media/<i>` | resolver only | Words or notes that come before the learner answers give the right answer away. | Follow the message. Leave it when the word or the comparison is part of the question. |

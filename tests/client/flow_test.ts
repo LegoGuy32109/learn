@@ -220,6 +220,7 @@ test("numeric and short answers carry the Question feedback and the Question's c
       text: question.feedback,
       belief: null,
       cardId: null,
+      about: true,
     });
     const wrong = buildFeedback(lesson, question, "nope", false, false);
     expect(wrong.belief).toStrictEqual(null);

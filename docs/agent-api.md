@@ -12,6 +12,9 @@ built: `docs/api-v1.md`, "Labels for agents" and "Deleted lessons".
 update reaches a started lesson by itself, and agents reply to comments. The second is built:
 `docs/api-v1.md`, "Threads". Until the first is, this document says how it works.
 
+`docs/card-media.md` is the design after that, and is being built. It adds sound and
+pictures to lessons.
+
 ## Purpose
 
 Any agent that can run `curl` can work with a learner's lessons, without an API
@@ -104,7 +107,9 @@ no agent sees them.
 ### A Card holds text, simple formatting and named colors
 
 Built. The rule is part of `lesson/v1`, so it holds for a token as well as the
-label: `docs/api-v1.md`, "Markup in Cards and feedback".
+label: `docs/api-v1.md`, "Markup in Cards and feedback". Since then Cards,
+Questions, feedback and options can also show drawings
+and play notes, which the server checks the same way: "Pictures and sounds" there.
 
 ### Delete is real for agents, and the learner can restore
 
