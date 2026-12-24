@@ -112,7 +112,8 @@ demo fixture `fixtures/lessons/browser-http-cache.json`; the rules are:
   entries. The statement is written as the belief itself. The Card must be in
   the same Concept. Every misconception must be used by some MCQ distractor.
 - A Card `body` is an array of paragraph strings. Cards are 80 to 200 words
-  after tags are stripped, with the sentences on their Slides, and should have at least two paragraphs. The heading,
+  after tags are stripped, with the sentences on their Slides, and should have at least two paragraphs. The
+  literal words of a source go in a [quote](#quotes), which can be as long as it needs to be. The heading,
   the paragraphs and a Question's `feedback` may hold the markup below.
 - Questions stay at the top level with `conceptId` and `poolId`. Every
   Question carries `reserved` (default `false`) and `correctingCardId` in its
@@ -134,6 +135,7 @@ and no others:
 | Markup | For |
 | --- | --- |
 | `<code>`, `<em>`, `<strong>` | Code, italics and bold, without attributes |
+| `<sub>`, `<sup>` | A lowered and a raised part, as in a formula: `x<sub>0</sub>` |
 | `<span data-color="red">` | Colored text |
 | `<mark data-color="yellow">` | A background highlight; plain `<mark>` is yellow |
 
@@ -148,7 +150,7 @@ Color never carries the meaning alone: the text must read the same without it.
 - Write `&lt;` for a literal `<` in front of a letter, as in `Vec&lt;T&gt;`. A `<`
   before a space or a digit needs nothing.
 - The resolver refuses anything else with `card.heading.markup`,
-  `card.body.markup`, `mcq.feedback.markup` or `question.feedback.markup`. The
+  `card.body.markup`, `quote.text.markup`, `mcq.feedback.markup` or `question.feedback.markup`. The
   message names the tag. It never cleans a document silently. The rule holds for
   every caller since December 2026, and it is the one exception to "never refuse
   a request shape the server accepted before", because a script in a Card would
@@ -161,8 +163,9 @@ text and shows as typed.
 
 ### Pictures and sounds
 
-A lesson can show pictures and play notes. Both are in the optional list `media` at the top of
-the document. Each entry has `at`, which says where it stands, and either `slides` or `sound`:
+A lesson can show pictures, play notes and quote its sources. All three are in the optional list
+`media` at the top of the document. Each entry has `at`, which says where it stands, and one of
+`slides`, `sound` and `quote`. A [quote](#quotes) stands on a Card, as many as you like. For the others:
 
 | Place | `at` | At most |
 | --- | --- | --- |
@@ -171,7 +174,7 @@ the document. Each entry has `at`, which says where it stands, and either `slide
 | The feedback of a Question | `{ "question": ID, "feedback": "sixth" }` with the ID of the option it is about, or `"feedback": true` for a numeric or short Question | 1 |
 | An option | `{ "concept": ID, "option": "sixth" }` | 1 Sound, or 1 set of one slide |
 
-A lesson has at most 100 entries. Two at one place show in the order of the list.
+A lesson has at most 500 entries. Two at one place show in the order of the list.
 
 Before the learner answers:
 
@@ -188,6 +191,55 @@ Before the learner answers:
 A changed picture or Sound in a Question or on an option is a changed Question: its Concept comes
 back for a learner who answered it. On a Card and in feedback it changes no progress. The resolver
 refuses an entry with a property it does not know.
+
+### Quotes
+
+The 80 to 200 words of a Card are for what you write. The literal words of a source, such as a
+section of a paper, go in a quote. The learner sees them apart from yours, under the title of the source and the
+place in it, and a tap there shows the authors and how to find it:
+
+```json
+"media": [
+  {
+    "at": { "card": "CARD_ID", "after": 1 },
+    "quote": {
+      "source": 0,
+      "by": "Ada Shelf and Ben Stack",
+      "where": "Section 2.1, page 4",
+      "text": [
+        "<strong>Definition 3.</strong> A shelf with history is a pair (𝜎, 𝜓), where:\n• 𝜎 is what stands on it now;\n• 𝜓 is the way back.",
+        { "formula": [["look(put(𝜎, 𝜓))", "= look(𝜎)"], ["", "= 𝜎<sub>0</sub>"]] },
+        { "lines": "function put(shelf, book)\n  shelf.add(book)" }
+      ]
+    }
+  }
+]
+```
+
+- `source` is the place of the source in the lesson's `sources`, `0` for the first. Its title and the
+  place in it stand above the quote, and a tap there shows the authors and the locator.
+- `by` names the authors, or the organization behind the source. `where` says where in it the words
+  are. Both are required, at most 200 characters each. When you leave words out, write […].
+- `text` is a list of parts, and there is no limit on its length but the size of the document:
+
+  | Part | For |
+  | --- | --- |
+  | A string | One paragraph. A `\n` in it stays a line break, which suits a short list |
+  | `{ "formula": rows }` | A formula on lines of its own. A row is a list of pieces, and pieces at the same place in their rows stand under each other: split a row before its `=`. One line is `[["a = b"]]`, and `[["a = b", "(4)"]]` with its number |
+  | `{ "lines": "..." }` | Code. Every space stays, and all letters are equally wide |
+
+- A phone shows about 40 letters of a formula or of code side by side. A longer line scrolls sideways.
+- The markup is the same as in a Card. Write Greek and other special letters as they are, such as
+  `𝛾` or `𝔗`. Take over the emphasis of the source, and use a highlight for what you point at.
+- **Quote exactly.** The server cannot compare a quote with its source, and it takes your word for it.
+  Never put your own words in a quote to get past the length of a Card, and check that you may
+  use the text.
+- The words of a quote do not count toward the 200 words, and they do count toward the 80. One sentence
+  that says what to look for is enough of your own. `body` still needs at least one paragraph, and
+  that is what shows first after a wrong answer: the quotes fold with the rest.
+- To write between two passages, use two quotes with different `after`, or put Slides between them. A figure
+  of the source has to be drawn as Slides.
+- A numeric answer may be in a quote. A changed quote changes no progress: the Card shows **Corrected**.
 
 ### Slides
 
@@ -374,7 +426,7 @@ Author-quality codes ported from the plugin validator:
 
 | Code | Severity | Rule |
 | --- | --- | --- |
-| `card.words` | error | Card word count outside 80 to 200 after stripping inline HTML |
+| `card.words` | error | More than 200 words outside of quotes, or fewer than 80 with them, after stripping inline HTML |
 | `concept.options.ratio` | error | Longest to shortest option length ratio above 1.35 |
 | `lesson.key.longest` | error | Key is the longest option in more than one third of MCQs, lesson-wide |
 | `question.stem.unbound` | error | Stem contains an unbound reference such as "the above" |

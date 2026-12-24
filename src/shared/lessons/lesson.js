@@ -4,6 +4,7 @@
 /** @typedef {import("./types.d.ts").Card} Card */
 /** @typedef {import("./types.d.ts").Slides} Slides */
 /** @typedef {import("./types.d.ts").Sound} Sound */
+/** @typedef {import("./types.d.ts").Quote} Quote */
 
 /**
  * Structural invariants of the bundled demo.
@@ -87,32 +88,43 @@ export const card = (lesson, id) =>
  * What stands at one place, in the order of the list. An entry this copy of the application does not
  * know is left out, so a newer lesson still opens.
  * @typedef {{ slides: Slides } | { sound: Sound }} Shown
+ * @typedef {{ quote: Quote }} Quoted  Only on a Card
  * @param {Pick<Lesson, "media">} lesson
  * @param {(at: Record<string, unknown>) => boolean} here
- * @returns {Shown[]}
  */
-function shownAt(lesson, here) {
-  return (lesson.media ?? []).flatMap((entry) => {
-    if (!entry.at || !here(entry.at)) return [];
-    if ("sound" in entry) return entry.sound?.abc ? { sound: entry.sound } : [];
-    const { slides } = entry;
-    if (!slides?.steps) return [];
-    const known =
-      "svg" in slides || slides.steps.every((step) => "abc" in step);
-    return known ? { slides } : [];
-  });
+function standingAt(lesson, here) {
+  /** @type {(Shown | Quoted)[]} */
+  const found = [];
+  for (const entry of lesson.media ?? []) {
+    if (!entry.at || !here(entry.at)) continue;
+    if ("quote" in entry) {
+      if (entry.quote?.text) found.push({ quote: entry.quote });
+    } else if ("sound" in entry) {
+      if (entry.sound?.abc) found.push({ sound: entry.sound });
+    } else if (entry.slides?.steps) {
+      const { slides } = entry;
+      const known =
+        "svg" in slides || slides.steps.every((step) => "abc" in step);
+      if (known) found.push({ slides });
+    }
+  }
+  return found;
 }
 
+/** The Slides and Sounds at one place. @type {(...place: Parameters<typeof standingAt>) => Shown[]} */
+const shownAt = (lesson, here) =>
+  standingAt(lesson, here).flatMap((part) => ("quote" in part ? [] : [part]));
+
 /**
- * A Card in reading order: its paragraphs, and the Slides and Sounds between them.
+ * A Card in reading order: its paragraphs, and the Slides, Sounds and quotes between them.
  * @param {Pick<Lesson, "media">} lesson
  * @param {Card} card
- * @returns {({ text: string } | Shown)[]}
+ * @returns {({ text: string } | Shown | Quoted)[]}
  */
 export function cardFlow(lesson, card) {
   /** @param {number} after */
   const shownAfter = (after) =>
-    shownAt(lesson, (at) => at.card === card.id && at.after === after);
+    standingAt(lesson, (at) => at.card === card.id && at.after === after);
   return [
     ...shownAfter(0),
     ...card.body.flatMap((text, index) => [{ text }, ...shownAfter(index + 1)]),

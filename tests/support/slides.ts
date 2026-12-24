@@ -3,6 +3,7 @@
 import type {
   Drawing,
   Question,
+  Quote,
   Sound,
   Staves,
 } from "../../src/shared/lessons/types.d.ts";
@@ -45,6 +46,35 @@ export const CHORD: Staves = {
     { say: "With G it is C major.", abc: "L:1/1\nK:C\n[CEG]" },
   ],
 };
+
+/** A made-up passage with a line break, a formula in two rows and a listing. */
+export const PASSAGE: Quote = {
+  source: 0,
+  by: "Ada Shelf and Ben Stack",
+  where: "Section 2, page 4",
+  text: [
+    "<strong>Lemma 7.</strong> A <em>shelf</em> is a pair (𝛾<sub>0</sub>, 𝜑), where\n𝛾 : Γ counts its books.",
+    {
+      formula: [
+        ["(𝜑 ∘ add<sub>Γ</sub>)(𝛾)", "= 𝜑(𝛾 + 1)"],
+        ["", "= 𝛾<sup>2</sup>"],
+      ],
+    },
+    { lines: "for book in shelf\n  read(book)" },
+    "This holds for 1 &lt; <em>n</em>.",
+  ],
+};
+
+/** The demo lesson with this quote on its first Card, after `after` paragraphs. */
+export function quotedOnFirstCard(
+  lesson: AuthoredLesson,
+  quote: unknown = PASSAGE,
+  after = 1,
+): AuthoredLesson {
+  const card = lesson.concepts[0].cards[0].id;
+  const entry = { at: { card, after }, quote: structuredClone(quote) };
+  return Object.assign(lesson, { media: [entry] });
+}
 
 /** The demo lesson with these Slides on its first Card, after `after` paragraphs. */
 export function onFirstCard(
@@ -98,6 +128,14 @@ function sound(value: unknown) {
   };
 }
 
+/** Put this quote in place of the Slides. */
+function quote(value: unknown) {
+  return (entry: Entry) => {
+    Reflect.deleteProperty(entry, "slides");
+    Object.assign(entry, { quote: value });
+  };
+}
+
 /** One broken lesson each: the code, whether the JSON Schema refuses it too, and the change that breaks it. */
 export const BROKEN_SLIDES: [
   code: string,
@@ -108,13 +146,49 @@ export const BROKEN_SLIDES: [
   ) => void,
 ][] = [
   ["media.list", true, (_, lesson) => (lesson.media = {})],
-  ["media.list", true, (entry, lesson) => (lesson.media = Array(101).fill({}))],
+  ["media.list", true, (entry, lesson) => (lesson.media = Array(501).fill({}))],
   ["sound.shape", true, sound({ ...SCALE, volume: 11 })],
   ["sound.shape", true, sound(SCALE.abc)],
   ["sound.abc", true, sound({ say: "No notes." })],
   ["sound.abc", true, sound({ abc: `K:C\n${"C ".repeat(1000)}` })],
   ["sound.say", true, sound({ ...SCALE, say: "" })],
   ["sound.staff", true, sound({ ...SCALE, staff: "hidden" })],
+  ["quote.shape", true, quote({ ...PASSAGE, link: "https://a.example" })],
+  ["quote.shape", true, quote("Words.")],
+  [
+    "quote.place",
+    true,
+    (entry, lesson) => {
+      quote(PASSAGE)(entry);
+      entry.at = { question: lesson.questions[0].id };
+    },
+  ],
+  ["quote.source", false, quote({ ...PASSAGE, source: 99 })],
+  ["quote.by", true, quote({ ...PASSAGE, by: undefined })],
+  ["quote.where", true, quote({ ...PASSAGE, where: " " })],
+  ["quote.where", true, quote({ ...PASSAGE, where: "x".repeat(201) })],
+  ["quote.text", true, quote({ ...PASSAGE, text: "Words." })],
+  ["quote.text", true, quote({ ...PASSAGE, text: [] })],
+  ["quote.text", true, quote({ ...PASSAGE, text: [{ formula: "a = b" }] })],
+  ["quote.text", true, quote({ ...PASSAGE, text: [{ formula: [] }] })],
+  ["quote.text", true, quote({ ...PASSAGE, text: [{ formula: [["", ""]] }] })],
+  ["quote.text", true, quote({ ...PASSAGE, text: ["a", { lines: "" }] })],
+  [
+    "quote.text",
+    true,
+    quote({ ...PASSAGE, text: [{ lines: "a", language: "js" }] }),
+  ],
+  [
+    "quote.text.markup",
+    false,
+    quote({ ...PASSAGE, text: ["a", { lines: "<script>" }] }),
+  ],
+  [
+    "quote.text.markup",
+    false,
+    quote({ ...PASSAGE, text: [{ formula: [["<em>a", "= b</em>"]] }] }),
+  ],
+  ["media.entry", true, (entry) => Object.assign(entry, { quote: PASSAGE })],
   ["media.entry", true, (entry) => Object.assign(entry, { sound: {} })],
   ["media.entry", true, (entry) => Reflect.deleteProperty(entry, "slides")],
   ["media.at", true, (entry) => (entry.at.after = -1)],

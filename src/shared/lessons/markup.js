@@ -17,12 +17,12 @@ export const MARKUP_COLORS = [
 
 /** What an author may write, for messages and documents. */
 export const MARKUP_ALLOWED =
-  '<code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">';
+  '<code>, <em>, <strong>, <sub>, <sup>, <span data-color="red"> and <mark data-color="yellow">';
 
 const COLOR = `(?: data-color="(?:${MARKUP_COLORS.join("|")})")`;
 /** One allowed tag, where it starts. A span always names its color; a mark may. */
 const TAG = new RegExp(
-  `<(?:(code|em|strong)|(span)${COLOR}|(mark)${COLOR}?|/(code|em|strong|span|mark))>`,
+  `<(?:(code|em|strong|sub|sup)|(span)${COLOR}|(mark)${COLOR}?|/(code|em|strong|sub|sup|span|mark))>`,
   "y",
 );
 /** Where HTML would start a tag, a comment or a declaration. A `<` before a space or a digit is text. */

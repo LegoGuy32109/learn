@@ -4,7 +4,7 @@ One file. The site validates and stores it; nothing else is authored. This
 reference is rendered from the JSON Schema served at https://learn.joshhale.me/api/v1/schemas/lesson/v1,
 so the field names and counts below are the server's own.
 
-One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change, and the notes of a Sound) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.
+One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change, the source of a quote, and the notes of a Sound) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.
 
 ## Shape
 
@@ -168,7 +168,7 @@ slugs local to their Concept.
 | `concepts` | yes | array of [concept](#concept) (min 1) | Concepts in teaching order. Each owns its Cards, shared option set, misconceptions and one Pool ID. |
 | `questions` | yes | array of [question](#question) (min 4) | All Questions, top level, each naming its Concept and that Concept's Pool. Every Pool needs at least three drawable Questions and one reserved Question. |
 | `sources` | yes | array of [source](#source) (min 1) | Structured sources the lesson was authored from. |
-| `media` | no | array of [media](#media) (max 100) | Optional. Slides and Sounds, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. Two at one place show in the order of this list. At most 3 on a Card, 2 in a Question and 1 in a feedback or an option. |
+| `media` | no | array of [media](#media) (max 500) | Optional. Slides, Sounds and quotes, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. A quote stands on a Card only. Two at one place show in the order of this list. At most 3 Slides and Sounds on a Card, 2 in a Question and 1 in a feedback or an option. |
 | `provenance` | yes | [provenance](#provenance) |  |
 
 Unknown top-level fields are rejected by the schema as likely typos. The
@@ -241,13 +241,55 @@ Unknown fields are rejected by the schema as likely typos.
 | --- | --- | --- | --- |
 | `id` | yes | [uuid](#uuid) |  |
 | `heading` | yes | [text](#text) | The Card's one idea. It takes the same markup as body. |
-| `body` | yes | array of [text](#text) (min 1) | Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first. |
+| `body` | yes | array of [text](#text) (min 1) | Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <sub>, <sup>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. The literal words of a source go in a quote in media instead, and those can be many. Write at least two paragraphs; the corrective view shows only the first. |
 
 Unknown fields are rejected by the schema as likely typos.
 
 ### media
 
-The `type` selects exactly one variant: [slidesEntry](#slidesentry), [soundEntry](#soundentry). A field that belongs to no variant is rejected.
+The `type` selects exactly one variant: [slidesEntry](#slidesentry), [soundEntry](#soundentry), [quoteEntry](#quoteentry). A field that belongs to no variant is rejected.
+
+### quoteEntry
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `at` | yes | [onCard](#oncard) |  |
+| `quote` | yes | [quote](#quote) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### quote
+
+Literal words of a source, shown apart from the Card's own words with its title and authors. They can be long: they do not count toward the 200 words of a Card.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `source` | yes | integer | Which source: its place in the list sources, 0 for the first. |
+| `by` | yes | string (non-empty) | Who wrote the words: the authors, or the organization behind them. The learner sees it with the title of the source. |
+| `where` | yes | string (non-empty) | Where in the source the words are, such as Section 3.1, page 10. |
+| `text` | yes | array of any (min 1) | The words exactly as the source has them, one string for each paragraph, as long as they are. A line break in a string stays. The markup is the same as in body: <sub> and <sup> for formulas, and a highlight for what to look at. |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### quotedFormula
+
+A formula on lines of its own. Pieces at the same place in their rows stand under each other: the first ends where the second starts, so split a row before its =. A wide one scrolls sideways.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `formula` | yes | array of array of string (min 1) (min 1) |  |
+
+Unknown fields are rejected by the schema as likely typos.
+
+### quotedLines
+
+Code or a table: every space and line stays, letters are equally wide, and a long line scrolls sideways.
+
+| Field | Required | Type | Meaning |
+| --- | --- | --- | --- |
+| `lines` | yes | [text](#text) |  |
+
+Unknown fields are rejected by the schema as likely typos.
 
 ### slidesEntry
 

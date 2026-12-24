@@ -17,6 +17,7 @@ import {
   readDrawing,
 } from "../lessons/drawing.js";
 import { MARKUP_ALLOWED, markupProblems } from "../lessons/markup.js";
+import { quotedText } from "../lessons/quote.js";
 import { ABC_CHARACTERS, tuneProblems, tuneWords } from "../lessons/tune.js";
 
 const UUID_V4 =
@@ -44,8 +45,10 @@ export const DRAWABLE_MIN = 3;
 /** The most Slides and Sounds on a Card, under the text of a Question, and in a lesson. */
 export const CARD_MEDIA_MAX = 3;
 export const QUESTION_MEDIA_MAX = 2;
-export const LESSON_MEDIA_MAX = 100;
+export const LESSON_MEDIA_MAX = 500;
 export const SAY_MAX = 300;
+/** The most characters in the credit of a quote, and in where it stands in its source. */
+export const CREDIT_MAX = 200;
 const UNBOUND_REFERENCE =
   /\b(the (second|third|other|above|former|latter)|besides the|other than the|this approach|as mentioned|that same|the previous)\b/i;
 
@@ -271,7 +274,7 @@ function markupMessage(value) {
  * @param {Report} report
  * @param {unknown} raw
  * @param {number} index
- * @param {{ conceptIds: Set<string>, poolIds: Set<string>, cardIds: Set<string>, said: Map<string, string> }} lesson
+ * @param {{ conceptIds: Set<string>, poolIds: Set<string>, cardIds: Set<string>, said: Map<string, string>, quoted: Map<string, string> }} lesson
  * @returns {ConceptFacts}
  */
 function resolveConcept(report, raw, index, lesson) {
@@ -412,7 +415,8 @@ function resolveConcept(report, raw, index, lesson) {
       );
       return;
     }
-    paragraphs.push(...body);
+    const quoted = lesson.quoted.get(String(card.id)) ?? "";
+    paragraphs.push(...body, quoted);
     body.forEach((paragraph, paragraphIndex) => {
       const markup = markupMessage(paragraph);
       if (markup) {
@@ -425,17 +429,21 @@ function resolveConcept(report, raw, index, lesson) {
     });
     if (uuid(card.id)) cardParagraphs.set(card.id, body.length);
     const said = lesson.said.get(String(card.id)) ?? "";
+    // The most is for the author's own words, and the least is for what there is to read.
     const words = wordCount(`${body.join(" ")} ${said}`);
-    if (words < CARD_WORDS_MIN || words > CARD_WORDS_MAX) {
+    const read = words + (quoted ? wordCount(quoted) : 0);
+    if (read < CARD_WORDS_MIN || words > CARD_WORDS_MAX) {
       report.error(
         "card.words",
         `${cardPath}/body`,
         `Card is ${words} words${
           said ? ", with the sentences on its Slides" : ""
-        }; write ${CARD_WORDS_MIN} to ${CARD_WORDS_MAX}.`,
+        }${
+          quoted ? " and without its quotes" : ""
+        }; write ${CARD_WORDS_MIN} to ${CARD_WORDS_MAX}. The literal words of a source go in a quote, which can be long.`,
       );
     }
-    if (body.length < 2) {
+    if (body.length < 2 && !quoted) {
       report.warning(
         "card.paragraphs.single",
         `${cardPath}/body`,
@@ -793,6 +801,33 @@ function saidOnCards(media) {
   return said;
 }
 
+/**
+ * The words of a quote as the reader sees them, tags left out.
+ * @param {unknown} raw
+ */
+function wordsOfQuote(raw) {
+  const parts = object(raw)?.text;
+  return (Array.isArray(parts) ? parts : [])
+    .filter(quotePart)
+    .map(quotedText)
+    .join(" ")
+    .replace(/<[^<>]+>/g, "");
+}
+
+/** The words quoted on each Card. @param {unknown} media @returns {Map<string, string>} */
+function quotedOnCards(media) {
+  /** @type {Map<string, string>} */
+  const quoted = new Map();
+  for (const raw of Array.isArray(media) ? media : []) {
+    const entry = object(raw);
+    const card = object(entry?.at)?.card;
+    const words = wordsOfQuote(entry?.quote);
+    if (typeof card !== "string" || !words) continue;
+    quoted.set(card, `${quoted.get(card) ?? ""} ${words}`.trim());
+  }
+  return quoted;
+}
+
 /** @param {Record<string, unknown>} record @param {string[]} allowed */
 function onlyKeys(record, allowed) {
   return Object.keys(record).every((key) => allowed.includes(key));
@@ -809,6 +844,7 @@ function within(value, [least, most]) {
  * @property {Map<string, number>} cards  Card ID -> how many paragraphs it has
  * @property {Map<string, QuestionFacts>} questions  by Question ID
  * @property {Map<string, ConceptFacts>} concepts  by Concept ID
+ * @property {number} sources  How many sources the lesson names
  */
 
 /**
@@ -973,7 +1009,12 @@ function resolveMedia(report, media, places, readNotes) {
   media.forEach((raw, index) => {
     const path = `/media/${index}`;
     const entry = object(raw);
-    const component = entry && "sound" in entry ? "sound" : "slides";
+    const component =
+      entry && "quote" in entry
+        ? "quote"
+        : entry && "sound" in entry
+          ? "sound"
+          : "slides";
     if (
       !entry ||
       !onlyKeys(entry, ["at", component]) ||
@@ -982,12 +1023,23 @@ function resolveMedia(report, media, places, readNotes) {
       report.error(
         "media.entry",
         path,
-        "An entry has at, which says where it shows, and either slides or sound, and nothing else.",
+        "An entry has at, which says where it shows, and one of slides, sound and quote, and nothing else.",
       );
       return;
     }
     const place = resolvePlace(report, entry.at, `${path}/at`, places);
     const at = object(entry.at) ?? {};
+    if (component === "quote") {
+      if (place && place.kind !== "card") {
+        report.error(
+          "quote.place",
+          `${path}/at`,
+          "A quote stands on a Card: { card, after }.",
+        );
+      }
+      resolveQuote(report, entry.quote, `${path}/quote`, places.sources);
+      return;
+    }
     if (place) {
       const count = (counts.get(place.key) ?? 0) + 1;
       counts.set(place.key, count);
@@ -1068,6 +1120,90 @@ function resolveMedia(report, media, places, readNotes) {
     }
   }
   return sounds;
+}
+
+/**
+ * Literal words of a source on a Card. Nobody can check here that they are literal: the author says so
+ * by putting them in a quote, and the reader sees them under the name of the source.
+ * @param {Report} report
+ * @param {unknown} raw
+ * @param {string} path
+ * @param {number} sources  How many the lesson names
+ */
+function resolveQuote(report, raw, path, sources) {
+  const quote = object(raw);
+  if (!quote || !onlyKeys(quote, ["source", "by", "where", "text"])) {
+    report.error(
+      "quote.shape",
+      path,
+      "quote is { source, by, where, text } and nothing else.",
+    );
+    return;
+  }
+  const { source, by, where, text: parts } = quote;
+  if (
+    typeof source !== "number" ||
+    !Number.isInteger(source) ||
+    source < 0 ||
+    source >= sources
+  ) {
+    report.error(
+      "quote.source",
+      `${path}/source`,
+      `source is the place of the source in the list sources, 0 for the first. The list has ${sources}.`,
+    );
+  }
+  if (!text(by) || by.length > CREDIT_MAX) {
+    report.error(
+      "quote.by",
+      `${path}/by`,
+      `by names who wrote the words: the authors, or the organization behind them, 1 to ${CREDIT_MAX} characters.`,
+    );
+  }
+  if (!text(where) || where.length > CREDIT_MAX) {
+    report.error(
+      "quote.where",
+      `${path}/where`,
+      `where says where in the source the words are, such as "Section 3.1, page 10", 1 to ${CREDIT_MAX} characters.`,
+    );
+  }
+  if (!Array.isArray(parts) || !parts.length || !parts.every(quotePart)) {
+    report.error(
+      "quote.text",
+      `${path}/text`,
+      'text is a list of parts: a string for a paragraph, { "formula": [["left", "= right"], ["", "= next"]] } for a displayed formula, its rows and in each the pieces that stand under each other, or { "lines": "..." } for code whose lines and spaces have to stay.',
+    );
+    return;
+  }
+  parts.forEach((part, index) => {
+    // Each piece of a formula is on the page by itself, so it closes its own tags.
+    const pieces =
+      typeof part === "object" && "formula" in part
+        ? part.formula.flat()
+        : [quotedText(part)];
+    const [markup] = pieces.map(markupMessage).filter((one) => one !== null);
+    if (markup) {
+      report.error("quote.text.markup", `${path}/text/${index}`, markup);
+    }
+  });
+}
+
+/** @param {unknown} part @returns {part is import("../lessons/types.d.ts").Quote["text"][number]} */
+function quotePart(part) {
+  const block = object(part);
+  if (!block) return text(part);
+  if (onlyKeys(block, ["lines"])) return text(block.lines);
+  return (
+    onlyKeys(block, ["formula"]) &&
+    Array.isArray(block.formula) &&
+    block.formula.length > 0 &&
+    block.formula.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.some(text) &&
+        row.every((piece) => typeof piece === "string"),
+    )
+  );
 }
 
 /** The words of a Sound that show before the answer. With staff after, none do. @param {unknown} raw */
@@ -1348,6 +1484,23 @@ function normalizeMedia(entry) {
       },
     };
   }
+  if ("quote" in entry) {
+    const { source, by, where, text: parts } = entry.quote;
+    return {
+      at: entry.at,
+      quote: {
+        source,
+        by: by.trim(),
+        where: where.trim(),
+        text: parts.map((part) => {
+          if (typeof part === "string") return tidyNotes(part);
+          if ("lines" in part) return { lines: tidyLines(part.lines) };
+          const rows = part.formula;
+          return { formula: rows.map((row) => row.map((one) => one.trim())) };
+        }),
+      },
+    };
+  }
   const { slides } = entry;
   /** @param {{ say: string } | { alt: string }} step */
   const words = (step) =>
@@ -1371,12 +1524,20 @@ function normalizeMedia(entry) {
   };
 }
 
-/** ABC without the spaces around its lines. @param {string} abc */
-function tidyNotes(abc) {
-  return abc
+/** Text without the spaces around its lines. @param {string} value */
+function tidyNotes(value) {
+  return value
     .trim()
     .split(/\s*\r?\n\s*/)
     .join("\n");
+}
+
+/** Lines as they are, without what nobody sees: spaces at their end and empty lines around them. @param {string} value */
+function tidyLines(value) {
+  return value
+    .replaceAll("\r\n", "\n")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/^\n+|\n+$/g, "");
 }
 
 /** @param {import("../lessons/types.d.ts").ConceptInput} concept */
@@ -1557,6 +1718,7 @@ export async function resolveLesson(input, readNotes) {
     poolIds: new Set(),
     cardIds: new Set(),
     said: saidOnCards(source.media),
+    quoted: quotedOnCards(source.media),
   };
   /** @type {Map<string, ConceptFacts>} */
   const byConcept = new Map();
@@ -1628,6 +1790,7 @@ export async function resolveLesson(input, readNotes) {
       ),
       questions: byQuestion,
       concepts: byConcept,
+      sources: sources.length,
     },
     readNotes,
   );
@@ -1757,7 +1920,7 @@ export const lessonSchema = /** @type {const} */ ({
   $id: "https://learn.joshhale.me/api/v1/schemas/lesson/v1",
   title: "learn.joshhale.me lesson/v1",
   description:
-    "One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change, and the notes of a Sound) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.",
+    "One lesson document authored by an external agent. This schema is necessary but not sufficient: it fixes shapes, counts and patterns. Rules that span items (option IDs named by MCQ keys and maps, Card membership, word counts, option-length ratio, the lesson-wide key-length rule, numeric answers covered by Cards, three drawable Questions and one reserved Question per Pool, what a drawing may hold and the parts its slides change, the source of a quote, and the notes of a Sound) are checked by the resolver at POST /api/v1/lesson-resolutions and by the downloadable validator. Every rule has a diagnostic code listed at /api/v1/diagnostics.",
   type: "object",
   additionalProperties: false,
   required: [
@@ -1813,7 +1976,7 @@ export const lessonSchema = /** @type {const} */ ({
       type: "array",
       maxItems: LESSON_MEDIA_MAX,
       items: { $ref: "#/$defs/media" },
-      description: `Optional. Slides and Sounds, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. Two at one place show in the order of this list. At most ${CARD_MEDIA_MAX} on a Card, ${QUESTION_MEDIA_MAX} in a Question and 1 in a feedback or an option.`,
+      description: `Optional. Slides, Sounds and quotes, each with its place: between the paragraphs of a Card, in a Question, under its feedback or on an option. A quote stands on a Card only. Two at one place show in the order of this list. At most ${CARD_MEDIA_MAX} Slides and Sounds on a Card, ${QUESTION_MEDIA_MAX} in a Question and 1 in a feedback or an option.`,
     },
     provenance: { $ref: "#/$defs/provenance" },
   },
@@ -1931,12 +2094,96 @@ export const lessonSchema = /** @type {const} */ ({
           minItems: 1,
           items: { $ref: "#/$defs/text" },
           description:
-            'Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. Write at least two paragraphs; the corrective view shows only the first.',
+            'Paragraphs. Inline markup is limited to <code>, <em>, <strong>, <sub>, <sup>, <span data-color="red"> and <mark data-color="yellow">, with the colors red, orange, yellow, green, blue and purple; write &lt; for a literal <. The resolver refuses any other tag or attribute. 80 to 200 words across the Card after tags are stripped. The literal words of a source go in a quote in media instead, and those can be many. Write at least two paragraphs; the corrective view shows only the first.',
         },
       },
     },
     media: {
-      oneOf: [{ $ref: "#/$defs/slidesEntry" }, { $ref: "#/$defs/soundEntry" }],
+      oneOf: [
+        { $ref: "#/$defs/slidesEntry" },
+        { $ref: "#/$defs/soundEntry" },
+        { $ref: "#/$defs/quoteEntry" },
+      ],
+    },
+    quoteEntry: {
+      type: "object",
+      additionalProperties: false,
+      required: ["at", "quote"],
+      properties: {
+        at: { $ref: "#/$defs/onCard" },
+        quote: { $ref: "#/$defs/quote" },
+      },
+    },
+    quote: {
+      type: "object",
+      additionalProperties: false,
+      required: ["source", "by", "where", "text"],
+      description:
+        "Literal words of a source, shown apart from the Card's own words with its title and authors. They can be long: they do not count toward the 200 words of a Card.",
+      properties: {
+        source: {
+          type: "integer",
+          minimum: 0,
+          description:
+            "Which source: its place in the list sources, 0 for the first.",
+        },
+        by: {
+          type: "string",
+          minLength: 1,
+          maxLength: CREDIT_MAX,
+          pattern: "\\S",
+          description:
+            "Who wrote the words: the authors, or the organization behind them. The learner sees it with the title of the source.",
+        },
+        where: {
+          type: "string",
+          minLength: 1,
+          maxLength: CREDIT_MAX,
+          pattern: "\\S",
+          description:
+            "Where in the source the words are, such as Section 3.1, page 10.",
+        },
+        text: {
+          type: "array",
+          minItems: 1,
+          items: {
+            oneOf: [
+              { $ref: "#/$defs/text" },
+              { $ref: "#/$defs/quotedFormula" },
+              { $ref: "#/$defs/quotedLines" },
+            ],
+          },
+          description:
+            "The words exactly as the source has them, one string for each paragraph, as long as they are. A line break in a string stays. The markup is the same as in body: <sub> and <sup> for formulas, and a highlight for what to look at.",
+        },
+      },
+    },
+    quotedFormula: {
+      type: "object",
+      additionalProperties: false,
+      required: ["formula"],
+      description:
+        "A formula on lines of its own. Pieces at the same place in their rows stand under each other: the first ends where the second starts, so split a row before its =. A wide one scrolls sideways.",
+      properties: {
+        formula: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "array",
+            minItems: 1,
+            contains: { $ref: "#/$defs/text" },
+            items: { type: "string" },
+          },
+        },
+      },
+    },
+    quotedLines: {
+      type: "object",
+      additionalProperties: false,
+      required: ["lines"],
+      description:
+        "Code or a table: every space and line stays, letters are equally wide, and a long line scrolls sideways.",
+      properties: { lines: { $ref: "#/$defs/text" } },
     },
     slidesEntry: {
       type: "object",

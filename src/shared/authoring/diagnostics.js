@@ -195,7 +195,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The Card heading holds a tag or attribute outside the markup rule, or a tag without its pair.",
-    fix: 'Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
+    fix: 'Use only <code>, <em>, <strong>, <sub>, <sup>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
   },
   {
     code: "card.body.paragraphs",
@@ -212,7 +212,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "A Card paragraph holds a tag or attribute outside the markup rule, or a tag without its pair.",
-    fix: 'Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
+    fix: 'Use only <code>, <em>, <strong>, <sub>, <sup>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
   },
   {
     code: "card.words",
@@ -220,8 +220,8 @@ export const DIAGNOSTICS = [
     path: "/concepts/<i>/cards/<j>/body",
     schema: false,
     meaning:
-      "The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count.",
-    fix: "Write 80 to 200 words across the Card's paragraphs and the sentences on its Slides.",
+      "The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count. The words of a quote count toward the 80 and never toward the 200.",
+    fix: "Write 80 to 200 words across the Card's paragraphs and the sentences on its Slides. Put the literal words of a source in a quote, which can be long.",
   },
   {
     code: "card.paragraphs.single",
@@ -360,7 +360,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The feedback of a numeric or short Question holds a tag or attribute outside the markup rule, or a tag without its pair.",
-    fix: 'Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
+    fix: 'Use only <code>, <em>, <strong>, <sub>, <sup>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
   },
 
   // MCQ.
@@ -414,7 +414,7 @@ export const DIAGNOSTICS = [
     schema: false,
     meaning:
       "The feedback of an MCQ option holds a tag or attribute outside the markup rule, or a tag without its pair.",
-    fix: 'Use only <code>, <em>, <strong>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
+    fix: 'Use only <code>, <em>, <strong>, <sub>, <sup>, <span data-color="red"> and <mark data-color="yellow">, close each one, write &lt; for a literal <, and put a link in sources.',
   },
   {
     code: "mcq.map.missing",
@@ -540,6 +540,66 @@ export const DIAGNOSTICS = [
     fix: "Add drawable Questions to the Pool until it has at least three, plus one reserved.",
   },
 
+  // Quotes.
+  {
+    code: "quote.shape",
+    severity: "error",
+    path: "/media/<i>/quote",
+    schema: true,
+    meaning:
+      "quote is not an object with source, by, where and text, or has another property.",
+    fix: "Send source, by, where and text, and nothing else.",
+  },
+  {
+    code: "quote.place",
+    severity: "error",
+    path: "/media/<i>/at",
+    schema: true,
+    meaning: "The quote stands somewhere else than on a Card.",
+    fix: "Use { card, after }.",
+  },
+  {
+    code: "quote.source",
+    severity: "error",
+    path: "/media/<i>/quote/source",
+    schema: false,
+    meaning: "No entry of sources has this number.",
+    fix: "Add the source to sources and send its place in that list, 0 for the first.",
+  },
+  {
+    code: "quote.by",
+    severity: "error",
+    path: "/media/<i>/quote/by",
+    schema: true,
+    meaning: "by is missing, blank or longer than 200 characters.",
+    fix: "Name the authors, or the organization behind the source. Shorten a long list with et al.",
+  },
+  {
+    code: "quote.where",
+    severity: "error",
+    path: "/media/<i>/quote/where",
+    schema: true,
+    meaning: "where is missing, blank or longer than 200 characters.",
+    fix: "Say where in the source the words are, such as Section 3.1, page 10.",
+  },
+  {
+    code: "quote.text",
+    severity: "error",
+    path: "/media/<i>/quote/text",
+    schema: true,
+    meaning:
+      "text is not a list of parts, each a non-empty string, { formula } with rows of pieces, or { lines }.",
+    fix: "Send one string for each paragraph, { formula: [[left, = right]] } for a displayed formula, and { lines } for code whose lines and spaces have to stay.",
+  },
+  {
+    code: "quote.text.markup",
+    severity: "error",
+    path: "/media/<i>/quote/text/<j>",
+    schema: false,
+    meaning:
+      "The quote holds a tag or attribute outside the markup rule, or a tag without its pair.",
+    fix: 'Use only <code>, <em>, <strong>, <sub>, <sup>, <span data-color="red"> and <mark data-color="yellow">, close each one, and write &lt; for a literal <.',
+  },
   // Sounds.
   {
     code: "sound.shape",
@@ -590,7 +650,7 @@ export const DIAGNOSTICS = [
     severity: "error",
     path: "/media",
     schema: true,
-    meaning: "media is not an array, or has more than 100 entries.",
+    meaning: "media is not an array, or has more than 500 entries.",
     fix: "Send an array of entries, or leave media out.",
   },
   {
@@ -599,8 +659,8 @@ export const DIAGNOSTICS = [
     path: "/media/<i>",
     schema: true,
     meaning:
-      "An entry has neither slides nor sound, has both, or has a property that is not in the contract.",
-    fix: "Send at and one of the two, and nothing else.",
+      "An entry has none of slides, sound and quote, has more than one, or has a property that is not in the contract.",
+    fix: "Send at and one of the three, and nothing else.",
   },
   {
     code: "media.at",
@@ -656,7 +716,7 @@ export const DIAGNOSTICS = [
     path: "/media/<i>",
     schema: false,
     meaning:
-      "The place already has as many as it can: three on a Card, two in a Question, one in a feedback or an option.",
+      "The place already has as many as it can: three Slides and Sounds on a Card, two in a Question, one in a feedback or an option.",
     fix: "Join two sets into one with more slides, or move one.",
   },
   {

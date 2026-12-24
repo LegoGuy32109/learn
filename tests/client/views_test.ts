@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import { hostileLesson } from "../support/hostile-lesson.ts";
 import {
   afterFooterView,
+  clampedCardView,
   drillRailView,
   drillSummaryView,
   railView,
@@ -21,10 +22,13 @@ import {
   everywhere,
   ofType,
   onFirstCard,
+  PASSAGE,
+  quotedOnFirstCard,
   SCALE,
 } from "../support/slides.ts";
 import type { Lesson, Question } from "../../src/shared/lessons/types.d.ts";
 import { DEMO_LESSON } from "../support/demo-lesson.ts";
+import { quotedText } from "../../src/shared/lessons/quote.js";
 import { reduceDrill } from "../../src/shared/learning/drill.js";
 
 /** Every surface of the learning shell, for every Card and every way to answer every Question. */
@@ -133,6 +137,48 @@ test("Slides stand after the paragraphs their place names, with every sentence o
     }
     expect(below.match(/class="picture"/g)).toHaveLength(1);
   }
+});
+
+test("a quote stands apart under the name of its source, with its lines kept", () => {
+  const lesson = quotedOnFirstCard(structuredClone(DEMO_LESSON)) as Lesson;
+  lesson.sources[0].title = "A <b>paper</b>";
+  const html = firstCard(lesson);
+  const [above, quoted] = html.split('<figure class="quoted">');
+  expect(above.match(/<p data-part>/g)).toHaveLength(1);
+  expect(quoted).toContain("<cite>A &lt;b&gt;paper&lt;/b&gt;</cite>");
+  // The title and the place are always there, and the rest of the credit opens.
+  const [line, rest] = quoted.split("</summary>");
+  expect(line).toContain('<span class="where">Section 2, page 4</span>');
+  expect(line).not.toContain("Ada Shelf");
+  expect(rest).toContain("<p>Ada Shelf and Ben Stack</p>");
+  expect(rest).toContain(`<p>${lesson.sources[0].locator}</p>`);
+  expect(quoted).toContain("(𝛾<sub>0</sub>, 𝜑), where\n𝛾 : Γ");
+  expect(quoted).toContain(
+    '<pre data-part tabindex="0">for book in shelf\n  read',
+  );
+  // Without its tags a formula is the text that a comment on it quotes.
+  const words = html.replaceAll(/<[^>]+>/g, "");
+  expect(words).toContain(
+    quotedText(PASSAGE.text[1]).replaceAll(/<[^>]+>/g, ""),
+  );
+  // A lesson that lost its list of sources still shows the words.
+  Reflect.deleteProperty(lesson, "sources");
+  expect(firstCard(lesson)).toContain("This holds for");
+});
+
+test("beside feedback a quote folds with the rest of the Card", () => {
+  const quoted = quotedOnFirstCard(
+    structuredClone(DEMO_LESSON),
+    PASSAGE,
+    0,
+  ) as Lesson;
+  const [shown, folded] = clampedCardView(
+    quoted,
+    quoted.concepts[0].cards[0],
+  ).split("<details");
+  expect(shown.match(/<p data-part>/g)).toHaveLength(1);
+  expect(shown).not.toContain("quoted");
+  expect(folded).toContain('<figure class="quoted">');
 });
 
 test("one slide is one picture, without arrows or dots", () => {

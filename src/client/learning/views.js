@@ -7,6 +7,7 @@
 /** @typedef {import("../../shared/lessons/types.js").Question} Question */
 /** @typedef {import("../../shared/lessons/types.js").Slides} Slides */
 /** @typedef {import("../../shared/lessons/types.js").Sound} Sound */
+/** @typedef {import("../../shared/lessons/types.js").Quote} Quote */
 /** @typedef {ReturnType<typeof cardFlow>} CardFlow */
 /** @typedef {import("../../shared/lessons/lesson.js").Shown} Shown */
 // Renders the Card, Question, feedback, corrective and summary views of the learning shell.
@@ -31,22 +32,68 @@ import {
   escape,
   icon,
   PLAY,
+  QUOTE,
 } from "../ui/controls.js";
 
 /**
- * A Card's paragraphs, Slides and Sounds. An agent wrote them, so only the markup in `markup.js` and
+ * A Card's paragraphs, Slides, Sounds and quotes. An agent wrote them, so only the markup in `markup.js` and
  * the drawings of `drawing.js` reach the page as HTML. `data-part` marks the text of a Card that a comment
- * can be about: the heading, then each paragraph and each sentence on a slide, in reading order.
+ * can be about: the heading, then each paragraph, each sentence on a slide and each part of a quote, in
+ * reading order.
  * @param {Lesson} lesson
  * @param {CardFlow} flow
  */
 export function cardParts(lesson, flow) {
   return flow
-    .map((part) =>
-      "text" in part
-        ? `<p data-part>${renderMarkup(part.text)}</p>`
-        : mediaView(lesson, part),
-    )
+    .map((part) => {
+      if ("text" in part) return `<p data-part>${renderMarkup(part.text)}</p>`;
+      if ("quote" in part) return quoteView(lesson, part.quote);
+      return mediaView(lesson, part);
+    })
+    .join("");
+}
+
+/**
+ * Literal words of a source, set apart by a line at their side. On top is one small line, what they are
+ * from and where in it they are, and choosing it shows who wrote them and how to find the source.
+ * @param {Lesson} lesson
+ * @param {Quote} quote
+ */
+function quoteView(lesson, { source, by, where, text }) {
+  const from = lesson.sources?.[source];
+  const title = from ? `<cite>${escape(from.title)}</cite>` : "";
+  const found = from ? `<p>${escape(from.locator)}</p>` : "";
+  const credit = `<details class="credit"><summary>${icon(QUOTE)}<span class="from"><span class="sr">Quoted from </span>${title}<span class="where">${escape(where)}</span></span>${icon(CHEVRON)}</summary><p>${escape(by)}</p>${found}</details>`;
+  const parts = text.map((part) => {
+    if (typeof part === "string") {
+      return `<p data-part>${renderMarkup(part)}</p>`;
+    }
+    // These scroll sideways, so the keyboard has to reach them.
+    return "lines" in part
+      ? `<pre data-part tabindex="0">${renderMarkup(part.lines)}</pre>`
+      : `<div class="formula" data-part tabindex="0"><div>${formulaRows(part.formula)}</div></div>`;
+  });
+  return `<figure class="quoted"><figcaption>${credit}</figcaption><blockquote>${parts.join("")}</blockquote></figure>`;
+}
+
+/** The number of a formula, such as (12), which stands a little apart from it. */
+const NUMBER = /^\(\d+[a-z]?\)$/;
+
+/**
+ * The rows of a formula, with its pieces under each other. The space after a piece and the line break
+ * after a row are only for its text, which a comment quotes: `quotedText` in quote.js reads the same.
+ * @param {string[][]} rows
+ */
+function formulaRows(rows) {
+  return rows
+    .map((row, index) => {
+      const end = index + 1 < rows.length ? "\n" : "";
+      const pieces = row.map(
+        (piece, at) =>
+          `<span${at && NUMBER.test(piece) ? ' class="number"' : ""}>${renderMarkup(piece)}${at + 1 < row.length ? " " : end}</span>`,
+      );
+      return `<div>${pieces.join("")}</div>`;
+    })
     .join("");
 }
 
@@ -65,7 +112,9 @@ function mediaView(lesson, shown) {
  */
 function mediaNumber(lesson, shown) {
   return (lesson.media ?? []).findIndex(
-    (entry) => ("sound" in entry ? entry.sound : entry.slides) === shown,
+    (entry) =>
+      ("sound" in entry && entry.sound === shown) ||
+      ("slides" in entry && entry.slides === shown),
   );
 }
 

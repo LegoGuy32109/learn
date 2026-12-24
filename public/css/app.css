@@ -618,6 +618,170 @@ span.fresh {
 .region > .slides {
   margin: 0;
 }
+/* Literal words of a source. The line runs along all of them, so it shows whose words these are however
+   far the reader has scrolled. */
+.quoted {
+  display: flow-root;
+  margin: 22px 0;
+  padding-left: 14px;
+  border-left: 4px solid var(--a-acc);
+}
+.quoted:last-child {
+  margin-bottom: 0;
+}
+/* The credit is one small line, and still easy to hit. */
+.credit {
+  font-size: calc(var(--a-fs) * 0.82);
+  line-height: 1.45;
+  color: var(--a-ink-3);
+}
+.credit summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: -12px;
+  cursor: pointer;
+  list-style: none;
+}
+.credit summary::-webkit-details-marker {
+  display: none;
+}
+.credit svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--a-acc);
+}
+.credit svg:last-child {
+  color: inherit;
+}
+.credit[open] svg:last-child {
+  transform: rotate(90deg);
+}
+/* A long title gives way to the place in it, until the reader opens the credit. */
+.credit .from {
+  display: flex;
+  flex: 1;
+  gap: 0.35em;
+  min-width: 0;
+}
+.credit cite {
+  overflow: hidden;
+  min-width: 0;
+  font-style: normal;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.credit .where {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.credit cite + .where::before {
+  content: "· ";
+}
+/* It opens downward: its first line stays where it was. */
+.credit[open] summary {
+  align-items: flex-start;
+  padding-top: 12px;
+}
+.credit[open] svg {
+  margin-top: 3px;
+}
+.credit[open] .from {
+  display: block;
+}
+.credit[open] cite,
+.credit[open] .where {
+  white-space: normal;
+}
+.credit[open] .where::before {
+  content: " · ";
+}
+.quoted .credit p {
+  margin: 0 0 2px;
+  color: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+.quoted .credit p:last-child {
+  margin-bottom: 14px;
+}
+.quoted blockquote {
+  margin: 0;
+}
+.quoted blockquote p,
+.quoted pre {
+  white-space: pre-line;
+  color: var(--a-ink);
+}
+.quoted blockquote * + p {
+  margin-top: 14px;
+}
+.quoted pre {
+  margin: 14px 0;
+  padding: 12px;
+  overflow-x: auto;
+  white-space: pre;
+  tab-size: 2;
+  font-family: var(--a-mono);
+  font-size: calc(var(--a-fs) * 0.8);
+  line-height: 1.55;
+  background: var(--a-codebg);
+  border-radius: 6px;
+}
+/* A wide formula scrolls sideways. */
+.quoted .formula {
+  margin: 14px 0;
+  padding: 4px 0;
+  overflow-x: auto;
+  color: var(--a-ink);
+  font-size: 0.94em;
+  line-height: 1.8;
+}
+.quoted .formula > div {
+  display: table;
+  margin: 0 auto;
+}
+.quoted .formula > div > div {
+  display: table-row;
+}
+.quoted .formula span {
+  white-space: nowrap;
+}
+/* As in print, the first piece ends where the second starts. */
+.quoted .formula > div > div > span {
+  display: table-cell;
+  padding-left: 0.35em;
+  text-align: left;
+}
+.quoted .formula > div > div > span.number {
+  padding-left: 1.6em;
+  color: var(--a-ink-2);
+}
+.quoted .formula > div > div > span:first-child {
+  padding-left: 0;
+}
+.quoted .formula > div > div > span:first-child:not(:last-child) {
+  text-align: right;
+}
+.quoted blockquote > :first-child {
+  margin-top: 0;
+}
+.quoted blockquote > :last-child {
+  margin-bottom: 0;
+}
+/* A raised or lowered letter does not push its line away from the others. */
+sub,
+sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
 /* Sound: public/js/sound.js. A staff is drawn in the color of the text around it. */
 .sound {
   margin: 18px 0;
@@ -849,7 +1013,7 @@ span.fresh {
 .corrects .more {
   margin-top: 12px;
 }
-.corrects .more summary {
+.corrects .more > summary {
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -858,16 +1022,16 @@ span.fresh {
   color: var(--a-ink);
   list-style: none;
 }
-.corrects .more summary::before {
+.corrects .more > summary::before {
   content: "+";
   font-family: var(--a-mono);
   margin-right: 9px;
   color: var(--a-ink-3);
 }
-.corrects .more[open] summary::before {
+.corrects .more[open] > summary::before {
   content: "–";
 }
-.corrects .more summary::-webkit-details-marker {
+.corrects .more > summary::-webkit-details-marker {
   display: none;
 }
 .update {

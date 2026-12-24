@@ -5,7 +5,15 @@ import {
   authoredLesson,
   DEMO_LESSON as lesson,
 } from "../support/demo-lesson.ts";
-import { CHORD, DOT, ofType, onFirstCard, SCALE } from "../support/slides.ts";
+import {
+  CHORD,
+  DOT,
+  ofType,
+  onFirstCard,
+  PASSAGE,
+  quotedOnFirstCard,
+  SCALE,
+} from "../support/slides.ts";
 import { readNotes } from "../../src/server/tunes.ts";
 import manifest from "../../fixtures/authoring/manifest.json" with { type: "json" };
 import {
@@ -355,6 +363,81 @@ test("the sentences on Slides count toward the words of their Card", async () =>
     "card.words",
   ]);
   expect(result.diagnostics[0].message).toContain("sentences on its Slides");
+});
+
+/** A quote of so many words. */
+const ofWords = (count: number) => ({
+  ...PASSAGE,
+  text: ["word ".repeat(count).trim()],
+});
+
+test("a quote can be long, and the words of the author still cannot", async () => {
+  const good = await resolveLesson(
+    quotedOnFirstCard(structuredClone(lesson), ofWords(3000)),
+  );
+  assert(good.valid, JSON.stringify(good.diagnostics));
+  expect(good.diagnostics).toStrictEqual([]);
+
+  const wordy = quotedOnFirstCard(structuredClone(lesson), ofWords(3000));
+  wordy.concepts[0].cards[0].body.push("word ".repeat(200));
+  const refused = await resolveLesson(wordy);
+  expect(refused.diagnostics.map(({ code }) => code)).toStrictEqual([
+    "card.words",
+  ]);
+  expect(refused.diagnostics[0].message).toContain("without its quotes");
+});
+
+test("a short introduction is enough for a Card with a quote", async () => {
+  const codes = async (words: number) => {
+    const input = quotedOnFirstCard(structuredClone(lesson), ofWords(words));
+    input.concepts[0].cards[0].body = ["Read how the paper says it. 180"];
+    const { diagnostics } = await resolveLesson(input);
+    return diagnostics.map(({ code }) => code);
+  };
+  expect(await codes(200)).toStrictEqual([]);
+  expect(await codes(20)).toStrictEqual(["card.words"]);
+});
+
+test("a numeric answer can be in a quote", async () => {
+  const { answer, conceptId } = ofType(lesson, "numeric");
+  const strip = (input: AuthoredLesson) => {
+    for (const { id, cards } of input.concepts) {
+      if (id !== conceptId) continue;
+      for (const card of cards) {
+        card.body = card.body.map((text) =>
+          text.replaceAll(String(answer), "many"),
+        );
+      }
+    }
+    return input;
+  };
+  const without = await resolveLesson(strip(structuredClone(lesson)));
+  expect(without.diagnostics.map(({ code }) => code)).toStrictEqual([
+    "numeric.answer.uncovered",
+  ]);
+  const said = { ...PASSAGE, text: [`It takes ${answer}.`] };
+  const quoted = strip(quotedOnFirstCard(structuredClone(lesson), said));
+  expect((await resolveLesson(quoted)).diagnostics).toStrictEqual([]);
+});
+
+test("a quote keeps its line breaks, and the spaces in its listings", async () => {
+  const text = [
+    "  One \r\n  two.  ",
+    { lines: "\n\n  if a  \r\n    b\n\n  c \n\n" },
+  ];
+  const result = await resolveLesson(
+    quotedOnFirstCard(structuredClone(lesson), { ...PASSAGE, text }),
+  );
+  assert(result.valid, JSON.stringify(result.diagnostics));
+  const media = result.normalizedLesson.media ?? [];
+  expect(media[0]).toMatchObject({
+    quote: { text: ["One\ntwo.", { lines: "  if a\n    b\n\n  c" }] },
+  });
+  const again = await resolveLesson({
+    ...result.normalizedLesson,
+    schema: "lesson/v1",
+  });
+  expect(again.fingerprint).toStrictEqual(result.fingerprint);
 });
 
 test("words that show before the answer and name it bring a warning", async () => {

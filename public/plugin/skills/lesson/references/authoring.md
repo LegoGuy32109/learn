@@ -107,12 +107,26 @@ correcting Card clamped to its first paragraph, so a single-paragraph Card has
 nothing to expand (`card.paragraphs.single`).
 
 The heading, the paragraphs and every `feedback` text may use this markup and
-no other: `<code>`, `<em>`, `<strong>`, `<span data-color="red">` for colored
+no other: `<code>`, `<em>`, `<strong>`, `<sub>`, `<sup>`, `<span data-color="red">` for colored
 text and `<mark data-color="yellow">` for a highlight. The colors are red,
 orange, yellow, green, blue and purple. Close every tag. Use color to point at
 one thing, never to carry a meaning the words leave out. Write `&lt;` for a
 literal `<`, as in `Vec&lt;T&gt;`, and put a link in `sources`. The resolver
 refuses everything else (`card.body.markup`).
+
+### Quotes
+
+When the learner wants to read the source itself, such as a section of a paper, put its literal
+words in a quote. It stands between the paragraphs of a Card, with the title of the source, its
+authors and the place in it, and it can be as long as it needs to be. The shape is in the API document,
+under "Quotes".
+
+- Quote exactly, and only what you may use. Your own words never go in a quote: the server cannot
+  tell, and the learner would take them for the author's.
+- Say before a quote what to look for, and after it what it comes to. Those are your words, so they
+  count toward the 200. A Card still teaches one idea, however long its quote is.
+- Split a long passage where you have something to say, and draw its figures as Slides.
+- Ask about what the quote means, not about its wording.
 
 ### Pictures and sounds
 
@@ -249,7 +263,7 @@ Seen, Learned and Retained.
 | `concept.options.ratio` | error | The longest option is more than 1.35 times the length of the shortest, so length signals the key. |
 | `lesson.key.longest` | error | The key is the longest option in more than one third of the lesson's MCQs, so length signals the answer. |
 | `concept.cards.minimum` | error | The Concept has fewer than two Cards. |
-| `card.words` | error | The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count. |
+| `card.words` | error | The Card is under 80 or over 200 words after inline HTML tags are stripped. The sentences on its Slides count. The words of a quote count toward the 80 and never toward the 200. |
 | `card.paragraphs.single` | warning | The Card has one paragraph, so the clamped corrective view has nothing to expand. |
 | `misconception.card` | error | correctingCardId is not the ID of a Card in the same Concept. |
 | `misconception.unused` | error | No MCQ distractor in the Concept maps to this misconception. |
