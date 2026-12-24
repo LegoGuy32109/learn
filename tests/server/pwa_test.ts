@@ -111,7 +111,7 @@ test("the served worker carries the build hash and precache list and is never HT
   assert(precache.includes("/js/app.js"));
   assert(precache.includes("/src/client/learning/flow.js"));
   assert(precache.includes("/src/shared/learning/progress.js"));
-  assert(precache.includes("/icons/icon-192.png"));
+  assert(precache.includes("/icons/books-192.png"));
   assert(precache.includes("/manifest.webmanifest"));
   expect(precache.some((path) => path.startsWith("/api/"))).toStrictEqual(
     false,
