@@ -77,6 +77,9 @@ function quoteView(lesson, { source, by, where, text }) {
   return `<figure class="quoted"><figcaption><span class="label">${icon(QUOTE)}Quoted text</span>${title}<span>${escape(by)}</span><span>${escape(where)}</span></figcaption><blockquote>${parts.join("")}</blockquote>${end}</figure>`;
 }
 
+/** The number of a formula, such as (12), which stands a little apart from it. */
+const NUMBER = /^\(\d+[a-z]?\)$/;
+
 /**
  * The rows of a formula, with its pieces under each other. The space after a piece and the line break
  * after a row are only for its text, which a comment quotes: `quotedText` in quote.js reads the same.
@@ -88,7 +91,7 @@ function formulaRows(rows) {
       const end = index + 1 < rows.length ? "\n" : "";
       const pieces = row.map(
         (piece, at) =>
-          `<span>${renderMarkup(piece)}${at + 1 < row.length ? " " : end}</span>`,
+          `<span${at && NUMBER.test(piece) ? ' class="number"' : ""}>${renderMarkup(piece)}${at + 1 < row.length ? " " : end}</span>`,
       );
       return `<div>${pieces.join("")}</div>`;
     })
