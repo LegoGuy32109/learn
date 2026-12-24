@@ -13,10 +13,7 @@ jobs:
     container: mcr.microsoft.com/playwright:v1.63.0-noble
     env: { HOME: /root }
     strategy:
-      {
-        fail-fast: false,
-        matrix: { part: [pictures, e2e1, e2e2, e2e3, webkit, audit] },
-      }
+      { fail-fast: false, matrix: { part: [pictures, webkit, e2e1, number] } }
     steps:
       - uses: actions/checkout@v4
       - run: npm install -g bun@1.4 >/dev/null 2>&1; bun install --frozen-lockfile
@@ -31,6 +28,7 @@ jobs:
             e2e3) timeout 300 bun test --no-env-file --timeout 180000 $(files 2) > $r/log.txt 2>&1 || true ;;
             quotes) for f in quotes markup; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; done; for f in quotes webkit_quotes webkit_markup comments; do timeout 90 bun test --no-env-file --timeout 60000 ./tests/e2e/${f}_test.ts >> $r/log.txt 2>&1 || true; done ;;
             webkit) for f in number_answer markup; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; timeout 120 bun test --no-env-file --timeout 60000 ./tests/e2e/webkit_${f}_test.ts >> $r/log.txt 2>&1 || true; done ;;
+            number) timeout 90 bun test --no-env-file --timeout 60000 ./tests/e2e/number_answer_test.ts > $r/log.txt 2>&1 || true ;;
             audit) bun run audit:phone > $r/log.txt 2>&1 || true ;;
           esac
           grep -vE '^\(pass\)|^$|group::|^- ' $r/log.txt | tail -80

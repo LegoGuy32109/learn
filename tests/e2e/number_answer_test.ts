@@ -14,9 +14,10 @@ test("a word is asked for again, and a number is checked", async () => {
       viewport: { width: 390, height: 844 },
     });
     page.setDefaultTimeout(5000);
-    await page.goto(
-      `http://127.0.0.1:${server.port}/learn/${lesson.lessonId}/drill`,
-    );
+    await page.goto(`http://127.0.0.1:${server.port}/learn/${lesson.lessonId}`);
+    await page
+      .getByRole("button", { name: "Every question", exact: true })
+      .click();
     await page.locator(".qhead").waitFor();
     const field = page.locator('#answer[type="number"]');
     for (let step = 0; step < lesson.questions.length; step++) {
