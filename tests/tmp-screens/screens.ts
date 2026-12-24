@@ -16,7 +16,7 @@ async function walk(size: keyof typeof sizes, scheme: "light" | "dark") {
   await deps.agents.createLabel(FIXTURE_ACCOUNT.id, "ChatGPT", phrase);
   const server = Bun.serve({ port: 0, fetch: createApp(deps) });
   const origin = `http://127.0.0.1:${server.port}`;
-  const press = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).click();
+  const press = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }).click();
   const agent = async (method: string, path: string, note?: object) => { const r = await fetch(`${origin}/api/v1/memory${path}`, { method, headers: { "x-learn-label": phrase, "x-learn-agent": "claude-code", "content-type": "application/json" }, body: note && JSON.stringify(note) }); if (!r.ok) throw new Error(await r.text()); return r.status === 204 ? null : await r.json(); };
   try {
     const context = await browser.newContext({ ...sizes[size], colorScheme: scheme });

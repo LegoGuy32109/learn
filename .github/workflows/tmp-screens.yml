@@ -16,15 +16,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [e2e1, e2e2, audit, pictures]
+        part: [base, mine, pictures]
     steps:
       - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory '*'
       - run: npm install -g bun@1.4 >/dev/null 2>&1; bun --version; bun install --frozen-lockfile
       - name: Work
         shell: bash
         run: |
           mkdir -p results/${{ matrix.part }}; r=$PWD/results/${{ matrix.part }}
           case ${{ matrix.part }} in
+            base) git fetch -q --depth=1 origin main && git worktree add -q /tmp/base FETCH_HEAD && cd /tmp/base && bun install --frozen-lockfile >/dev/null && cp $OLDPWD/tests/tmp-screens/offline.ts tests/ && (timeout 60 bun tests/offline.ts; timeout 300 bun test --no-env-file --timeout 60000 ./tests/e2e/pwa_offline_test.ts ./tests/e2e/shelf_test.ts ./tests/e2e/markup_test.ts ./tests/e2e/library_test.ts ./tests/e2e/comments_test.ts ./tests/e2e/deleted_test.ts ./tests/e2e/sync_test.ts ./tests/e2e/device_only_test.ts) > $r/log.txt 2>&1 || true ;;
+            mine) cp tests/tmp-screens/offline.ts tests/; timeout 60 bun tests/offline.ts > $r/log.txt 2>&1 || true ;;
             e2e1) timeout 240 bun test --no-env-file --timeout 180000 $(ls ./tests/e2e/*_test.ts | awk 'NR%2') > $r/log.txt 2>&1 || true ;;
             e2e2) timeout 240 bun test --no-env-file --timeout 180000 $(ls ./tests/e2e/*_test.ts | awk '!(NR%2)') > $r/log.txt 2>&1 || true ;;
             flake) for i in 1 2 3 4 5; do timeout 60 bun test --no-env-file --timeout 180000 ./tests/e2e/comments_test.ts ./tests/e2e/update_test.ts ./tests/e2e/pwa_offline_test.ts >> $r/log.txt 2>&1 || true; done ;;
