@@ -527,10 +527,10 @@ async function manifestAndWorker(browser: Browser) {
       )} (headless Chromium reports an empty list for every page, so this proves nothing on its own)`,
     );
     for (const icon of [
-      "/icons/icon-192.png",
-      "/icons/icon-512.png",
-      "/icons/icon-512-maskable.png",
-      "/icons/apple-touch-icon-180.png",
+      "/icons/books-192.png",
+      "/icons/books-512.png",
+      "/icons/books-512-maskable.png",
+      "/icons/apple-touch-books-180.png",
     ]) {
       const response = await fetch(`${BASE}${icon}`);
       await response.body?.cancel();
