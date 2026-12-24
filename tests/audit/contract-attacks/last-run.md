@@ -1,6 +1,6 @@
 ## Contract attacks
 
-467 passed, 0 failed, 2 observations
+570 passed, 0 failed, 2 observations
 
 ### Observations
 
@@ -353,6 +353,27 @@
 - openapi · the deployed document is served and names the deployed origin
 - openapi · GET /.well-known/learn-joshhale.json is answered by the deployed server
 - openapi · GET /api/v1/capabilities is answered by the deployed server
+- openapi · GET /api/v1/guide is answered by the deployed server
+- openapi · GET /api/v1/agent-labels is answered by the deployed server
+- openapi · POST /api/v1/agent-labels is answered by the deployed server
+- openapi · PUT /api/v1/agent-labels/{labelId} is answered by the deployed server
+- openapi · DELETE /api/v1/agent-labels/{labelId} is answered by the deployed server
+- openapi · GET /api/v1/agent-labels/{labelId}/changes is answered by the deployed server
+- openapi · POST /api/v1/agent-labels/{labelId}/undo is answered by the deployed server
+- openapi · GET /api/v1/comments is answered by the deployed server
+- openapi · POST /api/v1/comments is answered by the deployed server
+- openapi · PUT /api/v1/comments/{commentId} is answered by the deployed server
+- openapi · DELETE /api/v1/comments/{commentId} is answered by the deployed server
+- openapi · POST /api/v1/comments/{commentId}/replies is answered by the deployed server
+- openapi · PUT /api/v1/comments/{commentId}/replies/{replyId} is answered by the deployed server
+- openapi · DELETE /api/v1/comments/{commentId}/replies/{replyId} is answered by the deployed server
+- openapi · PUT /api/v1/comments/{commentId}/settled is answered by the deployed server
+- openapi · PUT /api/v1/comments/{commentId}/read is answered by the deployed server
+- openapi · GET /api/v1/misses is answered by the deployed server
+- openapi · GET /api/v1/memory is answered by the deployed server
+- openapi · POST /api/v1/memory is answered by the deployed server
+- openapi · PUT /api/v1/memory/{noteId} is answered by the deployed server
+- openapi · DELETE /api/v1/memory/{noteId} is answered by the deployed server
 - openapi · GET /openapi.json is answered by the deployed server
 - openapi · GET /api/v1/schemas/lesson/v1 is answered by the deployed server
 - openapi · GET /api/v1/diagnostics is answered by the deployed server
@@ -370,7 +391,13 @@
 - openapi · GET /api/v1/lessons is answered by the deployed server
 - openapi · POST /api/v1/lessons is answered by the deployed server
 - openapi · GET /api/v1/shelf is answered by the deployed server
+- openapi · PUT /api/v1/shelf/archive is answered by the deployed server
+- openapi · PUT /api/v1/shelf/restore is answered by the deployed server
+- openapi · PUT /api/v1/shelf/erase is answered by the deployed server
+- openapi · PUT /api/v1/shelf/tags is answered by the deployed server
+- openapi · GET /api/v1/tags is answered by the deployed server
 - openapi · GET /api/v1/lessons/{lessonId} is answered by the deployed server
+- openapi · DELETE /api/v1/lessons/{lessonId} is answered by the deployed server
 - openapi · POST /api/v1/lessons/{lessonId}/revisions is answered by the deployed server
 - openapi · GET /api/v1/lessons/{lessonId}/revisions/{revisionId} is answered by the deployed server
 - openapi · GET /api/v1/progress/learning-events is answered by the deployed server
@@ -381,6 +408,13 @@
 - openapi · POST /api/v1/sign-in-invites is answered by the deployed server
 - openapi · GET /sign-in/{token} is answered by the deployed server
 - openapi · POST /api/v1/passkeys/registration-options is answered by the deployed server
+- openapi · GET /api/v1/passkeys is answered by the deployed server
+- openapi · DELETE /api/v1/passkeys/{passkeyId} is answered by the deployed server
+- openapi · POST /api/v1/accounts/options is answered by the deployed server
+- openapi · POST /api/v1/accounts is answered by the deployed server
+- openapi · DELETE /api/v1/account is answered by the deployed server
+- openapi · POST /api/v1/recovery-code is answered by the deployed server
+- openapi · POST /api/v1/recoveries is answered by the deployed server
 - openapi · POST /api/v1/passkeys/registrations is answered by the deployed server
 - openapi · POST /api/v1/passkeys/authentication-options is answered by the deployed server
 - openapi · POST /api/v1/passkeys/authentications is answered by the deployed server
@@ -388,6 +422,27 @@
 - openapi · DELETE /api/v1/session is answered by the deployed server
 - openapi (local) · GET /.well-known/learn-joshhale.json matches a composed route
 - openapi (local) · GET /api/v1/capabilities matches a composed route
+- openapi (local) · GET /api/v1/guide matches a composed route
+- openapi (local) · GET /api/v1/agent-labels matches a composed route
+- openapi (local) · POST /api/v1/agent-labels matches a composed route
+- openapi (local) · PUT /api/v1/agent-labels/{labelId} matches a composed route
+- openapi (local) · DELETE /api/v1/agent-labels/{labelId} matches a composed route
+- openapi (local) · GET /api/v1/agent-labels/{labelId}/changes matches a composed route
+- openapi (local) · POST /api/v1/agent-labels/{labelId}/undo matches a composed route
+- openapi (local) · GET /api/v1/comments matches a composed route
+- openapi (local) · POST /api/v1/comments matches a composed route
+- openapi (local) · PUT /api/v1/comments/{commentId} matches a composed route
+- openapi (local) · DELETE /api/v1/comments/{commentId} matches a composed route
+- openapi (local) · POST /api/v1/comments/{commentId}/replies matches a composed route
+- openapi (local) · PUT /api/v1/comments/{commentId}/replies/{replyId} matches a composed route
+- openapi (local) · DELETE /api/v1/comments/{commentId}/replies/{replyId} matches a composed route
+- openapi (local) · PUT /api/v1/comments/{commentId}/settled matches a composed route
+- openapi (local) · PUT /api/v1/comments/{commentId}/read matches a composed route
+- openapi (local) · GET /api/v1/misses matches a composed route
+- openapi (local) · GET /api/v1/memory matches a composed route
+- openapi (local) · POST /api/v1/memory matches a composed route
+- openapi (local) · PUT /api/v1/memory/{noteId} matches a composed route
+- openapi (local) · DELETE /api/v1/memory/{noteId} matches a composed route
 - openapi (local) · GET /openapi.json matches a composed route
 - openapi (local) · GET /api/v1/schemas/lesson/v1 matches a composed route
 - openapi (local) · GET /api/v1/diagnostics matches a composed route
@@ -405,7 +460,13 @@
 - openapi (local) · GET /api/v1/lessons matches a composed route
 - openapi (local) · POST /api/v1/lessons matches a composed route
 - openapi (local) · GET /api/v1/shelf matches a composed route
+- openapi (local) · PUT /api/v1/shelf/archive matches a composed route
+- openapi (local) · PUT /api/v1/shelf/restore matches a composed route
+- openapi (local) · PUT /api/v1/shelf/erase matches a composed route
+- openapi (local) · PUT /api/v1/shelf/tags matches a composed route
+- openapi (local) · GET /api/v1/tags matches a composed route
 - openapi (local) · GET /api/v1/lessons/{lessonId} matches a composed route
+- openapi (local) · DELETE /api/v1/lessons/{lessonId} matches a composed route
 - openapi (local) · POST /api/v1/lessons/{lessonId}/revisions matches a composed route
 - openapi (local) · GET /api/v1/lessons/{lessonId}/revisions/{revisionId} matches a composed route
 - openapi (local) · GET /api/v1/progress/learning-events matches a composed route
@@ -416,6 +477,13 @@
 - openapi (local) · POST /api/v1/sign-in-invites matches a composed route
 - openapi (local) · GET /sign-in/{token} matches a composed route
 - openapi (local) · POST /api/v1/passkeys/registration-options matches a composed route
+- openapi (local) · GET /api/v1/passkeys matches a composed route
+- openapi (local) · DELETE /api/v1/passkeys/{passkeyId} matches a composed route
+- openapi (local) · POST /api/v1/accounts/options matches a composed route
+- openapi (local) · POST /api/v1/accounts matches a composed route
+- openapi (local) · DELETE /api/v1/account matches a composed route
+- openapi (local) · POST /api/v1/recovery-code matches a composed route
+- openapi (local) · POST /api/v1/recoveries matches a composed route
 - openapi (local) · POST /api/v1/passkeys/registrations matches a composed route
 - openapi (local) · POST /api/v1/passkeys/authentication-options matches a composed route
 - openapi (local) · POST /api/v1/passkeys/authentications matches a composed route
@@ -427,17 +495,50 @@
 - openapi (local) · GET /api/v1/schemas/lesson/v1 is documented
 - openapi (local) · GET /api/v1/diagnostics is documented
 - openapi (local) · GET /plugin is documented
+- openapi (local) · GET /api/v1/guide is documented
+- openapi (local) · GET /api/v1/agent-labels is documented
+- openapi (local) · POST /api/v1/agent-labels is documented
+- openapi (local) · PUT /api/v1/agent-labels/:labelId is documented
+- openapi (local) · DELETE /api/v1/agent-labels/:labelId is documented
+- openapi (local) · GET /api/v1/agent-labels/:labelId/changes is documented
+- openapi (local) · POST /api/v1/agent-labels/:labelId/undo is documented
+- openapi (local) · GET /api/v1/comments is documented
+- openapi (local) · POST /api/v1/comments is documented
+- openapi (local) · PUT /api/v1/comments/:commentId is documented
+- openapi (local) · DELETE /api/v1/comments/:commentId is documented
+- openapi (local) · POST /api/v1/comments/:commentId/replies is documented
+- openapi (local) · PUT /api/v1/comments/:commentId/settled is documented
+- openapi (local) · PUT /api/v1/comments/:commentId/read is documented
+- openapi (local) · PUT /api/v1/comments/:commentId/replies/:replyId is documented
+- openapi (local) · DELETE /api/v1/comments/:commentId/replies/:replyId is documented
+- openapi (local) · GET /api/v1/memory is documented
+- openapi (local) · POST /api/v1/memory is documented
+- openapi (local) · PUT /api/v1/memory/:noteId is documented
+- openapi (local) · DELETE /api/v1/memory/:noteId is documented
 - openapi (local) · POST /api/v1/lesson-resolutions is documented
 - openapi (local) · GET /api/v1/lessons is documented
 - openapi (local) · GET /api/v1/shelf is documented
+- openapi (local) · PUT /api/v1/shelf/restore is documented
+- openapi (local) · PUT /api/v1/shelf/erase is documented
+- openapi (local) · PUT /api/v1/shelf/archive is documented
+- openapi (local) · PUT /api/v1/shelf/tags is documented
+- openapi (local) · GET /api/v1/tags is documented
 - openapi (local) · POST /api/v1/lessons is documented
 - openapi (local) · POST /api/v1/lessons/:lessonId/revisions is documented
 - openapi (local) · GET /api/v1/lessons/:lessonId is documented
+- openapi (local) · DELETE /api/v1/lessons/:lessonId is documented
 - openapi (local) · GET /api/v1/lessons/:lessonId/revisions/:revisionId is documented
 - openapi (local) · POST /api/v1/sign-in-invites is documented
 - openapi (local) · GET /sign-in/:token is documented
 - openapi (local) · POST /api/v1/passkeys/registration-options is documented
 - openapi (local) · POST /api/v1/passkeys/registrations is documented
+- openapi (local) · POST /api/v1/accounts/options is documented
+- openapi (local) · POST /api/v1/accounts is documented
+- openapi (local) · GET /api/v1/passkeys is documented
+- openapi (local) · DELETE /api/v1/passkeys/:passkeyId is documented
+- openapi (local) · DELETE /api/v1/account is documented
+- openapi (local) · POST /api/v1/recovery-code is documented
+- openapi (local) · POST /api/v1/recoveries is documented
 - openapi (local) · POST /api/v1/passkeys/authentication-options is documented
 - openapi (local) · POST /api/v1/passkeys/authentications is documented
 - openapi (local) · GET /api/v1/session is documented
@@ -446,6 +547,7 @@
 - openapi (local) · POST /api/v1/progress/navigation-events is documented
 - openapi (local) · GET /api/v1/progress/learning-events is documented
 - openapi (local) · GET /api/v1/progress/navigation-events is documented
+- openapi (local) · GET /api/v1/misses is documented
 - openapi (local) · GET /api/v1/progress/checkpoint is documented
 - openapi (local) · GET /tools/* is documented
 - openapi (local) · GET /docs/* is documented
@@ -458,6 +560,7 @@
 - openapi · GET /plugin/.claude-plugin/plugin.json is served and documented
 - openapi · GET /plugin/skills/lesson/SKILL.md is served and documented
 - openapi · GET /plugin/learn-lesson-plugin.zip is served and documented
+- openapi · the capability document's public route /api/v1/guide is in the OpenAPI document
 - openapi · the capability document's public route /api/v1/lesson-resolutions is in the OpenAPI document
 - openapi · the capability document's public route /api/v1/capabilities is in the OpenAPI document
 - openapi · the capability document's public route /openapi.json is in the OpenAPI document

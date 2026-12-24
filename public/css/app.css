@@ -684,6 +684,14 @@ span.fresh {
 .credit cite + .where::before {
   content: "· ";
 }
+/* It opens downward: its first line stays where it was. */
+.credit[open] summary {
+  align-items: flex-start;
+  padding-top: 12px;
+}
+.credit[open] svg {
+  margin-top: 3px;
+}
 .credit[open] .from {
   display: block;
 }
