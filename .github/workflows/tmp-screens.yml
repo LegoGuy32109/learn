@@ -1,0 +1,54 @@
+# Temporary, on its own throwaway branch: takes pictures of made-up lessons and runs the browser
+# tests, and leaves the results on a second throwaway branch.
+name: Screens (temporary)
+on:
+  push:
+    branches: [tmp-number-screens]
+concurrency: { group: tmp-number, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    env: { HOME: /root }
+    strategy:
+      {
+        fail-fast: false,
+        matrix: { part: [pictures, e2e1, e2e2, e2e3, webkit, audit] },
+      }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install -g bun@1.4 >/dev/null 2>&1; bun install --frozen-lockfile
+      - shell: bash
+        run: |
+          mkdir -p results/${{ matrix.part }}; r=$PWD/results/${{ matrix.part }}
+          files() { ls ./tests/e2e/*_test.ts | awk "NR%3==$1"; }
+          case ${{ matrix.part }} in
+            pictures) timeout 120 bun tests/tmp-screens/numbers.ts $r > $r/log.txt 2>&1 || true ;;
+            e2e1) timeout 300 bun test --no-env-file --timeout 180000 $(files 0) > $r/log.txt 2>&1 || true ;;
+            e2e2) timeout 300 bun test --no-env-file --timeout 180000 $(files 1) > $r/log.txt 2>&1 || true ;;
+            e2e3) timeout 300 bun test --no-env-file --timeout 180000 $(files 2) > $r/log.txt 2>&1 || true ;;
+            quotes) for f in quotes markup; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; done; for f in quotes webkit_quotes webkit_markup comments; do timeout 90 bun test --no-env-file --timeout 60000 ./tests/e2e/${f}_test.ts >> $r/log.txt 2>&1 || true; done ;;
+            webkit) for f in number_answer markup; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; timeout 120 bun test --no-env-file --timeout 60000 ./tests/e2e/webkit_${f}_test.ts >> $r/log.txt 2>&1 || true; done ;;
+            audit) bun run audit:phone > $r/log.txt 2>&1 || true ;;
+          esac
+          grep -vE '^\(pass\)|^$|group::|^- ' $r/log.txt | tail -80
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.part }}", path: results, retention-days: 3 }
+  collect:
+    needs: [run]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/results, merge-multiple: true }
+      - run: |
+          git switch -q --orphan tmp-number-results
+          cp -r /tmp/results/* .
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Results for ${GITHUB_SHA}"
+          git push -q -f origin tmp-number-results
