@@ -77,6 +77,22 @@ test("the page shell links the manifest and both theme colors; the offline shell
   expect(text.includes("__LESSON__")).toStrictEqual(false);
 });
 
+test("every module the page loads is kept for offline, whichever file imports it", async () => {
+  const { precache } = await computeBuild(await readShellFiles(), "");
+  const reached = new Set(["/js/app.js"]);
+  for (const path of reached) {
+    expect(precache, `${path} is not kept`).toContain(path);
+    const source = await (await app(new Request(`http://local${path}`))).text();
+    const code = source.replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    for (const [, name] of code.matchAll(
+      /(?:from|import|import\()\s*"(\.[^"]+)"/g,
+    )) {
+      reached.add(new URL(name, `http://local${path}`).pathname);
+    }
+  }
+  expect(reached.size).toBeGreaterThan(50);
+});
+
 test("the served worker carries the build hash and precache list and is never HTTP-cached", async () => {
   const response = await app(new Request("http://local/sw.js"));
   expect(response.status).toStrictEqual(200);

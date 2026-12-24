@@ -23,6 +23,8 @@ async function withLesson(
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
       colorScheme,
+      // The page's policy would stop these attacks too. This is about the markup, which must hold alone.
+      bypassCSP: true,
     });
     page.setDefaultTimeout(5000);
     await page.goto(`http://127.0.0.1:${server.port}/learn/${lesson.lessonId}`);
