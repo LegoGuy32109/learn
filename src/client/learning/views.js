@@ -384,12 +384,29 @@ function answerForm(lesson, concept, question, flow) {
     );
     return `<div class="opts">${buttons.join("")}</div>`;
   }
-  const hint =
-    question.type === "numeric" && question.unit
+  const numeric = question.type === "numeric";
+  const hint = !numeric
+    ? "One word or a short phrase"
+    : question.unit
       ? `Answer in ${escape(question.unit)}`
-      : "One word or a short phrase";
-  const inputMode = question.type === "numeric" ? ' inputmode="decimal"' : "";
-  return `<form class="fieldwrap" data-submit="submit"><span class="hintline">${hint}</span><input class="field" id="answer"${inputMode} aria-label="Answer" autocomplete="off"><button class="go" type="submit">Answer</button></form>`;
+      : "Answer with a number";
+  const kind = numeric ? numberField(lesson) : "";
+  return `<form class="fieldwrap" data-submit="submit"><span class="hintline">${hint}</span><input class="field" id="answer"${kind} aria-label="Answer" autocomplete="off"><button class="go" type="submit">Answer</button></form>`;
+}
+
+/**
+ * The browser reads the number, with a decimal comma where the device uses one, and asks again for
+ * a word or nothing instead of letting it count as a wrong answer. The iPhone's number pad has no
+ * minus sign, so a lesson with an answer below zero gets the larger keyboard for all its numbers:
+ * on that one question alone it would give the sign away.
+ * @param {Lesson} lesson
+ */
+function numberField(lesson) {
+  const belowZero = lesson.questions.some(
+    (question) => question.type === "numeric" && question.answer < 0,
+  );
+  const pad = belowZero ? "" : ' inputmode="decimal"';
+  return ` type="number" step="any" required${pad}`;
 }
 
 /**

@@ -192,6 +192,8 @@ earn Learned; it shows no score and no percentage.
   display order deterministically and compare the chosen ID with the key.
 - **Numeric**: Declare an answer, a non-zero absolute tolerance, and optional
   display unit. Parse a locale-independent decimal. Do not convert units.
+  The field takes only a number: a word or an empty field is asked for again
+  and is not an answer.
 - **Short answer**: Compare the canonical answer and declared aliases after
   Unicode normalization, trimming, whitespace collapse, and case folding. Do
   not use fuzzy matching, stemming, or AI judgment.

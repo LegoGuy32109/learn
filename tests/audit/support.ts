@@ -102,7 +102,7 @@ export function keyFor(stem: string) {
       question,
       concept,
       correct: String(question.answer),
-      wrong: "wrong answer",
+      wrong: question.type === "numeric" ? "-1" : "wrong answer",
       isMcq: false,
     };
   }
