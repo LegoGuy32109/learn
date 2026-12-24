@@ -30,9 +30,8 @@ for (const [name, type] of [
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
   });
-  await p.goto(
-    `http://127.0.0.1:${server.port}/learn/${lesson.lessonId}/drill`,
-  );
+  await p.goto(`http://127.0.0.1:${server.port}/learn/${lesson.lessonId}`);
+  await p.getByRole("button", { name: "Every question", exact: true }).click();
   await p.locator(".qhead").waitFor();
   for (
     let i = 0;

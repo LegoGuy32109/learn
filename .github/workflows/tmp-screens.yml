@@ -12,8 +12,7 @@ jobs:
     timeout-minutes: 12
     container: mcr.microsoft.com/playwright:v1.63.0-noble
     env: { HOME: /root }
-    strategy:
-      { fail-fast: false, matrix: { part: [pictures, webkit, e2e1, number] } }
+    strategy: { fail-fast: false, matrix: { part: [pictures] } }
     steps:
       - uses: actions/checkout@v4
       - run: npm install -g bun@1.4 >/dev/null 2>&1; bun install --frozen-lockfile
