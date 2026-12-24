@@ -136,6 +136,26 @@ Slides show a drawing or staves, not both in one set.
   it, and the learner can highlight it for a comment. In a Question or an option, `alt` can stand
   in its place. It is read by a screen reader and not shown.
 
+## Quotes of a source
+
+Added on 2026-12-24. A Card is short because it is the author's own words. The owner of the site also wants to
+read a source itself, such as a section of a paper, with comments and Slides between its parts. So a
+third component holds the literal words of a source, at any length. The contract is in `docs/api-v1.md`,
+"Quotes".
+
+- **Only on a Card**, in the same `media` list. An installed copy from before this shows the Card
+  without the quote until it updates.
+- **The 200 words stay for the author's own words.** The server can tell the two apart, because a quote is
+  a part of its own. It cannot check that the words are literal.
+- **Each quote carries its credit:** the title of the source, its authors, the place in it and how to find
+  it. All are required, so the learner always knows whose words these are. It also has other letters
+  and other ground than the rest of the Card, from edge to edge.
+- **Formulas are rows of pieces** that stand under each other, with `<sub>`, `<sup>` and the Unicode letters.
+  A library for LaTeX would be larger than the whole application. Fractions, matrices and
+  diagrams are not covered: they are drawn as Slides.
+- **Comments, corrections, the offline copy and the folded Card** work as for a paragraph. A comment
+  keeps at most 500 characters of what the learner highlighted, as everywhere.
+
 ## Where they go
 
 Every Sound and every set of Slides is in one list at the top of the lesson, and `at` says where
