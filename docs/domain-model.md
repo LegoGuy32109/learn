@@ -98,7 +98,8 @@ one more entry there.
   to remove it with its revisions, progress and comments. Nobody can restore it,
   and no agent can do it. The code says erased.
 - **Comment**: Up to 1,000 characters the learner leaves for an agent, with a
-  description of where it was made. It belongs to the account and not to a Card,
+  description of where it was made: on highlighted words of a Card, on a
+  Question or on the whole lesson. It belongs to the account and not to a Card,
   a lesson or any other record, so any part of the application can take one. The
   learner can edit it, and deleting it is permanent.
 - **Thread**: A comment with the replies to it, from the learner and their

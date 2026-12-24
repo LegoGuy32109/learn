@@ -32,11 +32,8 @@ const roots = [
   { prefix: "/src/shared/", directory: new URL("../shared/", import.meta.url) },
 ];
 
-/** The worker's own scripts update through the browser's worker lifecycle, never through the cache. */
-const WORKER_SCRIPTS = new Set([
-  "/src/client/pwa/sw.js",
-  "/src/client/pwa/sw-routing.js",
-]);
+/** The worker itself updates through the browser's worker lifecycle, never through the cache. */
+const WORKER_SCRIPT = "/src/client/pwa/sw.js";
 
 /** Files that the browser fetches: stylesheets, modules, icons and the manifest. Declarations are not served. */
 function servedToBrowser(path: string): boolean {
@@ -109,9 +106,7 @@ export async function computeBuild(
   ).join("");
   const precache = [
     SHELL_PATH,
-    ...sorted
-      .map((file) => file.path)
-      .filter((path) => !WORKER_SCRIPTS.has(path)),
+    ...sorted.map((file) => file.path).filter((path) => path !== WORKER_SCRIPT),
   ];
   return { hash, precache };
 }

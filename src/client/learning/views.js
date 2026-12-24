@@ -217,6 +217,11 @@ function answeredOption(lesson, question, { about, idk }) {
   return `<div class="answered"><p class="eyebrow">${label}</p><p>${escape(text)}</p>${mediaView(lesson, media)}</div>`;
 }
 
+/** Where the comments on a Question go, under it. `public/js/comments.js` fills it. @param {Question} question */
+function commentsOn(question) {
+  return `<div class="about" data-question="${escape(question.id)}"></div>`;
+}
+
 /**
  * Verdict, option feedback with its Slides or Sound and, for a chosen distractor, the belief behind
  * it. A Sound of the Question whose staff waited for the answer comes back with it.
@@ -252,7 +257,7 @@ export function feedbackView(lesson, question, feedback) {
   const shown =
     [...waited, ...about].map((one) => mediaView(lesson, one)).join("") +
     (question ? answeredOption(lesson, question, feedback) : "");
-  return `<div class="${className}"><p class="verdict">${mark}${verdict}</p><p>${renderMarkup(feedback.text)}</p></div>${shown}${belief}${corrective}`;
+  return `<div class="${className}"><p class="verdict">${mark}${verdict}</p><p>${renderMarkup(feedback.text)}</p></div>${shown}${belief}${corrective}${question ? commentsOn(question) : ""}`;
 }
 
 /**
@@ -360,7 +365,9 @@ export function questionView(lesson, concept, question, flow) {
         ? soundView(lesson, one.sound, true)
         : slidesView(lesson, one.slides, true),
     )
-    .join("")}${answerForm(lesson, concept, question, flow)}`;
+    .join(
+      "",
+    )}${answerForm(lesson, concept, question, flow)}${commentsOn(question)}`;
 }
 
 /**

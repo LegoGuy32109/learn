@@ -1,11 +1,17 @@
 // @ts-check
 // Comments on a Card: highlighting text shows a small toolbar with a speech bubble and copy, the
-// commented text stays highlighted, and choosing it opens the thread: public/js/thread.js. The toolbar
+// commented text stays highlighted, and choosing it opens the thread: public/js/thread.js. A Question
+// has a button for them under it, and the whole lesson has one on its overview. The toolbar
 // and the sheet live outside the surface, so a redraw never takes away what the learner is writing.
 import {
+  CARD,
   cardComment,
+  LESSON,
+  lessonComment,
   partStart,
   placed,
+  QUESTION,
+  questionComment,
   quoteAt,
 } from "../../src/client/comments/place.js";
 import { commentStore } from "../../src/client/comments/store.js";
@@ -13,13 +19,17 @@ import { createCommentSync } from "../../src/client/comments/sync.js";
 import { threadOf, unread } from "../../src/client/comments/thread.js";
 import { CHECK, escape, icon } from "../../src/client/ui/controls.js";
 import { MAX_COMMENT } from "../../src/shared/comments/comment.js";
-import { cardFlow } from "../../src/shared/lessons/lesson.js";
+import {
+  cardFlow,
+  question as findQuestion,
+} from "../../src/shared/lessons/lesson.js";
 import { renderMarkup } from "../../src/shared/lessons/markup.js";
-import { counted, threadSheet } from "./thread.js";
+import { aboutView, counted, threadSheet } from "./thread.js";
 
 /** @typedef {import("../../src/shared/lessons/types.js").Lesson} Lesson */
 /** @typedef {import("../../src/client/comments/store.js").CommentRecord} CommentRecord */
 /** @typedef {NonNullable<ReturnType<typeof quoteAt>>} Quote */
+/** What a new comment is about. @typedef {{ key: string, quote: string | null, make: (body: string, made: import("../../src/client/comments/place.js").Made) => import("../../src/client/comments/place.js").Comment }} Subject */
 /** @typedef {{ lesson: Lesson, path: string, write: boolean }} Place  `write` is false for a guest */
 
 const BUBBLE =
@@ -189,20 +199,97 @@ function draw() {
   const { lesson } = place;
   const all = place.write ? placed(lesson, standing(), readParts(lesson)) : [];
   earlier = new Set(
-    all.filter(({ span }) => !span).map(({ record }) => record.id),
+    all.filter((one) => one.earlier).map(({ record }) => record.id),
   );
+  /** @param {string} which @param {string} [id] */
+  const on = (which, id) =>
+    all.filter((one) => one.record.comment.surface === which && one.id === id);
   for (const card of surface.querySelectorAll("[data-card]")) {
     if (!(card instanceof HTMLElement)) continue;
     unmark(card);
-    const here = all.filter(({ cardId }) => cardId === card.dataset.card);
+    const here = on(CARD, card.dataset.card);
     for (const { record, span } of here) {
       if (span) mark(card, record, span);
     }
     const old = here.filter(({ span }) => !span).map(({ record }) => record);
     if (old.length && card.classList.contains("cardbody")) {
-      card.append(earlierButton(old));
+      card.append(threadsButton(old, " about earlier wording"));
     }
   }
+  for (const slot of surface.querySelectorAll("[data-question]")) {
+    if (!(slot instanceof HTMLElement)) continue;
+    const here = on(QUESTION, slot.dataset.question);
+    fill(slot, [
+      ...(here.length ? [threadsButton(here.map(({ record }) => record))] : []),
+      ...(place.write ? [writeButton("Comment on this question")] : []),
+    ]);
+  }
+  const whole = surface.querySelector("[data-lesson]");
+  if (whole instanceof HTMLElement) drawLesson(whole, place.write, all);
+}
+
+/**
+ * On the overview: the comments on the whole lesson, the threads with new replies, and those whose Card
+ * or Question is gone.
+ * @param {HTMLElement} section
+ * @param {boolean} write
+ * @param {ReturnType<typeof placed<CommentRecord>>} all
+ */
+function drawLesson(section, write, all) {
+  section.hidden = !write;
+  if (!write) return section.replaceChildren();
+  const rows = all.flatMap(({ record, id }) => {
+    const { surface: which } = record.comment;
+    const thread = threadOf(record);
+    const fresh = freshText(unread(thread).length);
+    const settled = thread.settledAt !== null;
+    if (which !== LESSON && !fresh && id !== null) return [];
+    const note =
+      fresh ||
+      (id === null
+        ? `<span class="how">About a ${which === CARD ? "card" : "question"} that is gone</span>`
+        : settled
+          ? '<span class="how">Settled</span>'
+          : "");
+    const html = `<li><button type="button" class="thread" data-threads="${escape(record.id)}"><span class="what">${escape(
+      thread.body,
+    )}</span>${note}</button></li>`;
+    return { html, last: settled && !fresh };
+  });
+  const list = [
+    ...rows.filter(({ last }) => !last),
+    ...rows.filter(({ last }) => last),
+  ].map(({ html }) => html);
+  const head = document.createElement("div");
+  head.className = "factshead";
+  head.innerHTML = "<strong>Comments</strong>";
+  head.append(writeButton("Comment on this lesson"));
+  const threads = document.createElement("ul");
+  threads.className = "threads";
+  threads.innerHTML = list.join("");
+  fill(section, list.length ? [head, threads] : [head]);
+}
+
+/** Leave what is the same alone, so the keyboard stays where it is. @param {HTMLElement} at @param {HTMLElement[]} nodes */
+function fill(at, nodes) {
+  const now = [...at.children];
+  if (
+    now.length === nodes.length &&
+    nodes.every((node, index) => node.isEqualNode(now[index]))
+  ) {
+    return;
+  }
+  at.replaceChildren(...nodes);
+}
+
+/** @param {string} label */
+function writeButton(label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "textbtn";
+  button.dataset.write = "";
+  button.textContent = label;
+  return button;
 }
 
 /** The comments that are not being deleted, oldest first. */
@@ -216,19 +303,24 @@ function standing() {
     );
 }
 
-/** The way to the threads about words that a correction took out of the Card. @param {CommentRecord[]} old */
-function earlierButton(old) {
-  const fresh = old.reduce(
+/**
+ * The way to the threads that no highlight stands for: those on a Question, and those about words that a
+ * correction took out of a Card.
+ * @param {CommentRecord[]} of
+ * @param {string} [about]
+ */
+function threadsButton(of, about = "") {
+  const fresh = of.reduce(
     (sum, record) => sum + unread(threadOf(record)).length,
     0,
   );
   const button = document.createElement("button");
   button.type = "button";
   button.className = "textbtn earlier";
-  button.dataset.earlier = old.map(({ id }) => id).join(" ");
+  button.dataset.threads = of.map(({ id }) => id).join(" ");
   button.innerHTML = `${icon(BUBBLE)}<span>${
-    old.length === 1 ? "1 comment" : `${old.length} comments`
-  } about earlier wording</span>${freshText(fresh)}`;
+    of.length === 1 ? "1 comment" : `${of.length} comments`
+  }${about}</span>${freshText(fresh)}`;
   return button;
 }
 
@@ -385,7 +477,7 @@ bar.addEventListener("click", async (event) => {
   if (!button || !at) return;
   if (button.dataset.bar === "comment") {
     bar.hidden = true;
-    return openSheet(at.card, at.quote);
+    return openSheet(aboutCard(at.card.dataset.card ?? "", at.quote));
   }
   if (!(await copy(at.text))) {
     said.textContent = "Could not copy.";
@@ -415,12 +507,29 @@ function under(element) {
 
 /** @param {Element} element */
 function openFrom(element) {
-  const button = element.closest("[data-earlier]");
+  if (element.closest("[data-write]")) {
+    const question = element.closest("[data-question]");
+    return openSheet(
+      question instanceof HTMLElement
+        ? aboutQuestion(question.dataset.question ?? "")
+        : aboutLesson(),
+    );
+  }
+  const button = element.closest("[data-threads]");
   openThreads(
     button instanceof HTMLElement
-      ? (button.dataset.earlier ?? "").split(" ")
+      ? (button.dataset.threads ?? "").split(" ")
       : under(element),
   );
+}
+
+/** What stands for a comment on the page. @param {string} id */
+function markOf(id) {
+  const name = CSS.escape(id);
+  const found = surface?.querySelector(
+    `[data-comment="${name}"][tabindex], [data-threads~="${name}"]`,
+  );
+  return found instanceof HTMLElement ? found : null;
 }
 
 /** Show the threads of these comments, one at a time. @param {string[]} ids */
@@ -441,33 +550,57 @@ function openThreads(ids) {
     closed(id) {
       sheet = null;
       hideBar();
-      const back = [
-        surface?.querySelector(`[data-comment="${CSS.escape(id)}"][tabindex]`),
-        document.querySelector(`[data-action="thread:${CSS.escape(id)}"]`),
-        from?.isConnected ? from : null,
-      ].find((element) => element instanceof HTMLElement);
+      const back = markOf(id) ?? (from?.isConnected ? from : null);
       if (back instanceof HTMLElement) back.focus({ preventScroll: true });
     },
   });
 }
 
-/**
- * The sheet for a new comment.
- * @param {HTMLElement} card
- * @param {Quote} at
- */
-function openSheet(card, at) {
-  const where = place;
-  if (!where || sheet) return;
-  const { lesson, path } = where;
-  const cardId = card.dataset.card ?? "";
-  const key = `${cardId}:${at.paragraph}:${at.start}:${at.quote}`;
+/** @param {string} cardId @param {Quote} at @returns {Subject|null} */
+function aboutCard(cardId, at) {
+  if (!place) return null;
+  const { lesson } = place;
+  return {
+    key: `${cardId}:${at.paragraph}:${at.start}:${at.quote}`,
+    quote: at.quote,
+    make: (body, made) => cardComment(lesson, cardId, at, body, made),
+  };
+}
+
+/** @param {string} id @returns {Subject|null} */
+function aboutQuestion(id) {
+  const lesson = place?.lesson;
+  const question = lesson && findQuestion(lesson, id);
+  if (!question) return null;
+  return {
+    key: `question:${id}`,
+    quote: question.stem,
+    make: (body, made) => questionComment(lesson, question, body, made),
+  };
+}
+
+/** @returns {Subject|null} */
+function aboutLesson() {
+  if (!place) return null;
+  const { lesson } = place;
+  return {
+    key: `lesson:${lesson.lessonId}`,
+    quote: null,
+    make: (body, made) => lessonComment(lesson, body, made),
+  };
+}
+
+/** The sheet for a new comment. @param {Subject|null} about */
+function openSheet(about) {
+  if (!place || !about || sheet) return;
+  const { path } = place;
+  const { key, quote, make } = about;
   let saved = false;
   const dialog = document.createElement("dialog");
   sheet = { refresh() {}, close: () => dialog.close() };
   dialog.className = "sheet commentsheet";
   dialog.setAttribute("aria-labelledby", "comment-title");
-  dialog.innerHTML = `<form><h2 id="comment-title">New comment</h2><blockquote>${escape(at.quote)}</blockquote><textarea maxlength="${MAX_COMMENT}" rows="4" placeholder="Leave comment for your agent" aria-label="Comment for your agent">${escape(
+  dialog.innerHTML = `<form><h2 id="comment-title">New comment</h2>${aboutView(quote)}<textarea maxlength="${MAX_COMMENT}" rows="4" placeholder="Leave comment for your agent" aria-label="Comment for your agent">${escape(
     drafts.get(key) ?? "",
   )}</textarea><p class="how left" aria-live="polite"></p><div class="choices"><button type="submit" class="go">Save</button><button type="button" class="go quiet" data-sheet="cancel">Cancel</button></div></form>`;
   const field = /** @type {HTMLTextAreaElement} */ (
@@ -480,11 +613,7 @@ function openSheet(card, at) {
     saved = true;
     drafts.delete(key);
     const id = crypto.randomUUID();
-    const comment = cardComment(lesson, cardId, at, body, {
-      id,
-      writtenAt: Date.now(),
-      path,
-    });
+    const comment = make(body, { id, writtenAt: Date.now(), path });
     await commentStore.update(id, () => ({
       id,
       comment,
@@ -496,12 +625,7 @@ function openSheet(card, at) {
     dialog.close();
     await reload();
     said.textContent = "Comment saved.";
-    const highlight = surface?.querySelector(
-      `[data-comment="${CSS.escape(id)}"][tabindex]`,
-    );
-    if (highlight instanceof HTMLElement) {
-      highlight.focus({ preventScroll: true });
-    }
+    markOf(id)?.focus({ preventScroll: true });
     sync.push();
   };
 
@@ -598,24 +722,7 @@ export const comments = {
   },
   /** "2 new replies" for a lesson as HTML, or nothing. @param {string} lessonId */
   fresh: (lessonId) => freshText(newReplies().get(lessonId) ?? 0),
-  /**
-   * What the overview lists: the threads with new replies, and those whose Card is gone.
-   * @param {Lesson} lesson
-   */
-  listed(lesson) {
-    const all = placed(lesson, standing(), readParts(lesson));
-    earlier = new Set(
-      all.filter(({ span }) => !span).map(({ record }) => record.id),
-    );
-    return all.flatMap(({ record, cardId }) => {
-      const thread = threadOf(record);
-      const fresh = freshText(unread(thread).length);
-      if (!fresh && cardId !== null) return [];
-      return { id: record.id, body: thread.body, fresh, gone: cardId === null };
-    });
-  },
-  open: openThreads,
-  /** Highlight the comments on the Cards just drawn in `root`. @param {HTMLElement} root @param {Place} where */
+  /** Show the comments on what was just drawn in `root`. @param {HTMLElement} root @param {Place} where */
   show(root, where) {
     surface = root;
     place = where;
