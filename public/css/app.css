@@ -724,6 +724,10 @@ span.fresh {
   padding-left: 0.35em;
   text-align: left;
 }
+.quoted .formula > div > div > span.number {
+  padding-left: 1.6em;
+  color: var(--a-ink-2);
+}
 .quoted .formula > div > div > span:first-child {
   padding-left: 0;
 }

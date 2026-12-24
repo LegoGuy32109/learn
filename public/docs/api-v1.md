@@ -225,7 +225,7 @@ its authors and the place in it:
   | Part | For |
   | --- | --- |
   | A string | One paragraph. A `\n` in it stays a line break, which suits a short list |
-  | `{ "formula": rows }` | A formula on lines of its own. A row is a list of pieces, and pieces at the same place in their rows stand under each other: split a row before its `=`. One line is `[["a = b"]]` |
+  | `{ "formula": rows }` | A formula on lines of its own. A row is a list of pieces, and pieces at the same place in their rows stand under each other: split a row before its `=`. One line is `[["a = b"]]`, and `[["a = b", "(4)"]]` with its number |
   | `{ "lines": "..." }` | Code. Every space stays, and all letters are equally wide |
 
 - A phone shows about 40 letters of a formula or of code side by side. A longer line scrolls sideways.
