@@ -134,6 +134,9 @@ gone, your user deleted it. Do not save it again.
 - At most ${MAX_CHANGES_PER_HOUR} changes an hour, shared by all your user's agents, and
   ${MAX_LESSONS} lessons in all, deleted ones included.
 - An error's \`detail\` says what to do next. Do that, and do not guess.
+- A \`403\` with \`"code":"challenge"\` is the host's bot check, not this app or your label, and that
+  call changed nothing. Stop for a few minutes, then leave 15 seconds between calls. Do not try to
+  get around it. If it stays, tell your user.
 
 More: ${origin}/docs/api-v1.md, ${origin}/openapi.json, ${origin}/api/v1/capabilities
 `;

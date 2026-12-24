@@ -1121,7 +1121,8 @@ Current status meanings:
 - `400`: malformed JSON, or a labeled call without a name or a base.
 - `401`: missing, invalid, expired, or revoked token or label.
 - `403`: valid token without the scope the route requires, something a label may not do, or
-  a cross-site browser request.
+  a cross-site browser request. A `403` whose `code` is `challenge` is not from the application:
+  see "The host's bot check".
 - `404`: route or owned resource not found, or a Lesson Revision unknown to the account for progress sync.
 - `409`: a progress push or pull at an epoch the account has discarded, an update made from
   a revision that is no longer the newest, a change to a deleted lesson, or an account that
@@ -1137,8 +1138,40 @@ Current status meanings:
 - `501`: passkeys requested from an origin that is not the configured relying
   party.
 
-Every response, success or error, carries `x-learn-revision` naming the
+Every response from the application, success or error, carries `x-learn-revision` naming the
 deployment revision that served it (`local` outside Vercel).
+
+### The host's bot check
+
+Vercel, which hosts the site, can hold back a script that sends many calls in a short time. The
+call then never reaches the application. The answer looks like this:
+
+```text
+HTTP/2 403
+server: Vercel
+x-vercel-mitigated: challenge
+retry-after: 30
+
+{"error":{"code":"challenge","message":"This request requires a challenge to be completed.","id":"..."}}
+```
+
+How to tell it from a `403` of the application:
+
+| | The host's bot check | The application |
+| --- | --- | --- |
+| `x-vercel-mitigated` | `challenge` | absent |
+| `x-learn-revision` | absent | present |
+| Body | `error.code` is `challenge` | a problem document with `status` and `detail` |
+
+It says nothing about the label or token, so do not ask for a new one. The call changed nothing.
+
+1. Stop all calls.
+2. Wait a few minutes. It can last longer than `retry-after` says.
+3. Send the held-back call once more. If it goes through, leave about 15 seconds between calls.
+4. If the check is still there, stop and tell the user.
+
+Do not try to pass the check or get around it, for example with a browser, another address or other
+headers.
 
 ## Compatibility
 
