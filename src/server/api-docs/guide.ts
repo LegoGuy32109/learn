@@ -79,7 +79,7 @@ they want to be able to do. Suggest two or three lessons, with why. Write only t
 
 1. Read the writing rules: ${origin}/plugin/skills/lesson/references/authoring.md
 2. Write lesson.json to the schema: ${origin}/api/v1/schemas/lesson/v1
-   It can show drawings and play notes: ${origin}/docs/api-v1.md, "Pictures and sounds".
+   Drawings, notes and long quotes: ${origin}/docs/api-v1.md, "Pictures and sounds".
 3. Check it. This stores nothing. Fix every error it lists.
 
        curl -s --json @lesson.json $LEARN/lesson-resolutions
