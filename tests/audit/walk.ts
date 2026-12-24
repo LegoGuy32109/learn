@@ -926,8 +926,10 @@ async function checkQuestionShape(page: Page, name: string) {
 
 /** An unsubmitted draft in the answer field reloads blank. */
 async function checkDraftNotCheckpointed(page: Page, name: string) {
-  if (!(await page.locator("#answer").count())) return;
-  await page.locator("#answer").fill("draft that must not survive");
+  const field = page.locator("#answer");
+  if (!(await field.count())) return;
+  const numeric = (await field.getAttribute("type")) === "number";
+  await field.fill(numeric ? "7" : "draft that must not survive");
   await clearProjections(page);
   await page.reload();
   await settle(page);

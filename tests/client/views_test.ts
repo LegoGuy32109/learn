@@ -340,3 +340,45 @@ test("staves are slides whose notes are drawn on the page, and their names wait 
   const asked = questionScreen(lesson, mcq);
   expect(asked).toContain('role="img" aria-label="Notes on a staff"');
 });
+
+/** The answer form of the lesson's first Question of this type. */
+function answerField(lesson: typeof DEMO_LESSON, type: "numeric" | "short") {
+  const question = ofType(lesson, type);
+  const concept = lesson.concepts.find(({ id }) => id === question.conceptId);
+  const flow: Flow = {
+    ...cardsFlow(0),
+    screen: "question",
+    flowKind: "check",
+    queue: [question.id],
+  };
+  if (!concept) throw new Error("The Question has a Concept");
+  const html = regionView(lesson, flow, concept, question);
+  return html.slice(html.indexOf('<form class="fieldwrap"'));
+}
+
+test("a number question asks for a number, and only a number", () => {
+  const lesson = structuredClone(DEMO_LESSON);
+  const question = ofType(lesson, "numeric");
+  delete question.unit;
+  const field = answerField(lesson, "numeric");
+  expect(field).toContain("Answer with a number");
+  expect(field).toContain('type="number" step="any" required');
+  expect(field).toContain('inputmode="decimal"');
+  question.unit = "seconds";
+  expect(answerField(lesson, "numeric")).toContain("Answer in seconds");
+  const words = answerField(lesson, "short");
+  expect(words).toContain("One word or a short phrase");
+  expect(words).not.toContain('type="number"');
+});
+
+test("an answer below zero gives every number in the lesson a keyboard with a minus sign", () => {
+  const lesson = structuredClone(DEMO_LESSON);
+  const numbers = lesson.questions.filter(({ type }) => type === "numeric");
+  expect(numbers.length).toBeGreaterThan(1);
+  const last = numbers.at(-1);
+  if (last?.type === "numeric") last.answer = -4;
+  // The first one is above zero: its keyboard says nothing about the sign of the other.
+  const field = answerField(lesson, "numeric");
+  expect(field).toContain('type="number"');
+  expect(field).not.toContain("inputmode");
+});
