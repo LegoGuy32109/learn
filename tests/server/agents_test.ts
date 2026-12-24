@@ -531,9 +531,10 @@ describe.each(STORAGES)("over %s storage", (storage) => {
       return await response.text();
     };
     const plain = await read({});
-    expect(plain.length).toBeLessThan(5200);
+    expect(plain.length).toBeLessThan(5500);
     expect(plain).toContain(`LEARN=${ORIGIN}/api/v1`);
     expect(plain).not.toContain("Your label works");
+    expect(plain).toContain('"code":"challenge"');
     const known = await read(headers);
     expect(known).toContain(
       "**Your label works.** It opens the account of Robin.",

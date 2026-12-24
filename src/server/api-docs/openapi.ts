@@ -171,7 +171,7 @@ const problems = {
     ),
   ),
   403: problemResponse(
-    "The token lacks the scope the route needs, or a label cannot do this (`code` is `label.forbidden`) or is switched off for the whole site (`label.off`).",
+    "The token lacks the scope the route needs, or a label cannot do this (`code` is `label.forbidden`) or is switched off for the whole site (`label.off`). A 403 with the header `x-vercel-mitigated: challenge` and `error.code` `challenge` is the host's bot check, not this API: see \"The host's bot check\" in /docs/api-v1.md.",
     problem(
       403,
       "Insufficient scope",

@@ -113,6 +113,10 @@ counted by address in a fixed window of 60 seconds, 300 requests. Past that Verc
 the call before the function runs. The Hobby plan allows this one rule. The application
 sends up to four requests for each tap, and waits and tries again after a `429`.
 
+Vercel can also answer a script with a `403` and `x-vercel-mitigated: challenge`, long before that
+limit. No code and no firewall rule of this project does that. `docs/api-v1.md` tells agents what to
+do under "The host's bot check".
+
 ## Deploy
 
 A push to `main` deploys to production once the repository is connected to the
