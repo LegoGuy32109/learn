@@ -1,0 +1,30 @@
+# Temporary, on its own throwaway branch: runs the browser tests.
+name: Screens (temporary)
+on:
+  push:
+    branches: [tmp-shelf-return-run]
+concurrency: { group: tmp-shelf-return, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    env: { HOME: /root }
+    strategy: { fail-fast: false, matrix: { part: [before, new, webkit, e2e1, e2e2, e2e3, audit] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install -g bun@1.4 >/dev/null 2>&1; bun install --frozen-lockfile
+      - shell: bash
+        run: |
+          t() { timeout 420 bun test --no-env-file --timeout 180000 "$@"; }
+          files() { ls ./tests/e2e/*_test.ts | awk "NR%3==$1"; }
+          case ${{ matrix.part }} in
+            before) git config --global --add safe.directory '*'; git fetch -q --depth 1 origin main; git checkout -q FETCH_HEAD -- public src; t ./tests/e2e/reopened_test.ts ;;
+            new) t --rerun-each 3 ./tests/e2e/reopened_test.ts ;;
+            webkit) for f in reopened library shelf; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; done; t ./tests/e2e/webkit_reopened_test.ts; a=$?; t ./tests/e2e/webkit_library_test.ts ./tests/e2e/webkit_shelf_test.ts; exit $a ;;
+            e2e1) t $(files 0) ;;
+            e2e2) t $(files 1) ;;
+            e2e3) t $(files 2) ;;
+            audit) bun run audit:phone ;;
+          esac
