@@ -204,10 +204,9 @@ test("coming back to an open lesson leaves it alone, and the shelf has the new l
       await expect.poll(lists).toBeGreaterThan(before);
       await page.waitForTimeout(300);
     };
-    await row(page, "Bread hydration").first().click();
+    // Not started: progress from another device would draw the page once more by itself.
+    await row(page, "Reading a flame graph").first().click();
     await expect(page.locator(".overview h1")).toBeVisible();
-    // The progress from another device has arrived, which draws the page once more.
-    await expect(page.locator("#sync-status")).toHaveText("Synced");
     await page.evaluate(() => {
       document
         .querySelector(".overview h1")
