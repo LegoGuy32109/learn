@@ -100,10 +100,39 @@ function keepView() {
 /**
  * @param {HTMLElement} root
  * @param {Nav} nav
+ * @param {boolean} [still]  The learner did not ask for this redraw, so it must not move the list
  */
-export function renderShelf(root, nav) {
+export function renderShelf(root, nav, still = false) {
   if (!root.querySelector(":scope > .shelf")) frame(root, nav);
-  update(nav);
+  if (still) inPlace(() => update(nav));
+  else update(nav);
+}
+
+/**
+ * Redraw with the rows on screen where they are, although lessons may have arrived above them. With
+ * the first row still on screen a new lesson pushes the others down, so that it is seen.
+ * @param {() => void} redraw
+ */
+function inPlace(redraw) {
+  const rows = () => [
+    .../** @type {NodeListOf<HTMLElement>} */ (
+      document.querySelectorAll("#shelf-list [data-lesson]")
+    ),
+  ];
+  const before = rows();
+  const first = before.findIndex(
+    (row) => row.getBoundingClientRect().bottom > 0,
+  );
+  const id = first > 0 ? before[first].dataset.lesson : undefined;
+  const top = first > 0 ? before[first].getBoundingClientRect().top : 0;
+  redraw();
+  if (id === undefined) return;
+  const row = rows().find(({ dataset }) => dataset.lesson === id);
+  if (row)
+    scrollBy({
+      top: row.getBoundingClientRect().top - top,
+      behavior: "instant",
+    });
 }
 
 /**

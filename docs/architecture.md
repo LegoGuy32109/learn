@@ -113,7 +113,11 @@ from the shelf caches its revision; the pure shelf model in
 assets; lesson content and progress remain in IndexedDB.
 
 The browser also keeps the server's last shelf list, as a projection. The shelf
-opens from it at once, then asks the server. Offline it shows the same list, and
+opens from it at once, then asks the server. It asks again whenever the application
+comes back into view or the network returns, because a phone brings an installed
+application back without loading it. That answer redraws only the shelf. An answer
+never replaces that of a later question, and one from before a change made on the page
+is asked for again. Offline the shelf shows the same list, and
 a lesson that was never opened on the device asks for a connection. Signing out
 drops it. The list carries counts of the account's synchronized events, so a new
 device shows each lesson's state before it has replayed anything.

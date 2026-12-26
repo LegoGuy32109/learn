@@ -13,7 +13,7 @@ import { movedFlow } from "../../src/client/learning/moved.js";
 import { createSession } from "../../src/client/learning/session.js";
 import { field } from "../../src/shared/json.js";
 import { commentStore } from "../../src/client/comments/store.js";
-import { holdFor } from "../../src/client/storage/holder.js";
+import { holdFor, stillHolds } from "../../src/client/storage/holder.js";
 import { localRepository } from "../../src/client/storage/repository.js";
 import {
   buildShelf,
@@ -95,6 +95,11 @@ let synced = { status: "hidden", remote: null, message: null, outbox: 0 };
 let fetching = false;
 /** The last reading of the server's list, so that a second one can wait for it. */
 let loading = Promise.resolve();
+/** How often the server was asked for the list, and which of those questions the list on this page answers. */
+let asked = 0;
+let answered = 0;
+/** How often this page changed the list itself. An answer from before the last change is out of date. */
+let changes = 0;
 const sync = createSyncClient({
   repository: localRepository,
   transport: createTransport(),
@@ -112,13 +117,24 @@ comments.setSignedIn(account.signedIn);
 comments.watch(() => {
   if (state.surface === "shelf" || state.surface === "overview") nav.refresh();
 });
+/** The page can hear in more than one way that it is back; within this time that is one return. */
+const BACK_MS = 50;
+/** After a return the network can need a moment. A list that did not come is asked for once more. */
+const AGAIN_MS = 3000;
+/** @type {ReturnType<typeof setTimeout>|undefined} */
+let waking;
 function wake() {
   sync.wake();
   comments.sync();
+  clearTimeout(waking);
+  waking = setTimeout(freshen, BACK_MS);
 }
 globalThis.addEventListener("online", wake);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") wake();
+});
+globalThis.addEventListener("pageshow", (event) => {
+  if (event instanceof PageTransitionEvent && event.persisted) wake();
 });
 
 const state = {
@@ -179,6 +195,72 @@ async function keptShelf() {
   return Array.isArray(kept) ? /** @type {RemoteLesson[]} */ (kept) : null;
 }
 
+/** This page changed the list itself. @param {(list: RemoteLesson[]) => RemoteLesson[]} change */
+async function changeList(change) {
+  changes += 1;
+  state.remote = change(state.remote ?? []);
+  await localRepository.projection(SHELF_PROJECTION, state.remote);
+}
+
+/**
+ * Ask the server for the account's lessons and keep them. Several questions can be on their way at
+ * once: an answer never replaces that of a later question, and one from before a change made here is
+ * asked for again.
+ * @returns {Promise<Awaited<ReturnType<typeof fetchShelf>>|null>}  Null when a later question was answered first
+ */
+async function askShelf() {
+  for (;;) {
+    asked += 1;
+    const mine = asked;
+    const before = changes;
+    const fetched = await fetchShelf();
+    if (mine < answered) return null;
+    if (!fetched.ok) return fetched;
+    if (changes !== before) continue;
+    answered = mine;
+    state.remote = fetched.value.lessons;
+    state.remoteStatus = "ok";
+    await forgetErased(fetched.value.erased);
+    await localRepository.projection(SHELF_PROJECTION, state.remote);
+    return fetched;
+  }
+}
+
+/**
+ * The learner came back to the application, which a phone keeps open for days: ask for the lessons
+ * that arrived meanwhile. Only the shelf is drawn again. Any other surface stays as it is, and the
+ * shelf has the new list when the learner returns to it. Without an answer nothing changes.
+ * @param {boolean} [again]  Ask once more when there is no answer
+ */
+async function freshen(again = true) {
+  await started;
+  // Another tab signed in as somebody else, whose lessons do not belong on this page.
+  if (!stillHolds()) return;
+  if (state.away) return signInAgain();
+  if (!account.signedIn) return;
+  const before = state.surface;
+  const fetched = await askShelf();
+  if (fetched && !fetched.ok && fetched.status !== 401 && again) {
+    setTimeout(freshen, AGAIN_MS, false);
+  }
+  if (!fetched?.ok) return;
+  // The open lesson was deleted for good on another device.
+  if (state.surface === "prompt" && before !== "prompt") return render();
+  if (state.surface !== "shelf") return;
+  await rebuildShelf();
+  if (state.surface === "shelf") renderShelf(root, nav, true);
+}
+
+/**
+ * This page was opened without a connection, so it was served to nobody in particular, and only a new
+ * load signs it in. Take one from the shelf once the server answers, unless the learner is typing.
+ */
+async function signInAgain() {
+  const idle = () =>
+    state.surface === "shelf" && document.activeElement?.tagName !== "INPUT";
+  if (idle() && (await fetchShelf()).ok && idle()) location.reload();
+}
+
 /** Ask the server for the account's lessons, then rebuild. An unreachable server keeps the last known list. */
 function loadShelf() {
   loading = readShelf();
@@ -210,21 +292,18 @@ async function readShelf() {
     state.away = false;
     fetching = true;
     showSync({ ...synced, status: "syncing" });
-    const fetched = await fetchShelf();
+    const fetched = await askShelf();
     fetching = false;
     // Before the client's first report the word stays: the cycle after the next render settles it.
     if (synced.status !== "hidden") showSync(synced);
-    if (fetched.ok) {
-      state.remote = fetched.value.lessons;
-      state.remoteStatus = "ok";
-      await forgetErased(fetched.value.erased);
-      await localRepository.projection(SHELF_PROJECTION, state.remote);
-    } else if (fetched.status === 401) {
-      nav.account = { signedIn: false, displayName: null };
-      state.remoteStatus = "guest";
-      await nav.forgetShelf();
-    } else {
-      state.remoteStatus = fetched.status === 0 ? "offline" : "failed";
+    if (fetched?.ok === false) {
+      if (fetched.status === 401) {
+        nav.account = { signedIn: false, displayName: null };
+        state.remoteStatus = "guest";
+        await nav.forgetShelf();
+      } else {
+        state.remoteStatus = fetched.status === 0 ? "offline" : "failed";
+      }
     }
   }
   await rebuildShelf();
@@ -368,12 +447,13 @@ async function takeCorrection() {
   const { entry, session: before, correction: lesson } = state;
   if (!entry || !before || !lesson) return false;
   // The kept list may be older than this; it must not lead back to the earlier revision.
-  state.remote = (state.remote ?? []).map((one) =>
-    one.lessonId === entry.lessonId
-      ? { ...one, latestRevisionId: lesson.revisionId, sameAsLatest: [] }
-      : one,
+  await changeList((list) =>
+    list.map((one) =>
+      one.lessonId === entry.lessonId
+        ? { ...one, latestRevisionId: lesson.revisionId, sameAsLatest: [] }
+        : one,
+    ),
   );
-  await localRepository.projection(SHELF_PROJECTION, state.remote);
   await enter({
     ...entry,
     title: lesson.title,
@@ -588,12 +668,14 @@ const nav = {
   },
   /** Drop the kept list and comments, so the next person on this device does not see them. */
   async forgetShelf() {
+    changes += 1;
     state.remote = null;
     await comments.forget();
     await localRepository.projection(SHELF_PROJECTION, []);
   },
   /** The account is deleted: erase what it kept here, and start as a visitor. */
   async clearDevice() {
+    changes += 1;
     sync.setEnabled(false);
     comments.setSignedIn(false);
     await localRepository.clear();
@@ -627,10 +709,11 @@ const nav = {
       return null;
     }
     const changed = new Set(moved);
-    state.remote = (state.remote ?? []).map((lesson) =>
-      changed.has(lesson.lessonId) ? { ...lesson, archived } : lesson,
+    await changeList((list) =>
+      list.map((lesson) =>
+        changed.has(lesson.lessonId) ? { ...lesson, archived } : lesson,
+      ),
     );
-    await localRepository.projection(SHELF_PROJECTION, state.remote);
     await rebuildShelf();
     await render();
     return { moved, onlyHere: local };
@@ -648,12 +731,13 @@ const nav = {
       return false;
     }
     const back = new Set(lessonIds);
-    state.remote = (state.remote ?? []).map((lesson) => {
-      if (!back.has(lesson.lessonId)) return lesson;
-      const { deletedAt: _at, deletedBy: _by, ...live } = lesson;
-      return live;
-    });
-    await localRepository.projection(SHELF_PROJECTION, state.remote);
+    await changeList((list) =>
+      list.map((lesson) => {
+        if (!back.has(lesson.lessonId)) return lesson;
+        const { deletedAt: _at, deletedBy: _by, ...live } = lesson;
+        return live;
+      }),
+    );
     return true;
   },
   /**
@@ -680,10 +764,9 @@ const nav = {
     }
     if (!gone.length) return gone;
     const erased = new Set(gone);
-    state.remote = (state.remote ?? []).filter(
-      ({ lessonId }) => !erased.has(lessonId),
+    await changeList((list) =>
+      list.filter(({ lessonId }) => !erased.has(lessonId)),
     );
-    await localRepository.projection(SHELF_PROJECTION, state.remote);
     await forgetErased(gone);
     comments.sync();
     return gone;
@@ -717,11 +800,12 @@ const nav = {
     const changed = new Map(
       outcome.value.lessons.map(({ lessonId, tags }) => [lessonId, tags]),
     );
-    state.remote = (state.remote ?? []).map((lesson) => ({
-      ...lesson,
-      tags: changed.get(lesson.lessonId) ?? lesson.tags,
-    }));
-    await localRepository.projection(SHELF_PROJECTION, state.remote);
+    await changeList((list) =>
+      list.map((lesson) => ({
+        ...lesson,
+        tags: changed.get(lesson.lessonId) ?? lesson.tags,
+      })),
+    );
     await rebuildShelf();
     await render();
     return null;
@@ -974,4 +1058,4 @@ async function main() {
   await render();
 }
 
-main();
+const started = main();
