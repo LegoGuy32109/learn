@@ -233,6 +233,7 @@ async function askShelf() {
  * @param {boolean} [again]  Ask once more when there is no answer
  */
 async function freshen(again = true) {
+  console.log("FRESHEN");
   await started;
   // Another tab signed in as somebody else, whose lessons do not belong on this page.
   if (!stillHolds()) return;

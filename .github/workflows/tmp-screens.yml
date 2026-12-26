@@ -11,7 +11,24 @@ jobs:
     timeout-minutes: 12
     container: mcr.microsoft.com/playwright:v1.63.0-noble
     env: { HOME: /root }
-    strategy: { fail-fast: false, matrix: { part: [load-old, load-new] } }
+    strategy:
+      {
+        fail-fast: false,
+        matrix:
+          {
+            part:
+              [
+                race-old,
+                race-new,
+                load-old-1,
+                load-old-2,
+                load-old-3,
+                load-new-1,
+                load-new-2,
+                load-new-3,
+              ],
+          },
+      }
     steps:
       - uses: actions/checkout@v4
       - run: npm install -g bun@1.4 >/dev/null 2>&1; bun install --frozen-lockfile
@@ -27,6 +44,8 @@ jobs:
             webkit-old) old; kit; t ./tests/e2e/webkit_library_test.ts ./tests/e2e/webkit_shelf_test.ts ;;
             webkit-new) kit; t ./tests/e2e/webkit_library_test.ts ./tests/e2e/webkit_shelf_test.ts ;;
             webkit) kit; t --rerun-each 2 ./tests/e2e/webkit_reopened_test.ts ;;
-            load-*) if [ ${{ matrix.part }} = load-old ]; then old; fi; for i in 1 2 3 4 5 6; do (t --rerun-each 15 -t "search, filters" ./tests/e2e/library_test.ts > /tmp/$i.txt 2>&1; tail -4 /tmp/$i.txt; grep Received: /tmp/$i.txt || true) & done; wait ;;
+            race-old) old; t --rerun-each 3 ./tests/e2e/race_test.ts ;;
+            race-new) t --rerun-each 3 ./tests/e2e/race_test.ts ;;
+            load-*) set +e; case ${{ matrix.part }} in load-old*) old;; esac; for i in 1 2 3 4 5 6; do (t --rerun-each 15 -t "search, filters" ./tests/e2e/library_test.ts > /tmp/$i.txt 2>&1; tail -3 /tmp/$i.txt; grep -E '^Received:|FRESHEN|_test.ts:[0-9]' /tmp/$i.txt) & done; wait ;;
             new) t --rerun-each 5 ./tests/e2e/reopened_test.ts ;;
           esac

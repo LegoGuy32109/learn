@@ -38,6 +38,7 @@ async function withShelf(
     await context.addCookies([await sessionCookie(dependencies, origin)]);
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
+    page.on("console", (message) => console.log(message.text()));
     page.on("pageerror", (error: Error) => errors.push(error.message));
     await page.goto(`${origin}/`);
     await expect(page.locator(".rows .lesson[data-lesson]")).not.toHaveCount(0);
