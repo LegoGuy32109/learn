@@ -24,9 +24,9 @@ jobs:
           t() { timeout 420 bun test --no-env-file --timeout 180000 "$@"; }
           files() { ls ./tests/e2e/*_test.ts | awk "NR%3==$1"; }
           case ${{ matrix.part }} in
-            before) git config --global --add safe.directory '*'; git fetch -q --depth 1 origin main; git checkout -q FETCH_HEAD -- public src; t ./tests/e2e/reopened_test.ts ;;
+            before) git config --global --add safe.directory '*'; git fetch -q --depth 1 origin main; git checkout -q FETCH_HEAD -- public src; t ./tests/e2e/reopened_test.ts ./tests/e2e/library_test.ts ;;
             new) t --rerun-each 3 ./tests/e2e/reopened_test.ts ;;
-            webkit) for f in reopened library shelf; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; done; t ./tests/e2e/webkit_reopened_test.ts; a=$?; t ./tests/e2e/webkit_library_test.ts ./tests/e2e/webkit_shelf_test.ts; exit $a ;;
+            webkit) for f in reopened library shelf; do sed 's/\bchromium\b/webkit/g' tests/e2e/${f}_test.ts > tests/e2e/webkit_${f}_test.ts; done; a=0; t ./tests/e2e/webkit_reopened_test.ts || a=1; t ./tests/e2e/webkit_library_test.ts ./tests/e2e/webkit_shelf_test.ts; exit $a ;;
             e2e1) t $(files 0) ;;
             e2e2) t $(files 1) ;;
             e2e3) t $(files 2) ;;

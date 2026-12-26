@@ -206,6 +206,8 @@ test("coming back to an open lesson leaves it alone, and the shelf has the new l
     };
     await row(page, "Bread hydration").first().click();
     await expect(page.locator(".overview h1")).toBeVisible();
+    // The progress from another device has arrived, which draws the page once more.
+    await expect(page.locator("#sync-status")).toHaveText("Synced");
     await page.evaluate(() => {
       document
         .querySelector(".overview h1")
