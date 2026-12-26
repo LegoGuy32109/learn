@@ -35,6 +35,11 @@ export function holdFor(accountId) {
   }
 }
 
+/** Whether this page's holder is still the last account that signed in here, in this tab or another. */
+export function stillHolds() {
+  return (kept() ?? holder)?.now === holder?.now;
+}
+
 /** The name of a database for whoever holds the device. @param {string} base */
 export function databaseName(base) {
   return !holder || holder.now === holder.first
