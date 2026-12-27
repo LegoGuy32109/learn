@@ -8,6 +8,7 @@ interface WebManifest {
   name: string;
   start_url: string;
   display: string;
+  display_override: string[];
   theme_color: string;
   icons: Array<{ src: string; sizes: string }>;
 }
@@ -41,7 +42,7 @@ function pngSize(bytes: Uint8Array): [number, number] {
   return [view.getUint32(16), view.getUint32(20)];
 }
 
-test("the manifest is installable: name, 192 and 512 icons, start URL, standalone, theme color", async () => {
+test("the manifest is installable: name, 192 and 512 icons, start URL, full screen or standalone, theme color", async () => {
   const response = await app(new Request("http://local/manifest.webmanifest"));
   expect(response.status).toStrictEqual(200);
   expect(response.headers.get("content-type") ?? "").toContain(
@@ -50,6 +51,8 @@ test("the manifest is installable: name, 192 and 512 icons, start URL, standalon
   const manifest = await readJson<WebManifest>(response);
   expect(manifest.name).toStrictEqual("learn");
   expect(manifest.start_url).toStrictEqual("/");
+  // Android takes the first; an iPhone knows only the second and keeps its status bar.
+  expect(manifest.display_override).toStrictEqual(["fullscreen"]);
   expect(manifest.display).toStrictEqual("standalone");
   expect(manifest.theme_color).toStrictEqual("#eae2d3");
   const sizes = manifest.icons.map((icon) => icon.sizes);
