@@ -1,8 +1,11 @@
+/* The installed app fills the whole screen on Android, so the top of a page keeps clear of a camera
+   in the screen. The inset is 0 wherever a status bar stands above the page. */
 .page {
   min-height: 100dvh;
   max-width: 680px;
   margin: auto;
-  padding: calc(var(--a-pad) * 1.35) calc(var(--a-pad) * 1.35)
+  padding: calc(var(--a-pad) * 1.35 + env(safe-area-inset-top, 0px))
+    calc(var(--a-pad) * 1.35)
     calc(var(--a-pad) * 1.35 + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
@@ -12,7 +15,8 @@
   min-height: 100dvh;
   max-width: 680px;
   margin: auto;
-  padding: 18px var(--a-pad) calc(18px + env(safe-area-inset-bottom, 0px));
+  padding: calc(18px + env(safe-area-inset-top, 0px)) var(--a-pad)
+    calc(18px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
 }
@@ -1266,7 +1270,7 @@ sup {
   }
   .page,
   .shell {
-    padding-top: 40px;
+    padding-top: calc(40px + env(safe-area-inset-top, 0px));
   }
 }
 @media (hover: hover) {

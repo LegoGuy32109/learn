@@ -1027,8 +1027,8 @@
     grid-column: 1;
     grid-row: 3 / span 2;
     position: sticky;
-    top: 24px;
-    max-height: calc(100dvh - 48px);
+    top: calc(24px + env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px));
     overflow-y: auto;
     display: flex;
     flex-direction: column;
