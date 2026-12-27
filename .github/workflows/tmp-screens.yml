@@ -1,0 +1,42 @@
+# Temporary, on its own throwaway branch: runs the browser tests and keeps pictures of the demo lesson.
+name: Screens (temporary)
+on:
+  push:
+    branches: [tmp-full-screen-run]
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    env: { HOME: /root }
+    strategy: { fail-fast: false, matrix: { part: [new, old, e2e0, e2e1, e2e2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install -g bun@1.4 >/dev/null 2>&1; bun install --frozen-lockfile
+      - shell: bash
+        run: |
+          mkdir -p shots
+          t() { timeout 420 bun test --no-env-file --timeout 180000 "$@"; }
+          files() { ls ./tests/e2e/*_test.ts | grep -v full_screen | awk "NR%3==$1"; }
+          case ${{ matrix.part }} in
+            new) LEARN_SHOTS=$PWD/shots t ./tests/e2e/full_screen_test.ts ;;
+            old) git config --global --add safe.directory '*'; git fetch -q --depth 1 origin main; git checkout -q FETCH_HEAD -- public src; ! t ./tests/e2e/full_screen_test.ts ;;
+            e2e*) p=${{ matrix.part }}; t $(files ${p#e2e}) ;;
+          esac
+      - if: always() && matrix.part == 'new'
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots, retention-days: 3 }
+  collect:
+    needs: [run]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: shots, path: shots }
+      - run: |
+          git add -A shots
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Pictures"
+          git push -q origin HEAD:tmp-full-screen-run
